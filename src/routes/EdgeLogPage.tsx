@@ -22,16 +22,24 @@ const PlaybooksPage = d(() => import("@/routes/edgelog").then(m => ({ default: m
 const NotesPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.NotesPage })));
 const ImportPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.ImportPage })));
 const AiCoachPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.AiCoachPage })));
+const ProcessJournalPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.ProcessJournalPage })));
+const StampCardPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.StampCardPage })));
+const DemonFinderPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DemonFinderPage })));
+const WeekendReviewPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.WeekendReviewPage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
+  process: "Process Journal",
   "trade-log": "Trade Log",
   "trade-replay": "Trade Replay",
   analytics: "Analytics",
   calendar: "Calendar",
   playbooks: "Playbooks",
+  "stamp-card": "Stamp Card",
+  demons: "Demon Finder",
   notes: "Notes",
+  "weekend-review": "Weekend Review",
   import: "Import",
   "ai-coach": "AI Coach",
 };
@@ -72,6 +80,14 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
         return <ImportPage />;
       case "ai-coach":
         return <AiCoachPage />;
+      case "process":
+        return <ProcessJournalPage />;
+      case "stamp-card":
+        return <StampCardPage />;
+      case "demons":
+        return <DemonFinderPage />;
+      case "weekend-review":
+        return <WeekendReviewPage />;
       default:
         return <DashboardPage />;
     }

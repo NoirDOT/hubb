@@ -7,3 +7,7 @@ export { PlaybooksPage } from "./PlaybooksPage";
 export { NotesPage } from "./NotesPage";
 export { ImportPage } from "./ImportPage";
 export { AiCoachPage } from "./AiCoachPage";
+export { ProcessJournalPage } from "./ProcessJournalPage";
+export { StampCardPage } from "./StampCardPage";
+export { DemonFinderPage } from "./DemonFinderPage";
+export { WeekendReviewPage } from "./WeekendReviewPage";

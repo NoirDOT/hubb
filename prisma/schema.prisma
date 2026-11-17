@@ -62,6 +62,14 @@ model Trade {
   mistakes     String?
   rating       Int?     // 1-5
   tags         TradeTag[]
+  // ── Process-Journal linkage (PDF: Process Journal / Trading Ops Manual) ──
+  // Links this trade back to the pre-trade ProcessEntry captured BEFORE the
+  // outcome existed, plus the Employee-Mode post-execution audit (process
+  // only — no outcome judgment).
+  processEntryId   String?
+  executedAsWritten Boolean?
+  deviations        String?  // what / why (if not 100% per rules)
+  fixForNext        String?  // one sentence
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -70,6 +78,7 @@ model Trade {
   @@index([closeTime])
   @@index([status])
   @@index([playbookId])
+  @@index([processEntryId])
 }
 
 model TradeTag {
@@ -101,6 +110,100 @@ model Note {
   noteType   String   @default("general") // "pre-market" | "eod" | "weekly" | "general"
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+// ─── Process Journal (pre-trade capture) ────────────────────────────────
+// The hero of the PDF philosophy: write BEFORE the trade, with zero knowledge
+// of the outcome. Captures raw thoughts/emotions in the moment, a Future-Review
+// self-check, If-Then management, a pre-mortem, and a signed declaration that
+// stops the habit of rewriting the story after the result.
+model ProcessEntry {
+  id                 String   @id @default(cuid())
+  date               DateTime @default(now())
+  instrument         String
+  session            String?  // "London" | "New York" | "Asia" | "Sydney"
+  timeframe          String?  // "5m" | "15m" | "1h" | "4h" | "D1"
+  setup              String?
+  playbookId         String?
+  // (1) Thoughts & Emotions — raw, verbatim, before the outcome exists.
+  thoughts           String
+  emotionTag         String?  // "calm" | "fomo" | "revenge" | "fear" | "greed" | "bored"
+  // (2) Future Review — would I still take this trade not knowing the outcome?
+  futureReview       String   @default("unsure") // "yes" | "no" | "unsure"
+  futureReviewReason String?
+  // (3) Management plan (Ops Manual / Dante Daily Plan)
+  ifThen             String?  // "If price does X, then I Y"
+  preMortem          String?  // what could go wrong + mitigation
+  // (4) Declaration — signed BEFORE the outcome.
+  declarationSigned  Boolean  @default(false)
+  signature          String?
+  signedAt           DateTime?
+  // Linkage (filled later, after the trade plays out)
+  linkedTradeId      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([date])
+  @@index([instrument])
+  @@index([playbookId])
+}
+
+// ─── Stamp Card (Trading Ops Manual — 20 boxes, process adherence, NO P/L) ─
+// "Stamp only when you executed 100 percent per rules. Do not record P/L or
+// win/loss on the card." Detaches the trader from single-trade outcomes.
+model StampCard {
+  id              String   @id @default(cuid())
+  name            String   @default("Process Adherence Card")
+  // JSON array of 20 slots: { stamped: bool, stampedAt?: string, processEntryId?: string }
+  boxes           String   @default("[]")
+  goalCount       Int      @default(5)  // target number of completed 20-box cards
+  completedCards  Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ─── Weekend Review (Weekend Journal + Dante Weekly Performance Review) ────
+// Calm weekly read of the week's Process Entries. Detects recurring beliefs
+// and demons, decides do/stop/pause for next week. NOT fueled by post-trade
+// emotion.
+model WeekendReview {
+  id              String   @id @default(cuid())
+  weekOf          DateTime // the Monday of the reviewed week
+  // (1) Belief Check — checklist from the Weekend Journal PDF
+  beliefsJson     String   @default("[]") // JSON array of checked belief strings
+  otherBeliefs    String?
+  // (2) Pattern Summary
+  thoughtPatterns String?
+  beliefsBehind   String?
+  // (3) Going forward — do / stop / pause
+  doNextWeek      String?
+  stopNextWeek    String?
+  pauseDecision   String   @default("continue") // "continue" | "pause-live" | "return-to-backtest"
+  noteToSelf      String?
+  // Dante-style weekly audit (objective)
+  tradesCount     Int      @default(0)
+  totalR          Float    @default(0)
+  adherencePct    Float    @default(0) // % of trades executed 100% per rules
+  recurringDemons String? // JSON array of { name, count }
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([weekOf])
+}
+
+// ─── Demon (Demon Finder — Dante's per-error tally with kill-switch) ──────
+// A running tally of execution errors. When a demon's count hits the
+// threshold, the card flashes "STOP TRADING".
+model Demon {
+  id                  String   @id @default(cuid())
+  name                String   @unique
+  description         String?
+  count               Int      @default(0)
+  killSwitchThreshold Int      @default(3)
+  lastSeen            DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 }
 
 model AiSession {
