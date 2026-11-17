@@ -1,0 +1,8 @@
+import { NextResponse } from "next/server";
+import { getMacroData } from "@/lib/hub-data";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  return NextResponse.json(getMacroData());
+}

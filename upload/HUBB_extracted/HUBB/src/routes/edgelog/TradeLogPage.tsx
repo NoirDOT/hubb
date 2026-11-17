@@ -1,0 +1,738 @@
+"use client";
+
+import { useState, useEffect, useMemo } from "react";
+import {
+ ListOrdered,
+ Filter,
+ ChevronLeft,
+ ChevronRight,
+ X,
+ Star,
+ Save,
+ Tag,
+ Search,
+ ArrowUp,
+ ArrowDown,
+ Play,
+ Database,
+ Loader2,
+} from "lucide-react";
+import { PageHeader } from "@/components/edgelog/period-selector";
+import { fmtMoney, fmtPrice, fmtR } from "@/lib/analytics";
+import { useToast } from "@/hooks/use-toast";
+
+interface Trade {
+ id: string;
+ ticket: number;
+ symbol: string;
+ direction: string;
+ lots: number;
+ openPrice: number;
+ closePrice: number | null;
+ sl: number | null;
+ tp: number | null;
+ profit: number | null;
+ commission: number;
+ swap: number;
+ netProfit: number | null;
+ rMultiple: number | null;
+ openTime: string;
+ closeTime: string | null;
+ status: string;
+ session: string | null;
+ notes: string | null;
+ setup: string | null;
+ playbookId: string | null;
+ playbook: { id: string; name: string; color: string } | null;
+ emotion: string | null;
+ mistakes: string | null;
+ rating: number | null;
+ tags: { tag: string }[];
+}
+
+interface ApiResponse {
+ trades: Trade[];
+ total: number;
+ page: number;
+ limit: number;
+ pages: number;
+}
+
+export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: string) => void }) {
+ const [trades, setTrades] = useState<Trade[]>([]);
+ const [total, setTotal] = useState(0);
+ const [page, setPage] = useState(1);
+ const [pages, setPages] = useState(1);
+ const [loading, setLoading] = useState(true);
+ const [seeding, setSeeding] = useState(false);
+ // UX (BATCH-EDGELOG-UX): added tag/session/winLoss/playbookId filters.
+ // playbookId is initialized from `?playbookId=...` in the URL so the
+ // PlaybooksPage "View Trades for this Strategy" button can pre-filter.
+ const [filters, setFilters] = useState({
+  status: "closed",
+  direction: "all",
+  symbol: "all",
+  tag: "",
+  session: "all",
+  winLoss: "all",
+  playbookId: "",
+ });
+ const [symbols, setSymbols] = useState<string[]>([]);
+ const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
+ const { toast } = useToast();
+
+ // Read `playbookId` from the URL query string on initial mount so the
+ // PlaybooksPage "View Trades for this Strategy" button can pre-filter
+ // this list. The URL is cleared afterward so a refresh doesn't re-apply
+ // a stale filter.
+ useEffect(() => {
+  if (typeof window === "undefined") return;
+  const sp = new URLSearchParams(window.location.search);
+  const pbId = sp.get("playbookId");
+  if (pbId) {
+   setFilters(f => ({ ...f, playbookId: pbId, status: "all" }));
+   setPage(1);
+   // Clear the URL param so a refresh doesn't re-apply a stale filter.
+   try {
+    sp.delete("playbookId");
+    const qs = sp.toString();
+    const newUrl = qs
+     ? `${window.location.pathname}?${qs}`
+     : window.location.pathname;
+    window.history.replaceState({}, "", newUrl);
+   } catch {
+    /* replaceState can throw on cross-origin; safe to ignore */
+   }
+  }
+ }, []);
+
+ // Build the URLSearchParams for a fetch. Shared between the initial load,
+ // the seed-sample refresh, and any future callers.
+ const buildParams = (f: typeof filters, p: number) => {
+  const params = new URLSearchParams({
+   page: String(p),
+   limit: "25",
+   status: f.status,
+   direction: f.direction,
+   symbol: f.symbol,
+   session: f.session,
+   winLoss: f.winLoss,
+  });
+  if (f.tag.trim()) params.set("tag", f.tag.trim());
+  if (f.playbookId) params.set("playbookId", f.playbookId);
+  return params;
+ };
+
+ useEffect(() => {
+  (async () => {
+   setLoading(true);
+   try {
+    const params = buildParams(filters, page);
+    const r = await fetch(`/api/edgelog/trades?${params}`);
+    const j = await r.json();
+    setTrades(j.trades);
+    setTotal(j.total);
+    setPages(j.pages);
+   } catch (e) {
+    console.error(e);
+   } finally {
+    setLoading(false);
+   }
+  })();
+ }, [page, filters]);
+
+ useEffect(() => {
+  (async () => {
+   const r = await fetch("/api/edgelog/trades?limit=1&status=all");
+   const j = await r.json();
+   // Get unique symbols — fetch larger sample
+   const r2 = await fetch("/api/edgelog/analytics?days=0");
+   const j2 = await r2.json();
+   if (j2.bySymbol) {
+    setSymbols(j2.bySymbol.map((s: any) => s.key));
+   }
+  })();
+ }, []);
+
+ const handleSave = async (updated: Partial<Omit<Trade, 'tags'>> & { tags?: string[] }) => {
+  try {
+   const r = await fetch(`/api/edgelog/trades/${selectedTrade!.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(updated),
+   });
+   const j = await r.json();
+   setTrades(prev => prev.map(t => t.id === j.id ? j : t));
+   setSelectedTrade(j);
+   toast({ title: "Saved", description: "Journal entry updated", duration: 2000 });
+  } catch (e) {
+   toast({ title: "Error", description: "Failed to save", variant: "destructive" });
+  }
+ };
+
+ // ── Seed sample data ────────────────────────────────────────────────────
+ // One-click "Seed sample data" button on the empty state. Generates 60
+ // trades + 4 playbooks + 3 notes via POST /api/edgelog/seed-sample so the
+ // user can explore the journaling UX without running a CLI script.
+ const handleSeedSample = async () => {
+  setSeeding(true);
+  try {
+   const r = await fetch("/api/edgelog/seed-sample", { method: "POST" });
+   const j = await r.json();
+   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+   toast({
+    title: j.alreadySeeded ? "Already seeded" : "Sample data seeded",
+    description: j.message,
+    duration: 4000,
+   });
+   // Refresh trades + symbols
+   setPage(1);
+   setLoading(true);
+   const params = buildParams(filters, 1);
+   const refresh = await fetch(`/api/edgelog/trades?${params}`);
+   const refreshJ = await refresh.json();
+   setTrades(refreshJ.trades);
+   setTotal(refreshJ.total);
+   setPages(refreshJ.pages);
+   const r2 = await fetch("/api/edgelog/analytics?days=0");
+   const j2 = await r2.json();
+   if (j2.bySymbol) {
+    setSymbols(j2.bySymbol.map((s: any) => s.key));
+   }
+  } catch (e: unknown) {
+   toast({
+    title: "Seed failed",
+    description: (e instanceof Error ? e.message : String(e)) || "Failed to seed sample data",
+    variant: "destructive",
+   });
+  } finally {
+   setSeeding(false);
+  }
+ };
+
+ return (
+  <div className="p-5 md:p-8 max-w-[1600px] mx-auto">
+   <PageHeader
+    title="Trade Log"
+    subtitle={`${total} total trades · showing page ${page} of ${pages}`}
+    icon={<ListOrdered className="w-5 h-5" />}
+   />
+
+   {/* Filters */}
+   <div className="edgelog-card p-4 mb-4">
+    <div className="flex items-center gap-3 flex-wrap">
+     <Filter className="w-4 h-4 text-[var(--text-3)]" />
+     <FilterChip
+      label="Status"
+      value={filters.status}
+      options={[
+       { value: "all", label: "All" },
+       { value: "closed", label: "Closed" },
+       { value: "open", label: "Open" },
+      ]}
+      onChange={(v) => { setFilters(f => ({ ...f, status: v })); setPage(1); }}
+     />
+     <FilterChip
+      label="Direction"
+      value={filters.direction}
+      options={[
+       { value: "all", label: "All" },
+       { value: "buy", label: "Long" },
+       { value: "sell", label: "Short" },
+      ]}
+      onChange={(v) => { setFilters(f => ({ ...f, direction: v })); setPage(1); }}
+     />
+     <FilterChip
+      label="Symbol"
+      value={filters.symbol}
+      options={[
+       { value: "all", label: "All" },
+       ...symbols.map(s => ({ value: s, label: s })),
+      ]}
+      onChange={(v) => { setFilters(f => ({ ...f, symbol: v })); setPage(1); }}
+     />
+     {/* Session filter — backend filters on Trade.session */}
+     <FilterChip
+      label="Session"
+      value={filters.session}
+      options={[
+       { value: "all", label: "All" },
+       { value: "London", label: "London" },
+       { value: "New York", label: "New York" },
+       { value: "Asia", label: "Asia" },
+      ]}
+      onChange={(v) => { setFilters(f => ({ ...f, session: v })); setPage(1); }}
+     />
+     {/* Win/Loss filter — backend forces status=closed + netProfit comparison */}
+     <FilterChip
+      label="W/L"
+      value={filters.winLoss}
+      options={[
+       { value: "all", label: "All" },
+       { value: "wins", label: "Wins" },
+       { value: "losses", label: "Losses" },
+       { value: "breakeven", label: "Breakeven" },
+      ]}
+      onChange={(v) => { setFilters(f => ({ ...f, winLoss: v })); setPage(1); }}
+     />
+     {/* Tag filter — text input; matched as exact tag (case-sensitive per
+         the API's `where.tags = { some: { tag } }` clause). */}
+     <div className="flex items-center gap-2">
+      <span className="label-mono">Tag</span>
+      <div className="relative">
+       <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-3)] pointer-events-none" />
+       <input
+        type="text"
+        value={filters.tag}
+        onChange={(e) => { setFilters(f => ({ ...f, tag: e.target.value })); setPage(1); }}
+        placeholder="any tag"
+        className="bg-[var(--bg-3)] border border-[var(--rule)] pl-7 pr-3 py-1.5 text-[12px] font-serif font-medium focus:outline-none focus:ring-1 focus:ring-[var(--green)] w-[120px]"
+       />
+      </div>
+     </div>
+     {/* Playbook pre-filter chip (set from URL by PlaybooksPage) */}
+     {filters.playbookId && (
+      <button
+       onClick={() => { setFilters(f => ({ ...f, playbookId: "" })); setPage(1); }}
+       className="pill bg-[var(--purple-soft)] text-[var(--purple)] border border-[var(--purple)] flex items-center gap-1.5 cursor-pointer hover:opacity-80"
+       title={`playbookId=${filters.playbookId} — click to clear`}
+      >
+       <Tag className="w-2.5 h-2.5" /> Strategy filter
+       <X className="w-2.5 h-2.5" />
+      </button>
+     )}
+     <div className="ml-auto text-[11px] font-serif text-[var(--text-3)]">
+      {total} trades
+     </div>
+    </div>
+   </div>
+
+   {/* Trade table */}
+   <div className="edgelog-card overflow-hidden">
+    <div className="overflow-x-auto">
+     <table className="w-full text-[12px]">
+      <thead>
+       <tr className="bg-[var(--bg-3)] border-b border-[var(--rule)]">
+        <th className="text-left py-3 px-4 label-mono">Symbol</th>
+        <th className="text-left py-3 px-3 label-mono">Dir</th>
+        <th className="text-right py-3 px-3 label-mono">Lots</th>
+        <th className="text-right py-3 px-3 label-mono">Entry</th>
+        <th className="text-right py-3 px-3 label-mono">Exit</th>
+        <th className="text-left py-3 px-3 label-mono">Open</th>
+        <th className="text-left py-3 px-3 label-mono">Session</th>
+        <th className="text-left py-3 px-3 label-mono">Setup</th>
+        <th className="text-right py-3 px-3 label-mono">P&L</th>
+        <th className="text-right py-3 px-3 label-mono">R</th>
+        <th className="text-center py-3 px-3 label-mono">Rate</th>
+       </tr>
+      </thead>
+      <tbody>
+       {loading ? (
+        Array.from({ length: 8 }).map((_, i) => (
+         <tr key={i}>
+          <td colSpan={11} className="py-4"><div className="skeleton h-8 mx-4"></div></td>
+         </tr>
+        ))
+       ) : trades.length === 0 ? (
+        <tr>
+         <td colSpan={11} className="py-12 text-center">
+          <Database className="w-8 h-8 text-[var(--text-3)] mx-auto mb-2 opacity-40" />
+          <p className="text-sm text-[var(--text-2)] mb-1">No trades in your journal yet</p>
+          <p className="text-[11px] text-[var(--text-3)] mb-4">
+            Import a broker statement, or seed sample data to explore the journaling UX.
+          </p>
+          <button
+            onClick={handleSeedSample}
+            disabled={seeding}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--bg-3)] border border-[var(--rule)] hover:border-[var(--purple)] hover:text-[var(--purple)] text-[12px] font-medium disabled:opacity-50 disabled:cursor-not-allowed transition"
+          >
+            {seeding ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <Database className="w-3 h-3" />
+            )}
+            {seeding ? "Seeding..." : "Seed sample data"}
+          </button>
+         </td>
+        </tr>
+       ) : trades.map((t, i) => (
+        <TradeRow
+         key={t.id}
+         trade={t}
+         onClick={() => setSelectedTrade(t)}
+         onReplay={onReplayTrade ? () => onReplayTrade(t.id) : undefined}
+         isAlt={i % 2 === 1}
+        />
+       ))}
+      </tbody>
+     </table>
+    </div>
+
+    {/* Pagination */}
+    <div className="flex items-center justify-between p-4 border-t border-[var(--rule)]">
+     <div className="text-[11px] font-serif text-[var(--text-3)]">
+      Page {page} of {pages}
+     </div>
+     <div className="flex items-center gap-2">
+      <button
+       onClick={() => setPage(p => Math.max(1, p - 1))}
+       disabled={page <= 1}
+       className="px-3 py-1.5 bg-[var(--bg-3)] border border-[var(--rule)] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--bg-4)] text-[12px] font-medium flex items-center gap-1"
+      >
+       <ChevronLeft className="w-3.5 h-3.5" /> Prev
+      </button>
+      <button
+       onClick={() => setPage(p => Math.min(pages, p + 1))}
+       disabled={page >= pages}
+       className="px-3 py-1.5 bg-[var(--bg-3)] border border-[var(--rule)] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--bg-4)] text-[12px] font-medium flex items-center gap-1"
+      >
+       Next <ChevronRight className="w-3.5 h-3.5" />
+      </button>
+     </div>
+    </div>
+   </div>
+
+   {selectedTrade && (
+    <TradeDrawer
+     trade={selectedTrade}
+     onClose={() => setSelectedTrade(null)}
+     onSave={handleSave}
+     onReplay={onReplayTrade ? () => onReplayTrade(selectedTrade.id) : undefined}
+    />
+   )}
+  </div>
+ );
+}
+
+function FilterChip({
+ label, value, options, onChange,
+}: {
+ label: string;
+ value: string;
+ options: { value: string; label: string }[];
+ onChange: (v: string) => void;
+}) {
+ return (
+  <div className="flex items-center gap-2">
+   <span className="label-mono">{label}</span>
+   <select
+    value={value}
+    onChange={(e) => onChange(e.target.value)}
+    className="bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-1.5 text-[12px] font-serif font-medium focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
+   >
+    {options.map(o => (
+     <option key={o.value} value={o.value}>{o.label}</option>
+    ))}
+   </select>
+  </div>
+ );
+}
+
+function TradeRow({ trade, onClick, onReplay, isAlt }: {
+ trade: Trade;
+ onClick: () => void;
+ onReplay?: () => void;
+ isAlt: boolean;
+}) {
+ const isWin = (trade.netProfit ?? 0) > 0;
+ const isBuy = trade.direction === "buy";
+
+ return (
+  <tr
+   onClick={onClick}
+   className={`border-b border-[var(--border-soft)] cursor-pointer transition-colors hover:bg-[var(--bg-3)] ${isAlt ? "bg-[var(--bg-1)]" : ""}`}
+  >
+   <td className="py-3 px-4">
+    <div className="flex items-center gap-2">
+     {onReplay && (
+      <button
+       onClick={(e) => { e.stopPropagation(); onReplay(); }}
+       className="w-7 h-7 bg-[var(--bg-3)] border border-[var(--rule)] hover:border-[var(--purple)] hover:text-[var(--purple)] text-[var(--text-3)] flex items-center justify-center transition"
+       title="Replay this trade"
+      >
+       <Play className="w-3 h-3" fill="currentColor" />
+      </button>
+     )}
+     <div>
+      <div className="font-serif font-semibold text-[12px]">{trade.symbol}</div>
+      <div className="text-[10px] text-[var(--text-3)] font-serif">#{trade.ticket}</div>
+     </div>
+    </div>
+   </td>
+   <td className="py-3 px-3">
+    <span className={`pill ${isBuy ? "bg-[var(--green-soft)] text-[var(--green)]" : "bg-[var(--purple-soft)] text-[var(--purple)]"}`}>
+     {isBuy ? <ArrowUp className="w-2.5 h-2.5" /> : <ArrowDown className="w-2.5 h-2.5" />}
+     {isBuy ? "LONG" : "SHORT"}
+    </span>
+   </td>
+   <td className="py-3 px-3 text-right font-serif">{(trade.lots ?? 0).toFixed(2)}</td>
+   <td className="py-3 px-3 text-right font-serif">{fmtPrice(trade.openPrice)}</td>
+   <td className="py-3 px-3 text-right font-serif">{trade.closePrice ? fmtPrice(trade.closePrice) : "—"}</td>
+   <td className="py-3 px-3 text-[11px] font-serif text-[var(--text-2)]">
+    {new Date(trade.openTime).toLocaleDateString("en-US", { month: "short", day: "2-digit" })}
+    <div className="text-[10px] text-[var(--text-3)]">
+     {new Date(trade.openTime).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
+    </div>
+   </td>
+   <td className="py-3 px-3 text-[11px] text-[var(--text-2)]">{trade.session ?? "—"}</td>
+   <td className="py-3 px-3 text-[11px] text-[var(--text-2)]">
+    {trade.playbook?.name ?? trade.setup ?? "—"}
+   </td>
+   <td className={`py-3 px-3 text-right font-serif font-semibold ${isWin ? "text-profit" : "text-loss"}`}>
+    {fmtMoney(trade.netProfit ?? 0, true)}
+   </td>
+   <td className={`py-3 px-3 text-right font-serif text-[11px] ${trade.rMultiple !== null && trade.rMultiple >= 0 ? "text-profit" : "text-loss"}`}>
+    {fmtR(trade.rMultiple)}
+   </td>
+   <td className="py-3 px-3 text-center">
+    {trade.rating ? (
+     <div className="flex items-center justify-center gap-0.5">
+      {[1, 2, 3, 4, 5].map(n => (
+       <Star
+        key={n}
+        className={`w-2.5 h-2.5 ${n <= (trade.rating ?? 0) ? "text-[var(--gold)] fill-current" : "text-[var(--text-4)]"}`}
+       />
+      ))}
+     </div>
+    ) : (
+     <span className="text-[10px] text-[var(--text-4)] font-serif">—</span>
+    )}
+   </td>
+  </tr>
+ );
+}
+
+function TradeDrawer({
+ trade, onClose, onSave, onReplay,
+}: {
+ trade: Trade;
+ onClose: () => void;
+ onSave: (updated: Partial<Omit<Trade, 'tags'>> & { tags?: string[] }) => void;
+ onReplay?: () => void;
+}) {
+ const [notes, setNotes] = useState(trade.notes ?? "");
+ const [mistakes, setMistakes] = useState(trade.mistakes ?? "");
+ const [setup, setSetup] = useState(trade.setup ?? "");
+ const [emotion, setEmotion] = useState(trade.emotion ?? "");
+ const [tagInput, setTagInput] = useState("");
+ const [tags, setTags] = useState<string[]>(trade.tags.map(t => t.tag));
+ const [rating, setRating] = useState(trade.rating ?? 0);
+
+ const isWin = (trade.netProfit ?? 0) > 0;
+ const isBuy = trade.direction === "buy";
+
+ const addTag = () => {
+  const t = tagInput.trim().toLowerCase();
+  if (t && !tags.includes(t)) {
+   setTags([...tags, t]);
+  }
+  setTagInput("");
+ };
+
+ const save = () => {
+  onSave({
+   notes: notes || null,
+   mistakes: mistakes || null,
+   setup: setup || null,
+   emotion: emotion || null,
+   rating: rating || null,
+   tags,
+  });
+ };
+
+ return (
+  <div className="fixed inset-0 z-50 flex justify-end">
+   <div
+    className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+    onClick={onClose}
+   />
+   <div className="relative w-full max-w-md bg-[var(--bg-1)] border-l border-[var(--rule)] slide-in-right overflow-y-auto">
+    {/* Header */}
+    <div className="sticky top-0 bg-[var(--bg-1)] border-b border-[var(--rule)] p-5 z-10">
+     <div className="flex items-start justify-between mb-3">
+      <div>
+       <div className="flex items-center gap-2 mb-1">
+        <span className="font-serif font-bold text-[18px]">{trade.symbol}</span>
+        <span className={`pill ${isBuy ? "bg-[var(--green-soft)] text-[var(--green)]" : "bg-[var(--purple-soft)] text-[var(--purple)]"}`}>
+         {isBuy ? "LONG" : "SHORT"}
+        </span>
+       </div>
+       <div className="text-[11px] text-[var(--text-3)] font-serif">
+        #{trade.ticket} · {new Date(trade.openTime).toLocaleString("en-US", {
+         month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+        })}
+       </div>
+      </div>
+      <button
+       onClick={onClose}
+       className="p-2 hover:bg-[var(--bg-3)] text-[var(--text-3)] hover:text-[var(--text-1)]"
+      >
+       <X className="w-4 h-4" />
+      </button>
+     </div>
+
+     {/* P&L summary */}
+     <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[var(--rule)]">
+      <div>
+       <div className="label-mono mb-1">Net P&L</div>
+       <div className={`text-[18px] font-serif font-bold ${isWin ? "text-profit" : "text-loss"}`}>
+        {fmtMoney(trade.netProfit ?? 0, true)}
+       </div>
+      </div>
+      <div>
+       <div className="label-mono mb-1">R Multiple</div>
+       <div className={`text-[18px] font-serif font-bold ${trade.rMultiple !== null && trade.rMultiple >= 0 ? "text-profit" : "text-loss"}`}>
+        {fmtR(trade.rMultiple)}
+       </div>
+      </div>
+      <div>
+       <div className="label-mono mb-1">Lots</div>
+       <div className="text-[18px] font-serif font-bold">{(trade.lots ?? 0).toFixed(2)}</div>
+      </div>
+     </div>
+
+     {/* Trade details */}
+     <div className="grid grid-cols-2 gap-x-4 gap-y-2 mt-4 pt-4 border-t border-[var(--rule)] text-[11px] font-serif">
+      <div className="flex justify-between"><span className="text-[var(--text-3)]">Entry</span><span>{fmtPrice(trade.openPrice)}</span></div>
+      <div className="flex justify-between"><span className="text-[var(--text-3)]">Exit</span><span>{trade.closePrice ? fmtPrice(trade.closePrice) : "—"}</span></div>
+      <div className="flex justify-between"><span className="text-[var(--text-3)]">Stop</span><span>{trade.sl ? fmtPrice(trade.sl) : "—"}</span></div>
+      <div className="flex justify-between"><span className="text-[var(--text-3)]">Target</span><span>{trade.tp ? fmtPrice(trade.tp) : "—"}</span></div>
+      <div className="flex justify-between"><span className="text-[var(--text-3)]">Session</span><span>{trade.session ?? "—"}</span></div>
+      <div className="flex justify-between"><span className="text-[var(--text-3)]">Duration</span>
+       <span>{trade.closeTime ?
+        `${Math.round((new Date(trade.closeTime).getTime() - new Date(trade.openTime).getTime()) / 60000)}m`
+        : "—"}</span>
+      </div>
+     </div>
+    </div>
+
+    {/* Journal form */}
+    <div className="p-5 space-y-5">
+     {/* Playbook / Setup */}
+     <div>
+      <label className="label-mono block mb-2">Strategy / Setup</label>
+      <input
+       type="text"
+       value={setup}
+       onChange={(e) => setSetup(e.target.value)}
+       placeholder="e.g. OTE Resonance, Silver Bullet"
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
+      />
+     </div>
+
+     {/* Emotion */}
+     <div>
+      <label className="label-mono block mb-2">Emotion</label>
+      <div className="flex flex-wrap gap-1.5">
+       {["Focused", "Confident", "Patient", "Calm", "Anxious", "FOMO", "Revenge", "Tilt"].map(em => (
+        <button
+         key={em}
+         onClick={() => setEmotion(emotion === em ? "" : em)}
+         className={`pill cursor-pointer transition-colors ${
+          emotion === em
+           ? em === "Tilt" || em === "Revenge" || em === "FOMO" || em === "Anxious"
+            ? "bg-[var(--red-soft)] text-[var(--red)] border border-[var(--red)]"
+            : "bg-[var(--green-soft)] text-[var(--green)] border border-[var(--green)]"
+           : "bg-[var(--bg-3)] text-[var(--text-2)] border border-[var(--rule)] hover:bg-[var(--bg-4)]"
+         }`}
+        >
+         {em}
+        </button>
+       ))}
+      </div>
+     </div>
+
+     {/* Rating */}
+     <div>
+      <label className="label-mono block mb-2">Execution Rating</label>
+      <div className="flex items-center gap-1">
+       {[1, 2, 3, 4, 5].map(n => (
+        <button
+         key={n}
+         onClick={() => setRating(rating === n ? 0 : n)}
+         className="p-1"
+        >
+         <Star
+          className={`w-6 h-6 transition-colors ${
+           n <= rating ? "text-[var(--gold)] fill-current" : "text-[var(--text-4)] hover:text-[var(--text-3)]"
+          }`}
+         />
+        </button>
+       ))}
+       <span className="ml-2 text-[11px] font-serif text-[var(--text-3)]">
+        {rating ? `${rating}/5` : "Not rated"}
+       </span>
+      </div>
+     </div>
+
+     {/* Tags */}
+     <div>
+      <label className="label-mono block mb-2 flex items-center gap-1.5">
+       <Tag className="w-3 h-3" /> Tags
+      </label>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+       {tags.map(t => (
+        <span key={t} className="pill bg-[var(--blue-soft)] text-[var(--blue)] flex items-center gap-1">
+         {t}
+         <button onClick={() => setTags(tags.filter(x => x !== t))}>
+          <X className="w-2.5 h-2.5" />
+         </button>
+        </span>
+       ))}
+      </div>
+      <input
+       type="text"
+       value={tagInput}
+       onChange={(e) => setTagInput(e.target.value)}
+       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTag(); } }}
+       placeholder="Type a tag and press Enter"
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
+      />
+     </div>
+
+     {/* Notes */}
+     <div>
+      <label className="label-mono block mb-2">Trade Notes</label>
+      <textarea
+       value={notes}
+       onChange={(e) => setNotes(e.target.value)}
+       rows={4}
+       placeholder="What was your thesis? What did you observe? How did the trade play out?"
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] focus:outline-none focus:ring-1 focus:ring-[var(--green)] resize-none"
+      />
+     </div>
+
+     {/* Mistakes */}
+     <div>
+      <label className="label-mono block mb-2">Mistakes / Lessons</label>
+      <textarea
+       value={mistakes}
+       onChange={(e) => setMistakes(e.target.value)}
+       rows={3}
+       placeholder="What would you do differently? What did you learn?"
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] focus:outline-none focus:ring-1 focus:ring-[var(--green)] resize-none"
+      />
+     </div>
+
+     <button
+      onClick={save}
+      className="w-full py-2.5 bg-[var(--green)] text-[var(--bg-0)] font-semibold text-[13px] hover:opacity-90 flex items-center justify-center gap-2 transition-opacity"
+     >
+      <Save className="w-4 h-4" /> Save Journal Entry
+     </button>
+
+     {onReplay && (
+      <button
+       onClick={onReplay}
+       className="w-full py-2.5 bg-[var(--bg-3)] border border-[var(--purple)] text-[var(--purple)] font-semibold text-[13px] hover:bg-[var(--purple-soft)] flex items-center justify-center gap-2 transition"
+      >
+       <Play className="w-4 h-4" fill="currentColor" /> Replay This Trade
+      </button>
+     )}
+    </div>
+   </div>
+  </div>
+ );
+}
+
+export default TradeLogPage;

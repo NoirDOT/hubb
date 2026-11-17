@@ -1,0 +1,235 @@
+thomzy99@gmail.com 16 Apr 2026
+thomzy99@gmail.com 16 Apr 2026
+
+
+
+
+                                 Trading Operations Manual
+                                 Boss Mode and Employee Mode - a practical guide to disciplined, rule-based execution.
+
+                                 1.0 Purpose and Core Philosophy
+                                 This manual defines operating protocols to remove emotional decision-making and to extract
+                                 your statistical edge. It separates two roles: Boss Mode (strategy design outside trading hours)
+                                 and Employee Mode (mechanical execution during trading). Short-term outcomes are random;
+                                 long-term results come from repeating positive-expectancy actions across many samples.
+                                 Think of a coin biased to land Heads 60 percent of the time. The way to win is not to predict each
+                                 flip but to keep betting Heads consistently. Likewise in trading: the edge emerges only when
+                                 rules are applied consistently and large numbers are allowed to work.
+
+                                 2.0 Boss Mode - System Design and Decision-Making
+                                 Boss Mode draws the blueprint of your trading business and builds its foundations outside
+                                 trading hours.
+                                 Core tasks:
+                                 - System development and verification: establish a reproducible rule set with statistical edge.
+                                 - Backtesting: start with about 100 samples to gauge edge, then validate with at least about
+                                 1,000 samples to quantify drawdown, losing streaks, and expectancy.
+                                 - Forward testing: verify that you can execute the rules in real time.
+                                 - Risk management: compute position size from system performance and costs (spread,
+                                 slippage, gaps) so capital can survive long term.
+                                 - Operating manual: write clear instructions for entry, exit, stand-aside rules, event handling, and
+                                 emergency stops so Employee Mode never hesitates.
+                                 System quality requirements:
+                                 - Edge exists: validated on sufficiently large, effective samples; positive expectancy with
+                                 balanced win rate and reward to risk.
+                                 - Reproducibility: rules are explicit with few variables; under the same conditions different
+                                 operators converge to the same decision sequence (P/L may vary randomly).
+                                 - Simplicity: no unnecessary complexity; no hesitation at execution.
+                                 - Integrated risk management: sizing rules anchored to tested losing streaks, drawdowns, and
+                                 costs; sustainable for long-term operation.
+                                 - No discretionary gaps: responses to news, scheduled events, and psychological states are
+                                 pre-written; emotions have no room to enter.
+                                 - Universality: grounded in enduring market mechanisms (for example, trend behavior).
+                                 - Prohibitions are written: specify not only what to do but also what not to do.
+                                 Complete all Boss Mode work outside market hours. Only then do you earn the right to operate
+                                 in Employee Mode.
+
+                                 3.0 Employee Mode - Execution SOP
+                                 Your single mission is to execute the written rules with 100 percent fidelity, without emotion,
+                                 opinion, or prediction. Performance is never judged by P/L. The only metric is your
+                                 process-adherence rate.
+                                 Job description:
+thomzy99@gmail.com 16 Apr 2026
+
+
+
+
+                                 - No responsibility for outcomes: wins and losses and short-term P/L are outside your control and
+                                 therefore outside accountability.
+                                 - One responsibility only: did you follow the manual as written? A rule-faithful loss is a perfect
+                                 execution score.
+                                 - Do not improvise: adding judgment or changing rules during execution is a serious compliance
+                                 breach.
+
+                                 3.1 Daily execution checklist
+                                 - Before: reread rules; check scheduled events per rules; ensure you are not in a prohibited state
+                                 (rushed, unfocused).
+                                 - During: wait for signals; confirm full rule match; journal process (screenshot and thoughts);
+                                 enter per rules; set stop immediately; hide P/L; do not babysit the chart.
+                                 - After: close the chart; if you followed the rules, do not ruminate on outcomes.
+
+                                 3.2 Compliance violations (examples)
+                                 - Checking charts without purpose; fixation on P/L; watching account balance.
+                                 - Emotional swings (euphoria or anger); FOMO when opportunities are few; jealousy when
+                                 others win.
+                                 - Public boasting after wins; anchoring to prior peak equity; sizing to 'make it back' (revenge
+                                 trading).
+
+                                 3.3 Discipline exercises
+                                 - Stamp card: purpose is to detach from single-trade outcomes and think in larger units. Method:
+                                 use a 20-box card and stamp only when you executed 100 percent per rules. Do not record P/L
+                                 or win/loss on the card. Do not change rules based on one filled card; only review at your
+                                 scheduled Boss Mode interval. Initial target: fill 5 cards (that is, five sets of 20).
+                                 - One month balance blackout: hide account balance for at least a month; extend as you adapt.
+                                 Focus on process and samples.
+                                 - Keep backtesting: repeat rule-faithful execution as a simple task outside market hours so live
+                                 execution feels the same.
+
+                                 4.0 Performance management and system review
+                                 The goal is not to grade short-term P/L but to monitor (1) your process adherence and (2)
+                                 long-run system validity from a Boss Mode vantage point.
+                                 Trade journal - the bridge:
+                                 - Employee: record objective facts for every trade (including pre-entry screenshot) and the
+                                 emotions or thoughts present while executing. Do not write outcome-based judgments.
+                                 - Boss: do not read daily. Review only at your scheduled long interval (for example, quarterly) to
+                                 analyze behavior patterns and long-run statistics. These data are your logical grounds for
+                                 maintaining discipline through expected drawdowns.
+                                 Strict rule for system changes:
+                                 - Do not alter the system in response to short-term losing streaks or drawdowns. Consider
+                                 changes only if, over long horizons and large samples, performance shows a statistically
+                                 significant downside deviation from backtests.
+
+                                 5.0 Troubleshooting (FAQ)
+thomzy99@gmail.com 16 Apr 2026
+
+
+
+
+                                 Q1: Drawdowns are mentally painful. What should I do?
+                                 Prerequisite: the guidance below assumes your rules have positive expectancy validated on a
+                                 sufficient number of effective samples. If this has not been established, pause live trading and
+                                 return to Boss Mode backtest and rebuild until the system again shows positive expectancy, then
+                                 resume.
+                                 If expectancy is validated, your job is to execute the next signal exactly as before, regardless of
+                                 feelings. To cope, stop checking balance immediately; create a process-only environment; focus
+                                 on the physical act of stamping the card when (and only when) you executed 100 percent per
+                                 rules.
+                                 Q2: I skipped an entry and price ran without me. It hurts.
+                                 This is a sign of prediction creeping in. Execution, not prediction, is your job. If your skip matched
+                                 the rules, it was perfect execution. Subsequent price movement is random with respect to your
+                                 process.
+                                 Q3: I am on a losing streak. Should I change the system?
+                                 No. System changes are a Boss Mode responsibility and only after long-horizon evidence.
+                                 Backtests should already include longer losing streaks than what you are facing. Your
+                                 responsibility is to keep executing the rules unchanged.
+                                 Q4: Live results do not match backtests. Why?
+                                 First verify your execution is 100 percent identical to backtest rules (journal evidence). Then
+                                 recognize that your current live sample is small against thousands of test samples; short-term
+                                 variance is expected while probabilities converge.
+                                 Q5: My capital is small, so I cannot make money.
+                                 Capital size is not the root cause. Inconsistency is. Your job now is to accumulate high-quality
+                                 samples (rule-faithful trades). Once consistency is real, compounding follows. Optimize the
+                                 process, not dollar outcomes.
+
+                                 6.0 Next steps
+                                 - Print the Daily Operations Card (see Appendix) and pin it near your screen.
+                                 - For upcoming trades, stamp only when you executed 100 percent per rules. Do not record P/L
+                                 or win/loss on the card.
+                                 - Do not evaluate or change rules based on one filled card. Review only at your scheduled Boss
+                                 Mode interval.
+                                 - If you continue to struggle mentally, pause live trading and return to Boss Mode backtest and
+                                 rebuild until positive expectancy is re-established.
+
+
+                                 Before you go - where to go next
+                                 This free manual gives you the operating framework to execute with consistency. If you want the
+                                 foundations behind the framework - probabilistic thinking, scenario design, and the mental
+                                 training that makes consistency repeatable - go deeper here:
+                                 - THE PATH TO SUCCESS IN TRADING - how to think in probabilities, extract an edge, and run
+                                 it over the long run.
+                                 - Trading Psychology - how to resolve emotional conflicts at the root and turn emotions into
+                                 allies.
+
+                                 Start here -> https://payhip.com/YumiSakura/collection/e-books
+thomzy99@gmail.com 16 Apr 2026
+
+
+
+
+                                 Disclaimer
+                                 The information in this manual is based on the author's experience and research and is not
+                                 investment advice. Trading involves risk, including the loss of principal. You are responsible for
+                                 your own decisions. The author and publisher disclaim liability for any losses incurred from
+                                 actions taken based on this manual.
+thomzy99@gmail.com 16 Apr 2026
+
+
+
+
+                                 Appendix - Daily Operations Card (A4 printable)
+                                 On the next page: the process-only stamp card. Print and pin it. Remember: do not record P/L or
+                                 win/loss on the card. Stamp only when you executed 100 percent per rules.
+thomzy99@gmail.com 16 Apr 2026
+
+
+
+
+                                                  DAILY OPERATIONS CARD - PRINT AND PIN
+                                               Process only: no P/L, no win or loss - stamp only when you executed 100 percent per rules.
+
+
+                     GO / NO-GO (read out loud)
+                                 - Setup matches the written plan
+                                 - Valid entry signal present
+                                 - Risk defined and acceptable
+                                 - Size computed per your written sizing rule
+                                 - Stand-aside rules not triggered
+                                 - I commit to follow the rules
+
+
+                     PRE-TRADE JOURNAL (before you click)
+                         - Date / Instrument / Setup name
+                         - Pre-entry screenshot attached
+                         - Emotions (verbatim)
+                         - Thoughts behind emotions
+                         - If-Then management: If price does ___, then I ___
+                         - Pre-mortem: what could go wrong and mitigation
+
+
+                     EXECUTION
+                         - Enter per rules and set the stop immediately
+                         - Hide P/L, stop babysitting the chart
+                         - Let exits (take profit or stop) trigger strictly per rules
+
+
+                     POST-EXECUTION (process audit only)
+                         - Executed as written? Yes / No
+                         - Deviations (what / why)
+                         - Fix for next time (one sentence)
+
+
+                     STAMP CARD (stamp only when executed 100 percent per rules)
+
+                                   1               2                3                   4                   5
+
+
+
+                                   6               7                8                   9                   10
+
+
+
+                                  11               12               13                  14                  15
+
+
+
+                                  16               17               18                  19                  20
+
+
+
+                     Note: Do not record P/L or win or loss on this card. Do not evaluate or change rules based on one filled card.
+                     Evaluation happens only at scheduled Boss Mode reviews on sufficiently large samples.
+
+
+
+
+                                                                Print and pin near your screen - process over outcomes.
+

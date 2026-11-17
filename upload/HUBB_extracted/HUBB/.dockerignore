@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+*.md
+.env
+.env.local
+upload
+skills
+mini-services
+scripts
+tests
+*.pid
+__pycache__
+*.log

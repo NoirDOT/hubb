@@ -1,0 +1,65 @@
+# ─── CI — type-check, lint, build ─────────────────────────────────────────
+# Runs on every push to main and every pull_request. Verifies that the app
+# type-checks, lints clean, and produces a working Next.js standalone build.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel in-flight runs of the same workflow when a new commit is pushed.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Lint + Type-check + Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v4
+
+      - name: 🥟 Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: 📦 Cache Bun deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules
+            .next/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: 📥 Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Generate the Prisma client so type-checking can resolve @prisma/client
+      - name: 🛠  Generate Prisma client
+        run: bun run db:generate
+        env:
+          DATABASE_URL: file:/tmp/prod.db
+
+      - name: 🔍 Lint
+        run: bun run lint
+
+      - name: 🏷  Type-check (tsc --noEmit)
+        run: bunx tsc --noEmit
+
+      - name: 🏗  Build (Next.js standalone)
+        run: bun run build
+        env:
+          DATABASE_URL: file:/tmp/prod.db
+          # CI doesn't need any API keys — the build only needs to succeed,
+          # not produce live data. Missing keys cause graceful fallbacks.
+          NEXT_TELEMETRY_DISABLED: "1"

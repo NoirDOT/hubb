@@ -1,0 +1,1505 @@
+{
+  "timestamp": "2026-07-30 09:35:14 UTC",
+  "regime": {
+    "regime_label": "RISK_ON",
+    "vix": 19.6,
+    "hy_oas": 2.8,
+    "spx_chg": -1.24,
+    "gold_chg": 1.49
+  },
+  "composite": {
+    "USD": 0.321,
+    "EUR": 0.247,
+    "GBP": 0.097,
+    "JPY": -0.194,
+    "AUD": 0.325,
+    "CAD": -0.052,
+    "NZD": 0.093,
+    "CHF": -0.185
+  },
+  "attribution": {
+    "USD": {
+      "Monetary": -0.006,
+      "Inflation": 0.08,
+      "Growth": 0.2,
+      "Liquidity": 0.0,
+      "Sentiment": 0.046
+    },
+    "EUR": {
+      "Monetary": 0.14,
+      "Inflation": 0.04,
+      "Growth": 0.063,
+      "Liquidity": 0.0,
+      "Sentiment": 0.004
+    },
+    "GBP": {
+      "Monetary": 0.0,
+      "Inflation": 0.078,
+      "Growth": 0.056,
+      "Liquidity": 0.0,
+      "Sentiment": -0.037
+    },
+    "JPY": {
+      "Monetary": 0.0,
+      "Inflation": -0.132,
+      "Growth": 0.021,
+      "Liquidity": 0.0,
+      "Sentiment": -0.084
+    },
+    "AUD": {
+      "Monetary": 0.151,
+      "Inflation": 0.022,
+      "Growth": 0.173,
+      "Liquidity": 0.0,
+      "Sentiment": -0.021
+    },
+    "CAD": {
+      "Monetary": 0.0,
+      "Inflation": 0.018,
+      "Growth": 0.0,
+      "Liquidity": 0.0,
+      "Sentiment": -0.07
+    },
+    "NZD": {
+      "Monetary": 0.095,
+      "Inflation": 0.029,
+      "Growth": 0.0,
+      "Liquidity": 0.0,
+      "Sentiment": -0.032
+    },
+    "CHF": {
+      "Monetary": -0.002,
+      "Inflation": -0.108,
+      "Growth": 0.0,
+      "Liquidity": 0.0,
+      "Sentiment": -0.074
+    }
+  },
+  "cot": {
+    "EUR": {
+      "net_long_k": 2.6,
+      "lev_l": 6.3,
+      "lev_s": 3.7,
+      "net_pct": 12.4,
+      "cot_score": 0.354,
+      "percentile": 0.83,
+      "crowded": false
+    },
+    "GBP": {
+      "net_long_k": -58.1,
+      "lev_l": 64.1,
+      "lev_s": 122.1,
+      "net_pct": -20.3,
+      "cot_score": -0.426,
+      "percentile": 0.15,
+      "crowded": false
+    },
+    "JPY": {
+      "net_long_k": -157.4,
+      "lev_l": 104.6,
+      "lev_s": 262.0,
+      "net_pct": -33.0,
+      "cot_score": -0.366,
+      "percentile": 0.22,
+      "crowded": false
+    },
+    "AUD": {
+      "net_long_k": -40.1,
+      "lev_l": 64.6,
+      "lev_s": 104.7,
+      "net_pct": -16.7,
+      "cot_score": 0.165,
+      "percentile": 0.79,
+      "crowded": false
+    },
+    "CAD": {
+      "net_long_k": -174.4,
+      "lev_l": 27.0,
+      "lev_s": 201.4,
+      "net_pct": -44.9,
+      "cot_score": -0.532,
+      "percentile": 0.11,
+      "crowded": false
+    },
+    "NZD": {
+      "net_long_k": -11.7,
+      "lev_l": 19.2,
+      "lev_s": 30.9,
+      "net_pct": -20.0,
+      "cot_score": -0.53,
+      "percentile": 0.19,
+      "crowded": false
+    },
+    "CHF": {
+      "net_long_k": -35.4,
+      "lev_l": 8.9,
+      "lev_s": 44.3,
+      "net_pct": -28.9,
+      "cot_score": -0.129,
+      "percentile": 0.41,
+      "crowded": false
+    },
+    "USD": {
+      "net_long_k": 0,
+      "net_pct": 0,
+      "cot_score": 0,
+      "percentile": 0.5,
+      "crowded": false,
+      "lev_l": 0,
+      "lev_s": 0
+    }
+  },
+  "central_banks": [
+    {
+      "bank_name": "Fed",
+      "name": "Fed",
+      "currency": "USD",
+      "policy_rate": 3.63,
+      "rate": "3.63%",
+      "rate_change": "-1bp",
+      "change": "-1bp",
+      "bias": "NEUTRAL",
+      "analysis": "Fed maintaining neutral stance. Policy rate 3.63% (-1bp over last 3m). CPI: 3.5% | GDP: 6.1% | Unemployment: 4.2%.",
+      "next_meeting": "Jun 18, 2026",
+      "last_change": "TBD",
+      "confidence": 65,
+      "sources": 5
+    },
+    {
+      "bank_name": "ECB",
+      "name": "ECB",
+      "currency": "EUR",
+      "policy_rate": 2.25,
+      "rate": "2.25%",
+      "rate_change": "+25bp",
+      "change": "+25bp",
+      "bias": "HAWKISH",
+      "analysis": "ECB maintaining hawkish stance. Policy rate 2.25% (+25bp over last 3m). CPI: 2.7% | GDP: 0.9% | Unemployment: 6.7%.",
+      "next_meeting": "Jun 5, 2026",
+      "last_change": "TBD",
+      "confidence": 85,
+      "sources": 5
+    },
+    {
+      "bank_name": "BoE",
+      "name": "BoE",
+      "currency": "GBP",
+      "policy_rate": 4.5,
+      "rate": "4.50%",
+      "rate_change": "Hold",
+      "change": "Hold",
+      "bias": "NEUTRAL",
+      "analysis": "BoE maintaining neutral stance. Policy rate 4.50% (Hold over last 3m). CPI: 3.4% | GDP: 0.8% | Unemployment: 5.0%.",
+      "next_meeting": "Jun 19, 2026",
+      "last_change": "TBD",
+      "confidence": 65,
+      "sources": 5
+    },
+    {
+      "bank_name": "BoJ",
+      "name": "BoJ",
+      "currency": "JPY",
+      "policy_rate": 0.3,
+      "rate": "0.30%",
+      "rate_change": "Hold",
+      "change": "Hold",
+      "bias": "HAWKISH",
+      "analysis": "BoJ maintaining hawkish stance. Policy rate 0.30% (Hold over last 3m). CPI: -0.4% | GDP: 0.3% | Unemployment: 2.5%.",
+      "next_meeting": "Jun 13, 2026",
+      "last_change": "TBD",
+      "confidence": 65,
+      "sources": 5
+    },
+    {
+      "bank_name": "RBA",
+      "name": "RBA",
+      "currency": "AUD",
+      "policy_rate": 4.46,
+      "rate": "4.46%",
+      "rate_change": "+27bp",
+      "change": "+27bp",
+      "bias": "HAWKISH",
+      "analysis": "RBA maintaining hawkish stance. Policy rate 4.46% (+27bp over last 3m). CPI: 2.4% | GDP: 2.6% | Unemployment: 4.4%.",
+      "next_meeting": "Jun 17, 2026",
+      "last_change": "TBD",
+      "confidence": 85,
+      "sources": 5
+    },
+    {
+      "bank_name": "BoC",
+      "name": "BoC",
+      "currency": "CAD",
+      "policy_rate": 5.25,
+      "rate": "5.25%",
+      "rate_change": "Hold",
+      "change": "Hold",
+      "bias": "DOVISH",
+      "analysis": "BoC maintaining dovish stance. Policy rate 5.25% (Hold over last 3m). CPI: 2.3% | GDP: 0.0% | Unemployment: 6.5%.",
+      "next_meeting": "Jun 4, 2026",
+      "last_change": "TBD",
+      "confidence": 65,
+      "sources": 5
+    },
+    {
+      "bank_name": "RBNZ",
+      "name": "RBNZ",
+      "currency": "NZD",
+      "policy_rate": 2.68,
+      "rate": "2.68%",
+      "rate_change": "+17bp",
+      "change": "+17bp",
+      "bias": "HAWKISH",
+      "analysis": "RBNZ maintaining hawkish stance. Policy rate 2.68% (+17bp over last 3m). CPI: 2.5% | GDP: 0.0% | Unemployment: 5.3%.",
+      "next_meeting": "May 28, 2026",
+      "last_change": "TBD",
+      "confidence": 65,
+      "sources": 5
+    },
+    {
+      "bank_name": "SNB",
+      "name": "SNB",
+      "currency": "CHF",
+      "policy_rate": -0.04,
+      "rate": "-0.04%",
+      "rate_change": "Hold",
+      "change": "Hold",
+      "bias": "DOVISH",
+      "analysis": "SNB maintaining dovish stance. Policy rate -0.04% (Hold over last 3m). CPI: 0.0% | GDP: 0.0% | Unemployment: 5.1%.",
+      "next_meeting": "Jun 19, 2026",
+      "last_change": "TBD",
+      "confidence": 65,
+      "sources": 5
+    }
+  ],
+  "economic_data": {
+    "USD": {
+      "bias": "Bullish",
+      "composite": 0.321,
+      "attribution": {
+        "Monetary": -0.006,
+        "Inflation": 0.08,
+        "Growth": 0.2,
+        "Liquidity": 0.0,
+        "Sentiment": 0.046
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": 3.46,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 6.07,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 4.2,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": 3.63,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 4.61,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": -1.0,
+          "unit": "bp"
+        }
+      }
+    },
+    "EUR": {
+      "bias": "Bullish",
+      "composite": 0.247,
+      "attribution": {
+        "Monetary": 0.14,
+        "Inflation": 0.04,
+        "Growth": 0.063,
+        "Liquidity": 0.0,
+        "Sentiment": 0.004
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": 2.73,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 0.94,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 6.7,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": 2.25,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 3.22,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": 25.0,
+          "unit": "bp"
+        }
+      }
+    },
+    "GBP": {
+      "bias": "Neutral",
+      "composite": 0.097,
+      "attribution": {
+        "Monetary": 0.0,
+        "Inflation": 0.078,
+        "Growth": 0.056,
+        "Liquidity": 0.0,
+        "Sentiment": -0.037
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": 3.42,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 0.84,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 5.0,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": 4.5,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 4.8,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": 0.0,
+          "unit": "bp"
+        }
+      }
+    },
+    "JPY": {
+      "bias": "Bearish",
+      "composite": -0.194,
+      "attribution": {
+        "Monetary": 0.0,
+        "Inflation": -0.132,
+        "Growth": 0.021,
+        "Liquidity": 0.0,
+        "Sentiment": -0.084
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": -0.4,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 0.32,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 2.5,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": 0.3,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 2.67,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": 0.0,
+          "unit": "bp"
+        }
+      }
+    },
+    "AUD": {
+      "bias": "Bullish",
+      "composite": 0.325,
+      "attribution": {
+        "Monetary": 0.151,
+        "Inflation": 0.022,
+        "Growth": 0.173,
+        "Liquidity": 0.0,
+        "Sentiment": -0.021
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": 2.4,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 2.59,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 4.36,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": 4.46,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 4.83,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": 27.0,
+          "unit": "bp"
+        }
+      }
+    },
+    "CAD": {
+      "bias": "Neutral",
+      "composite": -0.052,
+      "attribution": {
+        "Monetary": 0.0,
+        "Inflation": 0.018,
+        "Growth": 0.0,
+        "Liquidity": 0.0,
+        "Sentiment": -0.07
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": 2.32,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 0.0,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 6.5,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": 5.25,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 3.42,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": 0.0,
+          "unit": "bp"
+        }
+      }
+    },
+    "NZD": {
+      "bias": "Neutral",
+      "composite": 0.093,
+      "attribution": {
+        "Monetary": 0.095,
+        "Inflation": 0.029,
+        "Growth": 0.0,
+        "Liquidity": 0.0,
+        "Sentiment": -0.032
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": 2.53,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 0.0,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 5.3,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": 2.68,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 4.46,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": 17.0,
+          "unit": "bp"
+        }
+      }
+    },
+    "CHF": {
+      "bias": "Bearish",
+      "composite": -0.185,
+      "attribution": {
+        "Monetary": -0.002,
+        "Inflation": -0.108,
+        "Growth": 0.0,
+        "Liquidity": 0.0,
+        "Sentiment": -0.074
+      },
+      "indicators": {
+        "CPI YoY": {
+          "current": 0.03,
+          "unit": "%"
+        },
+        "GDP Growth": {
+          "current": 0.0,
+          "unit": "%"
+        },
+        "Unemployment": {
+          "current": 5.07,
+          "unit": "%"
+        },
+        "Policy Rate": {
+          "current": -0.04,
+          "unit": "%"
+        },
+        "10Y Yield": {
+          "current": 0.31,
+          "unit": "%"
+        },
+        "Policy Path (3M)": {
+          "current": -0.4,
+          "unit": "bp"
+        }
+      }
+    }
+  },
+  "risk_sentiment": {
+    "fear_greed": {
+      "value": 38,
+      "label": "Fear"
+    },
+    "bullish_factors": [
+      {
+        "text": "HY OAS 3bps \u2014 credit conditions healthy"
+      }
+    ],
+    "bearish_factors": [
+      {
+        "text": "Gold +1.49% \u2014 inflation hedging demand"
+      },
+      {
+        "text": "VIX 19.6 \u2014 elevated; watch for risk-off shift"
+      }
+    ]
+  },
+  "news": [
+    {
+      "title": "US GDP expected to grow at 2.1% in Q2, unshaken by  Iran conflict",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 08:30:00 GMT",
+      "link": "https://www.fxstreet.com/news/us-gdp-expected-to-grow-at-21-in-q2-unshaken-by-iran-conflict-202607300830",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "1h ago"
+    },
+    {
+      "title": "German flash Q2 GDP rises 0.2% QoQ, beats 0.1% estimates",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 08:02:20 GMT",
+      "link": "https://www.fxstreet.com/news/german-flash-q2-gdp-rises-02-beats-01-estimates-202607300802",
+      "sentiment": "Bullish",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "1h ago"
+    },
+    {
+      "title": "British Pound: BoE hike pricing supports Sterling against US Dollar \u2013 MUFG",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 07:48:36 GMT",
+      "link": "https://www.fxstreet.com/news/british-pound-boe-hike-pricing-supports-sterling-against-us-dollar-mufg-202607300748",
+      "sentiment": "Bullish",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "1h ago"
+    },
+    {
+      "title": "Germany inflation seen picking up again in July as state readings accelerate",
+      "source": "ForexLive",
+      "pub": "Thu, 30 Jul 2026 08:21:26 GMT",
+      "link": "https://investinglive.com/news/germany-inflation-seen-picking-up-again-in-july-as-state-readings-accelerate/",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "1h ago"
+    },
+    {
+      "title": "Italy Q2 preliminary GDP +0.2% vs +0.1% q/q expected",
+      "source": "ForexLive",
+      "pub": "Thu, 30 Jul 2026 08:05:14 GMT",
+      "link": "https://investinglive.com/news/italy-q2-preliminary-gdp-xx-vs-0-1-q-q-expected/",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "1h ago"
+    },
+    {
+      "title": "USD/JPY spikes to the downside after the FOMC decision, but dollar losses are set to be short-lived",
+      "source": "ForexLive",
+      "pub": "Thu, 30 Jul 2026 07:41:06 GMT",
+      "link": "https://investinglive.com/forex/usd-jpy-spikes-to-the-downside-after-the-fomc-decision-but-dollar-losses-are-set-to-be-short-lived/",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "1h ago"
+    },
+    {
+      "title": "Spain inflation estimated to accelerate further in July",
+      "source": "ForexLive",
+      "pub": "Thu, 30 Jul 2026 07:52:11 GMT",
+      "link": "https://investinglive.com/news/spain-inflation-estimated-to-accelerate-further-in-july/",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "1h ago"
+    },
+    {
+      "title": "Euro rebounds strongly against Yen after German, Eurozone Q2 GDP data",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 09:12:22 GMT",
+      "link": "https://www.fxstreet.com/news/euro-rebounds-strongly-against-yen-after-german-eurozone-q2-gdp-data-202607300912",
+      "sentiment": "Bullish",
+      "impact": "High",
+      "currency": "EUR",
+      "relative_time": "22m ago"
+    },
+    {
+      "title": "Eurozone Q2 preliminary GDP +0.4% vs +0.2% q/q expected",
+      "source": "ForexLive",
+      "pub": "Thu, 30 Jul 2026 09:05:59 GMT",
+      "link": "https://investinglive.com/news/eurozone-q2-preliminary-gdp-xx-vs-0-2-q-q-expected/",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "EUR",
+      "relative_time": "29m ago"
+    },
+    {
+      "title": "Forex Today: US Dollar stabilizes after post-Fed volatility, eyes on BoE and US GDP data",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 06:42:18 GMT",
+      "link": "https://www.fxstreet.com/news/forex-today-us-dollar-stabilizes-after-post-fed-volatility-eyes-on-boe-and-us-gdp-data-202607300642",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "2h ago"
+    },
+    {
+      "title": "Eurozone GDP returns to growth in Q2, rises strongly by 0.4%",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 09:02:51 GMT",
+      "link": "https://www.fxstreet.com/news/eurozone-gdp-returns-to-growth-rises-strongly-by-04-202607300902",
+      "sentiment": "Bullish",
+      "impact": "High",
+      "currency": "EUR",
+      "relative_time": "32m ago"
+    },
+    {
+      "title": "BoE interest rate expected to remain unchanged at 3.75% as markets look for policy clues",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 09:00:00 GMT",
+      "link": "https://www.fxstreet.com/news/boe-interest-rate-expected-to-remain-unchanged-at-375-as-markets-look-for-policy-clues-202607300900",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "GBP",
+      "relative_time": "35m ago"
+    },
+    {
+      "title": "GBP/USD Price Forecast: Keeps the red near 1.3350 as traders await BoE rate decision",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 08:37:07 GMT",
+      "link": "https://www.fxstreet.com/news/gbp-usd-price-forecast-keeps-the-red-near-13350-as-traders-await-boe-rate-decision-202607300837",
+      "sentiment": "Neutral",
+      "impact": "High",
+      "currency": "GBP",
+      "relative_time": "58m ago"
+    },
+    {
+      "title": "Moody\u2019s places all of Boeing\u2019s ratings on review for a downgrade",
+      "source": "MarketWatch",
+      "pub": "Fri, 13 Sep 2024 17:02:00 GMT",
+      "link": "https://www.marketwatch.com/story/moodys-places-all-of-boeings-ratings-on-review-for-a-downgrade-be242697?mod=mw_rss_marketpulse",
+      "sentiment": "Bearish",
+      "impact": "High",
+      "currency": "GBP",
+      "relative_time": "684d ago"
+    },
+    {
+      "title": "Japanese Yen: BoJ tone could lift JPY against US Dollar \u2013 Commerzbank",
+      "source": "FXStreet",
+      "pub": "Thu, 30 Jul 2026 09:28:06 GMT",
+      "link": "https://www.fxstreet.com/news/japanese-yen-boj-tone-could-lift-jpy-against-us-dollar-commerzbank-202607300928",
+      "sentiment": "Bullish",
+      "impact": "High",
+      "currency": "USD",
+      "relative_time": "7m ago"
+    },
+    {
+      "title": "Deutsche Bank forecasts S&P 500 to hit 7000 by end of 2025",
+      "source": "Investing.com",
+      "pub": "2024-11-26 10:47:35",
+      "link": "https://www.investing.com/news/stock-market-news/deutsche-bank-forecasts-sp-500-to-hit-7000-by-end-of-2025-3741586",
+      "sentiment": "Neutral",
+      "impact": "Medium",
+      "currency": "USD",
+      "relative_time": ""
+    },
+    {
+      "title": "Trump's tariffs, Fed minutes, Rumble's Bitcoin buy - what's moving markets",
+      "source": "Investing.com",
+      "pub": "2024-11-26 08:55:17",
+      "link": "https://www.investing.com/news/economy/trumps-tariffs-fed-minutes-rumbles-bitcoin-buy--whats-moving-markets-3741453",
+      "sentiment": "Neutral",
+      "impact": "Medium",
+      "currency": "USD",
+      "relative_time": ""
+    },
+    {
+      "title": "Bitcoin price today: slips to $94k as risk appetite sours on Trump tariff threat",
+      "source": "Investing.com",
+      "pub": "2024-11-26 06:22:06",
+      "link": "https://www.investing.com/news/cryptocurrency-news/bitcoin-price-today-slips-to-94k-as-risk-appetite-sours-on-trump-tariff-threat-3741330",
+      "sentiment": "Neutral",
+      "impact": "Medium",
+      "currency": "USD",
+      "relative_time": ""
+    },
+    {
+      "title": "2025 macro outlook for the US is 'murky at best' says Deutsche Bank",
+      "source": "Investing.com",
+      "pub": "2024-11-26 08:26:03",
+      "link": "https://www.investing.com/news/economy/2025-macro-outlook-for-the-us-is-murky-at-best-says-deutsche-bank-3741435",
+      "sentiment": "Neutral",
+      "impact": "Medium",
+      "currency": "USD",
+      "relative_time": ""
+    },
+    {
+      "title": "Trump says he will impose additional 10% tariffs on China over drug inflow",
+      "source": "Investing.com",
+      "pub": "2024-11-26 00:01:07",
+      "link": "https://www.investing.com/news/politics/trump-says-he-will-impose-additional-10-tariffs-on-china-over-drug-inflow-3741069",
+      "sentiment": "Neutral",
+      "impact": "Medium",
+      "currency": "USD",
+      "relative_time": ""
+    }
+  ],
+  "calendar": [
+    {
+      "date": "2026-07-30",
+      "time": "01:00",
+      "currency": "JPY",
+      "event": "Consumer Confidence",
+      "importance": "low",
+      "forecast": "34.2",
+      "previous": "33.8",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "01:30",
+      "currency": "EUR",
+      "event": "French Consumer Spending m/m",
+      "importance": "low",
+      "forecast": "-0.1%",
+      "previous": "0.5%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "01:30",
+      "currency": "EUR",
+      "event": "French Flash GDP q/q",
+      "importance": "low",
+      "forecast": "0.2%",
+      "previous": "-0.1%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "02:29",
+      "currency": "EUR",
+      "event": "German Prelim CPI m/m",
+      "importance": "medium",
+      "forecast": "0.7%",
+      "previous": "-0.3%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "02:45",
+      "currency": "EUR",
+      "event": "French Prelim Private Payrolls q/q",
+      "importance": "low",
+      "forecast": "-0.1%",
+      "previous": "-0.1%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "03:00",
+      "currency": "CHF",
+      "event": "KOF Economic Barometer",
+      "importance": "low",
+      "forecast": "100.9",
+      "previous": "101.2",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "03:00",
+      "currency": "EUR",
+      "event": "Spanish Flash CPI y/y",
+      "importance": "low",
+      "forecast": "3.2%",
+      "previous": "3.2%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "03:00",
+      "currency": "EUR",
+      "event": "Spanish Flash GDP q/q",
+      "importance": "low",
+      "forecast": "0.6%",
+      "previous": "0.6%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "04:00",
+      "currency": "EUR",
+      "event": "German Prelim GDP q/q",
+      "importance": "medium",
+      "forecast": "0.1%",
+      "previous": "0.3%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "04:00",
+      "currency": "EUR",
+      "event": "Italian Prelim GDP q/q",
+      "importance": "low",
+      "forecast": "0.1%",
+      "previous": "0.2%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "05:00",
+      "currency": "EUR",
+      "event": "Italian Monthly Unemployment Rate",
+      "importance": "low",
+      "forecast": "5.0%",
+      "previous": "5.0%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "05:00",
+      "currency": "EUR",
+      "event": "Prelim Flash GDP q/q",
+      "importance": "low",
+      "forecast": "0.2%",
+      "previous": "0.1%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "05:00",
+      "currency": "EUR",
+      "event": "Unemployment Rate",
+      "importance": "low",
+      "forecast": "6.2%",
+      "previous": "6.2%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "05:33",
+      "currency": "EUR",
+      "event": "Italian 10-y Bond Auction",
+      "importance": "low",
+      "forecast": "",
+      "previous": "3.63|1.7",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "07:00",
+      "currency": "GBP",
+      "event": "BOE Monetary Policy Report",
+      "importance": "high",
+      "forecast": "",
+      "previous": "",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "07:00",
+      "currency": "GBP",
+      "event": "Monetary Policy Summary",
+      "importance": "high",
+      "forecast": "",
+      "previous": "",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "07:00",
+      "currency": "GBP",
+      "event": "MPC Official Bank Rate Votes",
+      "importance": "high",
+      "forecast": "2-0-7",
+      "previous": "2-0-7",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "07:00",
+      "currency": "GBP",
+      "event": "Official Bank Rate",
+      "importance": "high",
+      "forecast": "3.75%",
+      "previous": "3.75%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "07:30",
+      "currency": "GBP",
+      "event": "BOE Gov Bailey Speaks",
+      "importance": "high",
+      "forecast": "",
+      "previous": "",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "08:30",
+      "currency": "USD",
+      "event": "Advance GDP q/q",
+      "importance": "high",
+      "forecast": "2.1%",
+      "previous": "2.0%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "08:30",
+      "currency": "USD",
+      "event": "Core PCE Price Index m/m",
+      "importance": "high",
+      "forecast": "0.2%",
+      "previous": "0.3%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "08:30",
+      "currency": "USD",
+      "event": "Advance GDP Price Index q/q",
+      "importance": "medium",
+      "forecast": "4.1%",
+      "previous": "3.6%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "08:30",
+      "currency": "USD",
+      "event": "Unemployment Claims",
+      "importance": "medium",
+      "forecast": "201K",
+      "previous": "187K",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "08:30",
+      "currency": "USD",
+      "event": "Personal Income m/m",
+      "importance": "low",
+      "forecast": "0.3%",
+      "previous": "0.7%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "08:30",
+      "currency": "USD",
+      "event": "Personal Spending m/m",
+      "importance": "low",
+      "forecast": "0.4%",
+      "previous": "0.7%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "10:30",
+      "currency": "USD",
+      "event": "Natural Gas Storage",
+      "importance": "low",
+      "forecast": "37B",
+      "previous": "32B",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "19:30",
+      "currency": "JPY",
+      "event": "Tokyo Core CPI y/y",
+      "importance": "medium",
+      "forecast": "1.8%",
+      "previous": "1.6%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "19:30",
+      "currency": "JPY",
+      "event": "Unemployment Rate",
+      "importance": "low",
+      "forecast": "2.5%",
+      "previous": "2.5%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "19:50",
+      "currency": "JPY",
+      "event": "Prelim Industrial Production m/m",
+      "importance": "low",
+      "forecast": "1.0%",
+      "previous": "0.5%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "19:50",
+      "currency": "JPY",
+      "event": "Retail Sales y/y",
+      "importance": "low",
+      "forecast": "3.1%",
+      "previous": "5.3%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "21:30",
+      "currency": "AUD",
+      "event": "PPI q/q",
+      "importance": "low",
+      "forecast": "0.5%",
+      "previous": "0.4%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "21:30",
+      "currency": "AUD",
+      "event": "Private Sector Credit m/m",
+      "importance": "low",
+      "forecast": "0.6%",
+      "previous": "0.7%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "21:30",
+      "currency": "CNY",
+      "event": "Manufacturing PMI",
+      "importance": "low",
+      "forecast": "50.1",
+      "previous": "50.3",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "21:30",
+      "currency": "CNY",
+      "event": "Non-Manufacturing PMI",
+      "importance": "low",
+      "forecast": "50.0",
+      "previous": "50.2",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "22:30",
+      "currency": "JPY",
+      "event": "BOJ Policy Rate",
+      "importance": "high",
+      "forecast": "<1.00%",
+      "previous": "<1.00%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "22:30",
+      "currency": "JPY",
+      "event": "Monetary Policy Statement",
+      "importance": "high",
+      "forecast": "",
+      "previous": "",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-30",
+      "time": "22:31",
+      "currency": "JPY",
+      "event": "BOJ Outlook Report",
+      "importance": "high",
+      "forecast": "",
+      "previous": "",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "01:00",
+      "currency": "JPY",
+      "event": "Housing Starts y/y",
+      "importance": "low",
+      "forecast": "12.7%",
+      "previous": "33.9%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "01:30",
+      "currency": "JPY",
+      "event": "BOJ Press Conference",
+      "importance": "high",
+      "forecast": "",
+      "previous": "",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "02:00",
+      "currency": "GBP",
+      "event": "Nationwide HPI m/m",
+      "importance": "low",
+      "forecast": "0.1%",
+      "previous": "0.0%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "02:30",
+      "currency": "CHF",
+      "event": "Retail Sales y/y",
+      "importance": "low",
+      "forecast": "3.1%",
+      "previous": "3.5%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "02:45",
+      "currency": "EUR",
+      "event": "French Prelim CPI m/m",
+      "importance": "low",
+      "forecast": "0.3%",
+      "previous": "-0.2%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "03:55",
+      "currency": "EUR",
+      "event": "German Unemployment Change",
+      "importance": "low",
+      "forecast": "5K",
+      "previous": "-1K",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "05:00",
+      "currency": "EUR",
+      "event": "Core CPI Flash Estimate y/y",
+      "importance": "medium",
+      "forecast": "2.4%",
+      "previous": "2.4%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "05:00",
+      "currency": "EUR",
+      "event": "CPI Flash Estimate y/y",
+      "importance": "medium",
+      "forecast": "2.9%",
+      "previous": "2.8%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "05:00",
+      "currency": "EUR",
+      "event": "Italian Prelim CPI m/m",
+      "importance": "low",
+      "forecast": "0.3%",
+      "previous": "0.0%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "07:15",
+      "currency": "GBP",
+      "event": "MPC Member Pill Speaks",
+      "importance": "low",
+      "forecast": "",
+      "previous": "",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "08:30",
+      "currency": "CAD",
+      "event": "GDP m/m",
+      "importance": "high",
+      "forecast": "0.2%",
+      "previous": "0.5%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "08:30",
+      "currency": "USD",
+      "event": "Employment Cost Index q/q",
+      "importance": "medium",
+      "forecast": "0.8%",
+      "previous": "0.9%",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "09:45",
+      "currency": "USD",
+      "event": "Chicago PMI",
+      "importance": "low",
+      "forecast": "55.9",
+      "previous": "56.7",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "10:00",
+      "currency": "USD",
+      "event": "Revised UoM Consumer Sentiment",
+      "importance": "medium",
+      "forecast": "53.9",
+      "previous": "54.4",
+      "actual": ""
+    },
+    {
+      "date": "2026-07-31",
+      "time": "10:00",
+      "currency": "USD",
+      "event": "Revised UoM Inflation Expectations",
+      "importance": "medium",
+      "forecast": "",
+      "previous": "4.2%",
+      "actual": ""
+    }
+  ],
+  "intermarket": [
+    {
+      "asset": "WTI Crude Oil",
+      "ccy": "CAD",
+      "corr": 0.71,
+      "chg_1m": 22.29,
+      "status": "Reinforcing",
+      "note": "Canada exports ~4.9M bbl/day to US"
+    },
+    {
+      "asset": "WTI Crude Oil",
+      "ccy": "NOK",
+      "corr": 0.71,
+      "chg_1m": 22.29,
+      "status": "Reinforcing",
+      "note": "Norway sovereign wealth fund oil-linked"
+    },
+    {
+      "asset": "Copper",
+      "ccy": "AUD",
+      "corr": 0.63,
+      "chg_1m": 5.44,
+      "status": "Reinforcing",
+      "note": "Australia world's 2nd largest copper producer"
+    },
+    {
+      "asset": "Copper",
+      "ccy": "NZD",
+      "corr": 0.63,
+      "chg_1m": 5.44,
+      "status": "Reinforcing",
+      "note": "NZD tracks AUD and commodity sentiment broadly"
+    },
+    {
+      "asset": "S&P 500",
+      "ccy": "JPY",
+      "corr": -0.61,
+      "chg_1m": -2.23,
+      "status": "Reinforcing",
+      "note": "JPY safe-haven inversely correlated to equities"
+    },
+    {
+      "asset": "Natural Gas",
+      "ccy": "NOK",
+      "corr": 0.67,
+      "chg_1m": -14.55,
+      "status": "Weakening",
+      "note": "Norway is Europe's primary LNG/gas supplier"
+    },
+    {
+      "asset": "US Dollar Index",
+      "ccy": "USD",
+      "corr": 0.6,
+      "chg_1m": -0.0,
+      "status": "Weakening",
+      "note": "US 10Y yield supports USD via capital flows"
+    },
+    {
+      "asset": "Gold",
+      "ccy": "AUD",
+      "corr": -0.6,
+      "chg_1m": 0.38,
+      "status": "Weakening",
+      "note": "Gold weakness weighs on AUD commodity sentiment"
+    },
+    {
+      "asset": "Gold",
+      "ccy": "CHF",
+      "corr": 0.6,
+      "chg_1m": 0.38,
+      "status": "Reinforcing",
+      "note": "CHF historically backed by gold reserve narrative"
+    }
+  ],
+  "best_pairs": [
+    {
+      "pair": "Long AUD/JPY",
+      "score_diff": 51.9,
+      "base_score": 32.5,
+      "quote_score": -19.4,
+      "confidence": "High",
+      "note": "Strong signal \u2014 await price confirmation"
+    },
+    {
+      "pair": "Long USD/JPY",
+      "score_diff": 51.5,
+      "base_score": 32.1,
+      "quote_score": -19.4,
+      "confidence": "High",
+      "note": "Strong signal \u2014 await price confirmation"
+    },
+    {
+      "pair": "Long USD/CHF",
+      "score_diff": 50.6,
+      "base_score": 32.1,
+      "quote_score": -18.5,
+      "confidence": "High",
+      "note": "Strong signal \u2014 await price confirmation"
+    },
+    {
+      "pair": "Long EUR/JPY",
+      "score_diff": 44.1,
+      "base_score": 24.7,
+      "quote_score": -19.4,
+      "confidence": "High",
+      "note": "Strong signal \u2014 await price confirmation"
+    },
+    {
+      "pair": "Long AUD/CAD",
+      "score_diff": 37.7,
+      "base_score": 32.5,
+      "quote_score": -5.2,
+      "confidence": "High",
+      "note": "Strong signal \u2014 await price confirmation"
+    },
+    {
+      "pair": "Long USD/CAD",
+      "score_diff": 37.3,
+      "base_score": 32.1,
+      "quote_score": -5.2,
+      "confidence": "High",
+      "note": "Strong signal \u2014 await price confirmation"
+    },
+    {
+      "pair": "Long GBP/JPY",
+      "score_diff": 29.1,
+      "base_score": 9.7,
+      "quote_score": -19.4,
+      "confidence": "Medium",
+      "note": "Strong signal \u2014 await price confirmation"
+    },
+    {
+      "pair": "Long NZD/JPY",
+      "score_diff": 28.7,
+      "base_score": 9.3,
+      "quote_score": -19.4,
+      "confidence": "Medium",
+      "note": "Strong signal \u2014 await price confirmation"
+    }
+  ],
+  "pair_analysis": {
+    "EUR/USD": {
+      "score": 42,
+      "label": "Slight Bear",
+      "bias": "Hold",
+      "note": "EUR hawkish (2.25%) vs USD neutral (3.63%). Rate gap -1.38%."
+    },
+    "GBP/USD": {
+      "score": 27,
+      "label": "Bearish",
+      "bias": "Sell",
+      "note": "GBP neutral (4.50%) vs USD neutral (3.63%). Rate gap +0.87%."
+    },
+    "USD/JPY": {
+      "score": 100,
+      "label": "Bullish",
+      "bias": "Buy",
+      "note": "USD neutral (3.63%) vs JPY hawkish (0.30%). Rate gap +3.33%."
+    },
+    "AUD/USD": {
+      "score": 50,
+      "label": "Neutral",
+      "bias": "Hold",
+      "note": "AUD hawkish (4.46%) vs USD neutral (3.63%). Rate gap +0.83%."
+    },
+    "USD/CAD": {
+      "score": 87,
+      "label": "Bullish",
+      "bias": "Buy",
+      "note": "USD neutral (3.63%) vs CAD dovish (5.25%). Rate gap -1.62%."
+    },
+    "NZD/USD": {
+      "score": 27,
+      "label": "Bearish",
+      "bias": "Sell",
+      "note": "NZD hawkish (2.68%) vs USD neutral (3.63%). Rate gap -0.95%."
+    },
+    "USD/CHF": {
+      "score": 100,
+      "label": "Bullish",
+      "bias": "Buy",
+      "note": "USD neutral (3.63%) vs CHF dovish (-0.04%). Rate gap +3.67%."
+    },
+    "GBP/JPY": {
+      "score": 79,
+      "label": "Bullish",
+      "bias": "Buy",
+      "note": "GBP neutral (4.50%) vs JPY hawkish (0.30%). Rate gap +4.20%."
+    }
+  }
+}

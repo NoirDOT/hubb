@@ -1,0 +1,500 @@
+A COMPLETE COLLECTION · 18 THREADS · ~25,000 WORDS
+
+
+
+
+Trader Dante
+The Complete
+Threads
+How to survive, find your edge, execute under pressure,
+and build a trading career — one thread at a time.
+
+Tom Dante (@Trader_Dante) is a 26-year market veteran who traded FX,
+rates, equities, and commodities professionally. In late 2022, he wrote a
+series of 18 Twitter threads that cover the full journey: developing an
+edge, executing it, managing drawdown, building a routine, planning the
+week, reviewing performance, and the mental game that separates traders
+who survive from those who don't.
+
+This document collects all 18 threads verbatim, arranged sequentially to
+tell a story — from survival to the summit of progression.
+
+
+
+
+SOURCE: @TRADER_DANTE ON X (TWITTER)
+PERIOD: OCTOBER — DECEMBER 2022
+COMPILED: OCTOBER 2026
+How to read this book
+The edge is in you as the trader. It always has been and always will be.
+
+These 18 threads were written by Tom Dante over a 10-week period in late 2022. They
+were not planned as a book — they emerged organically from his daily engagement
+with the trading community, each one responding to the questions and struggles he
+saw repeating across thousands of traders.
+
+But read together, in sequence, they tell a complete story. It begins with survival — the
+brutal truth that most traders fail not because they lack an edge, but because they can't
+execute one. It moves through the stages of development: finding your edge, learning
+to sit on your hands, managing drawdown without flinching, building a routine that
+holds under pressure, and finally, reaching the level where you can go for the jugular.
+
+Along the way, Dante tells stories. The best trade caller he ever knew, who couldn't
+translate his reads into profitability. The trader who made his fortune fading
+consistently wrong traders. The Oxford friend who never gave 100% because he was
+scared of failing even when trying. The biggest trader on the floor who, when he had
+the market by the balls, squeezed them tighter.
+
+The threads are presented here verbatim — no editing, no summarizing, no softening
+of Dante's characteristic profanity. His voice is part of the message. The language is
+how traders actually talk to each other, and the bluntness is the point.
+
+Read one thread per week. Apply one concept to your trade journal for that week. Don't
+rush. The threads will still be here next month.
+
+
+The Strategic Framework
+
+
+                  1                                 2                                 3
+         Preserve capital                     Generate income                Grow account size
+
+
+     PERSONAL APPROACH                                  ROUTINE
+     Identify your strengths · Think inversely ·        Pre and post-market planning · Focus on
+     Assess your true advantage                         the market · Weekly performance review
+
+     STRATEGY                                           EXECUTION
+     Clear goals · Validate your strategy ·             Verify high-probability opportunities · Act
+     Detailed trading plan                              according to plan · No emotional
+                                                      interference
+
+     RISK                                             SELF IMPROVEMENT
+     Use leverage appropriately · Set risk limits ·   Commit to improvement · Analyze failures ·
+     Control bet size                                 Solve core problems · Test new ideas
+
+
+
+
+The 18 Threads
+T01 — The Progression of a Trader: Surviving to Thriving
+T02 — The Best Trade Caller I've Ever Known
+T03 — My Edge
+T04 — Lessons from the Biggest Traders I've Known
+T05 — Fading for a Living
+T06 — 22 Years Trading (Part 1)
+T07 — 22 Years Trading (Part 2)
+T08 — The One Thing I'd Have Done Differently
+T09 — Patience: How to Develop It as a Trader
+T10 — How to Execute When in Drawdown
+T11 — How I Prepare for the Market Open Each Week
+T12 — Trading While in a Full Time Job
+T13 — The Daily Plan
+T14 — Steps to Execute Like a Pro
+T15 — Use This to Step Up Your Weekly Performance Review
+T16 — Some Pointers for Your 2022 Trading Review
+T17 — Increasing Performance is a Process
+T18 — Everything You Need to Know to Smash 2023
+T01 · December 22, 2022
+
+The Progression of a Trader: Surviving to Thriving
+     PROGRESSION   45 tweets
+
+
+     The 5 stages of trader development. Survival is built on realistic expectations. Most people
+     who enter expect to get rich quickly — this grossly naïve expectation lies somewhere
+     between comical and insulting. The real skill is not making money — it is keeping it.
+
+
+
+ 1     The progression of a trader: Surviving to thriving. A thread.
+
+ 2     Your very first aim as a trader should be survival. Survival is built upon the foundation of
+       realistic expectations.
+
+ 3     Most people that enter this business expect to get rich quickly. To those who eventually
+       made it, this grossly naïve expectation lies somewhere between comical and insulting.
+
+ 4     Far from getting rich quickly, it's insanely hard to earn even a basic living without a huge
+       deal of screen time, a love for solving numerous problems, the discipline of a religious
+       zealot, zen like patience, nerves of steel, ruthless decisiveness, and an indomitable will.
+
+ 5     Rapid growth can be achieved but it is almost always transient; here today and gone
+       tomorrow, a product of high risk, often squandered away as fast as it's made. The real skill
+       is not in making money. The real skill is in keeping it.
+
+ 6     A skilled trader's progress can be broken down into stages. The first stage should be the
+       development of your strategy. You do this by studying the market.
+
+ 7     Studying the market is different from learning how to trade. Learning how to trade includes
+       everything from managing risk to managing yourself. Studying a market is simply the
+       process of looking for an edge. Once you have identified an edge you still have to learn to
+       trade it.
+
+ 8     To first develop a viable trading strategy, or edge, you must go through a long period of
+       market observation. You should set aside time for focused learning. If you have other
+       commitments, then success is going to rest on your ability to be organised.
+
+ 9     I don't believe there is a simple formula for successful trading but you can increase the
+       odds by spending time observing the markets, taking trades, recording trades and analysing
+       performance. Many traders have no problem doing the first two. It's the latter two they skip.
+
+10     You should test assumptions with scientific detachment. Focus on testing the efficacy of an
+       observation and not on your P&L.
+11   Most traders translate that into: "I'm in at X but I'm double the size to recoup the loss in my
+     last trade and if it goes 1/6th of the way to Y and stalls, I will take 1/3rd off and move to
+     breakeven so that if it comes back and hits Z, I have made a profit."
+
+12   This is an example of focusing on your P&L and not the original market observation. This
+     focus on P&L happens to all traders in the beginning. However, since it can be detrimental
+     to your success, you must understand when it occurs, what the result of it is and how to fix
+     it.
+
+13   Let me give you a personal example. When trading certain price action, my mentor taught
+     me to move to breakeven as quickly as possible in order to obtain a "free trade".
+
+14   I eventually found that although moving to breakeven reduced the psychological pressure
+     because the "free trade" felt comforting, it wasn't conducive to my bottom line.
+
+15   Time and time again, the market would come back to my entry, hit my breakeven stop and
+     then move in the direction I had originally bet. I suffered this frustration far longer than
+     necessary for one simple reason: sometimes the market rewards you for doing the wrong
+     thing.
+
+16   If every single time I moved to breakeven, the market took me out and moved to target, I
+     would have learnt far quicker. But naturally, sometimes, moving to breakeven prevented me
+     taking a loss. And that is what kept me doing it.
+
+17   It is next to impossible to keep a running tally of how different variables affect trade
+     outcomes, in your head. This is why you need a journal.
+
+18   Eventually, I concluded that upon seeing certain price action and a resulting sharp move in
+     the direction I was placed, I should take profit at the FTA (First Trouble Area), look for mean
+     reversion back to my original entry and then rebid/offer it.
+
+19   With this realisation, I went from one trade idea that was good when not interfering (and hit
+     and miss when I moved to breakeven), to sometimes three high probability opportunities
+     based on the same idea. My P&L increased massively when I did this.
+
+20   To me, that's part of the learning process. You look at a strategy and you think "there's
+     something here and it's quite good, but I can make this work better."
+
+21   People always ask how many trades they need to have taken, to know their edge works.
+     But the length of time they've been trading is just as important.
+
+22   The biggest tell of a profitable trader, is not simply how many trades they've taken but how
+     long they have survived. This is because market behaviour changes.
+23   Markets are always in transition. Sideways markets become trending markets. Quiet
+     markets become volatile ones. Markets have "once in a blue moon" moves: Oil going
+     negative, the Swiss de-pegging, the flash crash in the ES. The longer you trade, the more
+     you experience.
+
+24   There are a lot of people that are very good at trading one market phase. They send me
+     emails saying: "I've finally cracked it. I'm now a prop trader. I'm trading 7 figures". I ask
+     them how long they have been making money and they tell me 3 months.
+
+25   For the record, there were several periods during the 7 years I was a losing trader, where I
+     made money consistently for 3 months. I built records in this period, that most traders would
+     envy. And then I would blow up.
+
+26   I cannot emphasise how little 3 months means. By all means be encouraged but never
+     make the mistake of thinking you have made it.
+
+27   I once knew a lad, who told me he'd found success after years trying. I asked him what he
+     was doing differently and he told me, he'd realised stops weren't working for him. He was
+     always getting whipped out with a fixed stop. He said having a "mental stop" was the
+     answer.
+
+28   He went on to add, that the market had never hit his mental stop because he'd been so
+     accurate with his trades over the last few months. They were almost all sells in the
+     EURUSD. As soon as he said this, alarm bells started ringing.
+
+29   I pulled up a chart and saw the EURUSD had been in a consistent down trend for the period.
+     Being short only, with no stop, I wasn't remotely surprised he had been making money.
+
+30   A few months later he emailed again. The trend had changed and he had incorrectly
+     presumed it was only a retracement in the longer term down trend.
+
+31   Rather than a fixed stop, which the broker activates when price hits it, his "mental stop"
+     relied on him being in the right mental state to admit he was wrong quickly and take a loss.
+     Spoiler alert: he wasn't. And that was game over for him.
+
+32   This happens to so many traders. They hit a good streak trading a certain market phase (an
+     uptrend, a downtrend or a sideways market) and then give it all back when that phase
+     changes.
+
+33   This is where time comes in. Markets can stay in one phase for several months but the
+     more time that passes, the more likely markets will transition. If you get a year or more
+     under your belt, there is a decent chance you will experience more than one phase.
+
+34   So, once you have developed your strategy and sufficient time has passed, your
+     confidence in being able to navigate different market environments should grow. At this
+     stage it is about working on effective execution.
+  35   There is no clear delineation between these two stages. They will overlap as you work on
+       finding an edge and executing it.
+
+  36   However, I've broken them down into two separate stages because having edge is useless
+       if you can't execute it. And having the discipline of a monk is useless if you have no edge.
+
+  37   Time is a finite asset and you can't buy anymore of it. As a result, you don't want to be the
+       person that spends years, as I did, getting profitable. Life expectancy is approximately 2.4
+       billion seconds and you'll probably spend at least 240 of them reading this thread.
+
+  38   Those who get profitable the quickest are the ones that constantly review what they're
+       doing. If you can make a mistake once or twice and then commit it to history, you will be
+       leagues ahead of those who must make the same mistake 10 times before they learn from
+       it.
+
+  39   The bottom line is this: Do more of what works and do less, or the opposite, of what doesn't.
+
+  40   And so we move onto the final stage of the journey. This is a level up from simply having an
+       edge and executing it. The upper echelon is the level where you are able to go for the
+       jugular.
+
+  41   This is the level where you have the insight and the nerve to add to winners when everyone
+       is rushing to grab a profit.
+
+  42   This is the level where you are able to adapt to changing situations because you have the
+       experience in solving problems.
+
+  43   This is the level where you know when you can bend the rules and get away with it. The
+       level where you know when a feeling is real intuition and not simply fear or greed based
+       reasoning.
+
+  44   This is the summit of progression.
+
+  45   P.S. Can you guys hurry up? It's super lonely up here. Cheers.
+
+Source: x.com/Trader_Dante/status/1605997315163971584
+T02 · November 23, 2022
+
+The Best Trade Caller I've Ever Known
+    EXECUTION   15 tweets
+
+
+    Making calls is not the same as trading. Execution is everything. Without it, your calls
+    mean nothing. If you have a clear read on a day, make a plan and try to stick to the
+    fucking thing.
+
+
+
+1     The best trade caller I've ever known. A thread.
+
+2     This is the story of someone who could read the market well but could not translate it into
+      profitability. I originally tweeted this around 2.5 years ago. I repost it today, almost word for
+      word.
+
+3     Once upon a time, (around 15 years ago), I worked alongside a young man with an
+      incredible talent for predicting market moves. Every morning, I would sit down at my desk
+      and every morning he would outline his expectations for the day.
+
+4     "GBP will move up to this level and then it will put in a top for the day and close on its lows",
+      he would vehemently insist whilst simultaneously shovelling Coco Pops into his mouth and
+      jabbing his finger at his screens. Every day he anticipated a move and almost every day I
+      would watch the market do what he said and marvel at how accurate this young lad was at
+      reading it.
+
+5     One morning, he told me he expected a solid move up in Crude Oil for the entire day. It was,
+      he declared gesticulating wildly and spraying milk everywhere, time to get long in size and
+      hold. Although I didn't have the same read, I kept my eyes on it and lo and behold, watched
+      it move up for the entire day.
+
+6     Around 4pm, as I was wrapping up and thinking about the long drive home, I congratulated
+      him on the call and said something like: "What a day you must have had". With a dejected
+      look on his face, he turned to me and said: "I've done my arse". I looked back at him
+      puzzled. "How?", I asked. "The market has done exactly what you said it would!"
+
+7     "Well, I knew it would go up...but I was waiting for a pullback...and it just wouldn't pull back,
+      so I missed half the move." he said. "Oh, I see." I replied. "Well, you can't catch them all".
+      He nodded. "But then I got frustrated and thought it looked overdone on the day, so I went
+      short." he added slowly.
+
+8     I nodded, listening with bated breath. "I got stopped out on it" he continued. "And it really
+      frustrated me that I'd gone short when I knew my bias was long. So, then I flipped to long
+      as originally intended and I doubled my size to recoup the loss...which was when Oil started
+      to pull back..."
+   9   As he related the events of the day, I could see the pain on his face. "...and now long at that
+       extra size I knew I'd be in trouble if I was wrong, so I had to cut it and took another big
+       loss...only to see it go straight up again. Risk have just stopped me out for the day." he
+       ended miserably.
+
+  10   I didn't know what to say. Somehow offering a weak platitude about sticking to one's plan
+       seemed like it might only antagonise. So, I just nodded sympathetically.
+
+  11   Now I wish I could tell you this was an isolated experience but sadly it wasn't. Nearly every
+       day this lad, with his incredible read, anticipated the market well. And nearly every day this
+       lad, subsequently sabotaged his read, mainly I suspect, due to poor discipline.
+
+  12   The final straw came, one evening, when risk told him to stop trading for the day and he
+       decided to carry on regardless. A reckless, last-ditch attempt to try and dig himself out a
+       hole. He left soon after.
+
+  13   That lad was one of the nicest people I have ever met. I never saw him again. But I like to
+       imagine he solved his discipline issues, and he is out there somewhere, crushing these
+       markets and living the dream.
+
+  14   Which leads me to conclude with the moral of this story. Making calls is not the same as
+       trading. They are not even in the same ballpark. This lad was the best caller I've ever seen
+       and the worst trader. I'd rather be average at calling and excel in execution. Execution is
+       everything. Without it, your calls mean shit.
+
+  15   Oh, and while you're reading: If you have a clear read on a given day, make a plan and try
+       and stick to the fucking thing. Cheers.
+
+Source: x.com/Trader_Dante/status/1595427665506361347
+T03 · November 12, 2022
+
+My Edge
+     EDGE / PSYCHOLOGY   15 tweets
+
+
+     Edge is not in spotting good levels. Edge is in sitting on your hands when others can't.
+     Edge is in following the plan, not carrying emotion from the last trade, journaling every
+     day, and being fearful when others are confident.
+
+
+
+ 1     My Edge. A Thread.
+
+ 2     I don't think my edge lies in the fact I can spot a good level to trade at. This is important. But
+       it is not my edge.
+
+ 3     My edge lies in the fact I can sit on my hands when you can't.
+
+ 4     It lies in the fact I follow my plan, when you plan trades you never execute and execute
+       trades you never planned.
+
+ 5     It lies in the fact I don't take emotions from the last trade into my next one.
+
+ 6     It lies in the fact I understand the markets can remain illogical longer than I can remain
+       solvent.
+
+ 7     It lies in the fact I don't focus on all the prices I could have traded at and only care about
+       what I should do right now.
+
+ 8     It lies in the fact my trading day doesn't end with my last trade. It ends when I've journalled
+       them all and learnt lessons.
+
+ 9     It lies in the fact I study my mistakes when you bury your head in the sand.
+
+10     It lies in the fact I want to remember the things you want to forget.
+
+11     It lies in the fact when I want to add, you want to take some profit.
+
+12     It lies in the fact that I'm fearful when you're confident and confident when you're fearful.
+
+13     It lies in the fact I know I'm always one step away from acting like a cunt and you think
+       you're one step away from being someone special.
+
+14     It lies in the fact it's my job and your entertainment.
+
+15     It lies in all these things and more. This is my edge.
+Source: x.com/Trader_Dante/status/1591446299894743044
+T17 · December 30, 2022
+
+Increasing Performance is a Process
+    SELF IMPROVEMENT   10 tweets
+
+
+    Statements of intent don't help. To improve, you must work out HOW to implement a
+    solution, implement it, and continually evaluate. Talk is cheap. You need to step up.
+
+
+
+1     Increasing performance is a process more complex than simply stating your problems and
+      giving broad, generic solutions. Traders say to me things like: "I need to start journaling to
+      improve". This is nothing more than a statement of intent. It doesn't help you to take action.
+
+2     To improve, you must: 1. Actively work out HOW to implement a solution to an existing
+      problem (It helps enormously to ask yourself why you have the problem in the first place) 2.
+      Implement that solution 3. Continually evaluate the efficacy of that solution going forward
+
+3     So, in the case of journaling, you must come up with a solid plan by answering key
+      questions: What kind of journal are you going to use? Paper? Electronic? When are you
+      going to journal? After each trade? At the end of each day? When are you going to review
+      your journal?
+
+4     Once you have your plan, the next step is implementing it. This is where things fall apart for
+      most people. Talk is cheap. You need to step up.
+
+5     Evaluation of the chosen solution comes after you've implemented it. E.g. you started
+      journaling at end of day but realised it doesn't work as you have a motivational ebb at that
+      time.
+
+6     When you reach such a point, you need to either change the process (perhaps move from
+      recording at the end of day to recording after each trade) or work on combatting the
+      motivational slump (perhaps by taking a break after trading and before journaling to have
+      food and refuel).
+
+7     Many times, I attempt to solve problems only to find the solution doesn't work as effectively
+      as I'd like. That's where you go back to the drawing board and experiment with it. The
+      whole process of improvement is hard work, and it takes time.
+
+8     And of course, once you have found a solution that works, you must implement it
+      repeatedly. Doing something once or twice and then stopping is useless. Results are seen in
+      the repetition of effective habits.
+
+9     With any endeavour that offers potentially large rewards, like trading, you must always
+      remind yourself: If it was easy, then everyone would be doing it.
+  10   Much of your success hinges on being prepared to do what the next person isn't.
+
+Source: x.com/Trader_Dante/status/1608895771876945921
+T18 · December 31, 2022
+
+Everything You Need to Know to Smash 2023
+     MASTER INDEX   Index thread
+
+
+     The edge is in you as the trader. It always has been and always will be. This is the master
+     index that links all 17 other threads together.
+
+
+
+ 1     Everything you need to know to smash 2023. A thread.
+
+ 2     To make money trading, you need an edge and the ability to execute it effectively. For over
+       15 years now, I have taught how I both read price and trade these markets. However,
+       recently, I have been talking more about you: the trader.
+
+ 3     I was partly inspired by a trader I know who approached me a while back with a
+       mechanical edge, back tested over years of data with excellent results.
+
+ 4     I was impressed with his findings – so impressed, I got him a foot in the door at a Chicago
+       based prop firm who looked over his edge and immediately offered to back him.
+
+ 5     But there was one problem. His edge, whilst very profitable over time, had a rather low
+       strike rate. And this low strike rate was causing him issues when executing.
+
+ 6     He would continually try to guess which trades were going to be winners over time and only
+       take those. As a result find himself in that horrible territory of taking loss after loss and
+       missing the huge winner his edge was so dependent on.
+
+ 7     I had many conversations with this trader and lectured him on the importance of following
+       his edge but he simply couldn't seem to do it. Eventually he gave up and hasn't returned.
+
+ 8     If the edge was fully in the strategy, everyone learning it would be banking. This is never
+       the case. The edge is in you as the trader. It always has been and always will be.
+
+ 9     Learning how price moves and where opportunities lie is one thing. Training your mind to
+       stay calm and execute fearlessly in every situation is another entirely. You need both skills
+       to make it in this business.
+
+10     Below, I have linked to, what I believe, are the most important threads I wrote this year on
+       both developing an edge and increasing your performance.
+
+11     All 17 threads linked in this master index are collected in this document — read them in
+       sequence.
+  12   If you've enjoyed these threads, do let me know and I'll continue to write more! In the
+       meantime, I wish all of you ledges a very happy and prosperous 2023. Cheers.
+
+Source: x.com/Trader_Dante/status/1609129282579886080
+
+
+
+
+                                          END OF COLLECTION
+
+        "The edge is in you as the trader. It always has been and always will be."
+
+                           18 threads · ~25,000 words · Compiled October 2026
+
