@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { pushToChannels } from "@/lib/edgelog/channels";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,9 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const body = await req.json();
   const weekOf = body.weekOf ? new Date(body.weekOf) : lastMonday(new Date());
+  const tradesCount = Number(body.tradesCount) || 0;
+  const totalR = Number(body.totalR) || 0;
+  const adherencePct = Number(body.adherencePct) || 0;
   const review = await db.weekendReview.create({
     data: {
       weekOf,
@@ -26,11 +30,21 @@ export async function POST(req: NextRequest) {
       stopNextWeek: body.stopNextWeek || null,
       pauseDecision: body.pauseDecision || "continue",
       noteToSelf: body.noteToSelf || null,
-      tradesCount: Number(body.tradesCount) || 0,
-      totalR: Number(body.totalR) || 0,
-      adherencePct: Number(body.adherencePct) || 0,
+      tradesCount,
+      totalR,
+      adherencePct,
       recurringDemons: JSON.stringify(body.recurringDemons || []),
     },
+  });
+  // ── Notification: weekend review saved (Sunday recap) ──
+  const beliefsList = (body.beliefs || []).length
+    ? `Beliefs flagged: ${(body.beliefs || []).length}.`
+    : "No beliefs flagged.";
+  void pushToChannels({
+    title: "Weekend review saved",
+    message: `${tradesCount} trades · ${totalR >= 0 ? "+" : ""}${totalR}R · ${adherencePct}% adherence. ${beliefsList} Decision: ${body.pauseDecision || "continue"}.`,
+    severity: "low",
+    emoji: "📓",
   });
   return NextResponse.json({ review });
 }

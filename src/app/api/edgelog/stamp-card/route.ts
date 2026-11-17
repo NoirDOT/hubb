@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { pushToChannels } from "@/lib/edgelog/channels";
 
 export const dynamic = "force-dynamic";
 
@@ -62,5 +63,15 @@ export async function POST(req: NextRequest) {
     where: { id: card.id },
     data: { boxes: JSON.stringify(boxes) },
   });
+  // ── Notification trigger: stamp card complete (20/20) ──
+  const nowComplete = boxes.filter((b) => b.stamped).length;
+  if (nowComplete === BOXES) {
+    void pushToChannels({
+      title: "Stamp card complete — 20/20",
+      message: `You executed 100% per rules on 20 trades. Archive this card and start a new one. Process over outcomes.`,
+      severity: "medium",
+      emoji: "✅",
+    });
+  }
   return NextResponse.json({ card });
 }

@@ -16,6 +16,7 @@ import {
  Play,
  Database,
  Loader2,
+ PenLine,
 } from "lucide-react";
 import { PageHeader } from "@/components/edgelog/period-selector";
 import { fmtMoney, fmtPrice, fmtR } from "@/lib/analytics";
@@ -48,6 +49,11 @@ interface Trade {
  mistakes: string | null;
  rating: number | null;
  tags: { tag: string }[];
+ // Process-journal linkage
+ processEntryId?: string | null;
+ executedAsWritten?: boolean | null;
+ deviations?: string | null;
+ fixForNext?: string | null;
 }
 
 interface ApiResponse {
@@ -517,6 +523,28 @@ function TradeDrawer({
  const [tagInput, setTagInput] = useState("");
  const [tags, setTags] = useState<string[]>(trade.tags.map(t => t.tag));
  const [rating, setRating] = useState(trade.rating ?? 0);
+ // ── Process Journal linkage ──
+ // Fetches recent Process Entries for the same symbol so the user can link
+ // the trade back to the pre-trade thought captured BEFORE the outcome.
+ const [processEntryId, setProcessEntryId] = useState<string | null>(trade.processEntryId ?? null);
+ const [candidateEntries, setCandidateEntries] = useState<any[]>([]);
+ const [executedAsWritten, setExecutedAsWritten] = useState<boolean | null>(trade.executedAsWritten ?? null);
+ const [deviations, setDeviations] = useState(trade.deviations ?? "");
+ const [fixForNext, setFixForNext] = useState(trade.fixForNext ?? "");
+
+ useEffect(() => {
+  if (!trade.symbol) return;
+  fetch(`/api/edgelog/process-entries?limit=10`)
+   .then(r => r.json())
+   .then(d => {
+     // Prefer same-symbol entries; fall back to recent ones from last 3 days.
+     const all: any[] = d.entries || [];
+     const same = all.filter((e: any) => e.instrument === trade.symbol);
+     const others = all.filter((e: any) => e.instrument !== trade.symbol).slice(0, 4);
+     setCandidateEntries([...same, ...others]);
+   })
+   .catch(() => setCandidateEntries([]));
+ }, [trade.symbol]);
 
  const isWin = (trade.netProfit ?? 0) > 0;
  const isBuy = trade.direction === "buy";
@@ -537,6 +565,11 @@ function TradeDrawer({
    emotion: emotion || null,
    rating: rating || null,
    tags,
+   // Process-journal linkage
+   processEntryId: processEntryId || null,
+   executedAsWritten,
+   deviations: deviations || null,
+   fixForNext: fixForNext || null,
   });
  };
 
@@ -618,6 +651,86 @@ function TradeDrawer({
        placeholder="e.g. OTE Resonance, Silver Bullet"
        className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
       />
+     </div>
+
+     {/* ── Process Journal Link (PDF: pre-trade thought → trade) ── */}
+     <div>
+      <label className="label-mono block mb-2 flex items-center gap-1.5">
+       <PenLine className="w-3 h-3" /> Linked Process Entry
+      </label>
+      {processEntryId ? (
+       <div className="bg-[var(--green-soft)] border border-[var(--green)] p-3">
+        {(() => {
+         const pe = candidateEntries.find(e => e.id === processEntryId);
+         return pe ? (
+          <>
+           <div className="flex items-center justify-between mb-1">
+            <span className="text-[12px] font-serif font-bold">{pe.instrument} · {pe.session ?? "—"}</span>
+            <button onClick={() => setProcessEntryId(null)} className="text-[10px] text-[var(--red)]">unlink</button>
+           </div>
+           <p className="text-[11px] font-serif text-[var(--text-2)] line-clamp-2">{pe.thoughts}</p>
+           {pe.futureReview && (
+            <span className={`pill text-[9px] mt-1 ${pe.futureReview === "yes" ? "bg-[var(--green-soft)] text-[var(--green)]" : pe.futureReview === "no" ? "bg-[var(--red-soft)] text-[var(--red)]" : "bg-[var(--bg-3)] text-[var(--text-3)]"}`}>
+             {pe.futureReview === "yes" ? "would repeat" : pe.futureReview === "no" ? "forcing it" : "not sure"}
+            </span>
+           )}
+          </>
+         ) : <span className="text-[11px] text-[var(--text-3)]">Linked entry (not in current list).</span>;
+        })()}
+       </div>
+      ) : candidateEntries.length === 0 ? (
+       <p className="text-[11px] font-serif text-[var(--text-3)] italic">No recent Process Entries. Capture one in the Process Journal before the next trade.</p>
+      ) : (
+       <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+        {candidateEntries.map(pe => (
+         <button
+          key={pe.id}
+          onClick={() => setProcessEntryId(pe.id)}
+          className="text-left bg-[var(--bg-3)] border border-[var(--rule)] hover:border-[var(--green)] p-2 transition-colors"
+         >
+          <div className="flex items-center justify-between mb-0.5">
+           <span className="text-[11px] font-serif font-bold">{pe.instrument}</span>
+           <span className="text-[9px] text-[var(--text-3)]">{new Date(pe.date).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>
+          </div>
+          <p className="text-[10px] font-serif text-[var(--text-3)] line-clamp-1">{pe.thoughts}</p>
+         </button>
+        ))}
+       </div>
+      )}
+     </div>
+
+     {/* ── Employee-Mode post-execution audit (process only — no P/L) ── */}
+     <div className="bg-[var(--bg-2)] border border-[var(--rule)] p-3 space-y-3">
+      <label className="label-mono block text-[var(--text-3)]">EMPLOYEE-MODE AUDIT (process only)</label>
+      <div>
+       <span className="text-[11px] font-serif text-[var(--text-2)] mr-2">Executed 100% as written?</span>
+       <button
+        onClick={() => setExecutedAsWritten(true)}
+        className={`pill text-[10px] mr-1 ${executedAsWritten === true ? "bg-[var(--green-soft)] text-[var(--green)] border border-[var(--green)]" : "bg-[var(--bg-3)] border border-[var(--rule)]"}`}
+       >Yes</button>
+       <button
+        onClick={() => setExecutedAsWritten(false)}
+        className={`pill text-[10px] ${executedAsWritten === false ? "bg-[var(--red-soft)] text-[var(--red)] border border-[var(--red)]" : "bg-[var(--bg-3)] border border-[var(--rule)]"}`}
+       >No</button>
+      </div>
+      {executedAsWritten === false && (
+       <>
+        <div>
+         <label className="label-mono block mb-1">Deviations (what / why)</label>
+         <textarea value={deviations} onChange={e => setDeviations(e.target.value)} rows={2}
+          placeholder="What did you do differently from the rules, and why?"
+          className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--red)]"
+         />
+        </div>
+        <div>
+         <label className="label-mono block mb-1">Fix for next time (one sentence)</label>
+         <input value={fixForNext} onChange={e => setFixForNext(e.target.value)}
+          placeholder="e.g. Wait for the 5m BOS confirmation before entering."
+          className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--gold)]"
+         />
+        </div>
+       </>
+      )}
      </div>
 
      {/* Emotion */}

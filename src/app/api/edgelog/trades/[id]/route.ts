@@ -28,6 +28,11 @@ export async function PATCH(req: NextRequest) {
     "profit", "commission", "swap", "netProfit", "rMultiple",
     "openTime", "closeTime", "status", "session",
     "notes", "setup", "emotion", "mistakes", "rating",
+    // ── Process-journal linkage (PDF: Process Journal / Ops Manual) ──
+    "processEntryId",
+    "executedAsWritten",
+    "deviations",
+    "fixForNext",
   ] as const;
 
   const updateData: Record<string, unknown> = {};

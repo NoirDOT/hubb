@@ -37,6 +37,7 @@ export const projectNav: ProjectNav[] = [
       { id: "demons", label: "Demon Finder", icon: "Flame" },
       { id: "notes", label: "Notes", icon: "BookOpen" },
       { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen" },
+      { id: "notify-settings", label: "Notifications", icon: "Bell" },
       { id: "import", label: "Import", icon: "Upload" },
       { id: "ai-coach", label: "AI Coach", icon: "Sparkles" },
     ],

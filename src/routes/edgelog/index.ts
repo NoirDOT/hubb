@@ -11,3 +11,4 @@ export { ProcessJournalPage } from "./ProcessJournalPage";
 export { StampCardPage } from "./StampCardPage";
 export { DemonFinderPage } from "./DemonFinderPage";
 export { WeekendReviewPage } from "./WeekendReviewPage";
+export { NotificationSettingsPage } from "./NotificationSettingsPage";

@@ -26,6 +26,7 @@ const ProcessJournalPage = d(() => import("@/routes/edgelog").then(m => ({ defau
 const StampCardPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.StampCardPage })));
 const DemonFinderPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DemonFinderPage })));
 const WeekendReviewPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.WeekendReviewPage })));
+const NotificationSettingsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.NotificationSettingsPage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
@@ -42,6 +43,7 @@ const SECTION_LABELS: Record<string, string> = {
   "weekend-review": "Weekend Review",
   import: "Import",
   "ai-coach": "AI Coach",
+  "notify-settings": "Notifications",
 };
 
 interface EdgeLogPageProps {
@@ -88,6 +90,8 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
         return <DemonFinderPage />;
       case "weekend-review":
         return <WeekendReviewPage />;
+      case "notify-settings":
+        return <NotificationSettingsPage />;
       default:
         return <DashboardPage />;
     }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { pushToChannels } from "@/lib/edgelog/channels";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,19 @@ export async function POST(req: NextRequest) {
       where: { id: demon.id },
       data: { count: { increment: 1 }, lastSeen: new Date() },
     });
+    // ── Notification trigger: kill-switch breached ──
+    // When the count hits the threshold, push STOP TRADING to Discord + Telegram.
+    if (demon.count >= demon.killSwitchThreshold) {
+      // Only push on the exact breach tick (count === threshold) to avoid spamming.
+      if (demon.count === demon.killSwitchThreshold) {
+        void pushToChannels({
+          title: "STOP TRADING — Kill-switch breached",
+          message: `Demon "${demon.name}" hit its kill-switch threshold (${demon.killSwitchThreshold}). Step away from the screen, do a Boss Mode review.`,
+          severity: "high",
+          emoji: "🛑",
+        });
+      }
+    }
   }
   return NextResponse.json({ demon });
 }
