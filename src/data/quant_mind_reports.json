@@ -1,0 +1,118 @@
+[
+  {
+    "report_id": "report_20260728_150311",
+    "generated_at": "2026-07-28T15:03:11.000000+00:00",
+    "period_covered": "2026-07-28 to 2026-07-28",
+    "total_sources": 3,
+    "total_articles": 5,
+    "total_ideas": 7,
+    "top_ideas": [
+      {
+        "title": "Liquidity sweep reversal at PDH on ES during London killzone",
+        "idea_type": "market_structure",
+        "confidence": 0.82,
+        "source_title": "Liquidity Sweep Reversal Edge in ES Futures"
+      },
+      {
+        "title": "FVG 38.2% retracement entry tactic",
+        "idea_type": "execution_algo",
+        "confidence": 0.79,
+        "source_title": "Fair Value Gap Fill Rate by Time of Day"
+      },
+      {
+        "title": "15m bullish order block with 4H bullish bias confluence",
+        "idea_type": "strategy_hypothesis",
+        "confidence": 0.78,
+        "source_title": "Liquidity Sweep Reversal Edge in ES Futures"
+      }
+    ],
+    "summary": "Analyzed 5 articles from 3 source categories.\nExtracted 7 unique trading ideas.\nIdea distribution: {'market_structure': 2, 'strategy_hypothesis': 2, 'execution_algo': 1, 'factor_signal': 1, 'general_insight': 1}\nTop idea type: market_structure\nAverage confidence: 0.71",
+    "recommendations": [
+      "Focus backtesting resources on top 3 ideas by confidence score",
+      "Prioritize Strategy Hypothesis and Market Anomaly types for immediate testing",
+      "Review General Insights for new market understanding",
+      "Update source list with additional academic/research feeds"
+    ]
+  },
+  {
+    "report_id": "report_20260723_104601",
+    "generated_at": "2026-07-23T10:46:01.000000+00:00",
+    "period_covered": "2026-07-23 to 2026-07-23",
+    "total_sources": 1,
+    "total_articles": 1,
+    "total_ideas": 2,
+    "top_ideas": [
+      {
+        "title": "VIX term structure inversion during FOMC week",
+        "idea_type": "market_anomaly",
+        "confidence": 0.74,
+        "source_title": "VIX Term Structure Anomaly During FOMC Week"
+      },
+      {
+        "title": "AUD/JPY as risk-off canary for ES drawdowns",
+        "idea_type": "factor_signal",
+        "confidence": 0.69,
+        "source_title": "Carry Trade Sharpe Decay and the AUD/JPY Canary"
+      }
+    ],
+    "summary": "Analyzed 1 articles from 1 source categories.\nExtracted 2 unique trading ideas.\nIdea distribution: {'market_anomaly': 1, 'factor_signal': 1}\nAverage confidence: 0.72",
+    "recommendations": [
+      "Focus backtesting resources on top 2 ideas by confidence score",
+      "VIX term structure anomaly is a high-priority candidate for live testing"
+    ]
+  },
+  {
+    "report_id": "report_20260722_171901",
+    "generated_at": "2026-07-22T17:19:01.000000+00:00",
+    "period_covered": "2026-07-22 to 2026-07-22",
+    "total_sources": 1,
+    "total_articles": 1,
+    "total_ideas": 2,
+    "top_ideas": [
+      {
+        "title": "Order block confluence with H4 bias filter",
+        "idea_type": "strategy_hypothesis",
+        "confidence": 0.78,
+        "source_title": "Order Block Confluence With Higher-Timeframe Bias"
+      },
+      {
+        "title": "Breaker block hold rate by volatility regime",
+        "idea_type": "market_structure",
+        "confidence": 0.76,
+        "source_title": "Breaker Block Failure Rate Across Volatility Regimes"
+      }
+    ],
+    "summary": "Analyzed 1 articles from 1 source categories.\nExtracted 2 unique trading ideas.\nIdea distribution: {'strategy_hypothesis': 1, 'market_structure': 1}\nAverage confidence: 0.77",
+    "recommendations": [
+      "Both ideas are strong candidates for immediate backtesting",
+      "Multi-timeframe confluence is the recurring theme"
+    ]
+  },
+  {
+    "report_id": "report_20260721_112401",
+    "generated_at": "2026-07-21T11:24:01.000000+00:00",
+    "period_covered": "2026-07-08 to 2026-07-21",
+    "total_sources": 2,
+    "total_articles": 6,
+    "total_ideas": 4,
+    "top_ideas": [
+      {
+        "title": "Z-score mean reversion on G10 cross-rates",
+        "idea_type": "strategy_hypothesis",
+        "confidence": 0.61,
+        "source_title": "Mean Reversion in Currency Cross-Rates Using Z-Score Thresholds"
+      },
+      {
+        "title": "BTC perp vs quarterly basis stat-arb",
+        "idea_type": "market_anomaly",
+        "confidence": 0.64,
+        "source_title": "Statistical Arbitrage in Crypto Perp Basis"
+      }
+    ],
+    "summary": "Analyzed 6 articles from 2 source categories.\nExtracted 4 unique trading ideas.\nIdea distribution: {'strategy_hypothesis': 2, 'market_anomaly': 1, 'factor_signal': 1}\nAverage confidence: 0.59",
+    "recommendations": [
+      "Crypto perp basis arb is the standout opportunity with Sharpe 1.8",
+      "Add CoinGlass and Binance data sources for crypto coverage"
+    ]
+  }
+]

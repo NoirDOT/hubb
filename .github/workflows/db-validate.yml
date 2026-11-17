@@ -1,0 +1,60 @@
+# ─── Prisma schema validation ─────────────────────────────────────────────
+# Whenever schema.prisma changes, make sure it's still valid + formatted.
+# Catches broken migrations before they hit a teammate's local DB.
+
+name: DB Validate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "prisma/**"
+      - ".github/workflows/db-validate.yml"
+  pull_request:
+    paths:
+      - "prisma/**"
+      - ".github/workflows/db-validate.yml"
+
+concurrency:
+  group: db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: prisma format + validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v4
+
+      - name: 🥟 Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: 📥 Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: 🧹 Check schema formatting
+        run: bunx prisma format --check
+        env:
+          DATABASE_URL: file:/tmp/check.db
+
+      - name: ✅ Validate schema
+        run: bunx prisma validate
+        env:
+          DATABASE_URL: file:/tmp/check.db
+
+      - name: 📝 Show diff against current DB (informational)
+        # `prisma migrate diff` doesn't fail the build — it just prints what
+        # would change between the schema and an empty DB. Useful for PR review.
+        run: |
+          bunx prisma migrate diff \
+            --from-empty \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "file:/tmp/shadow.db" \
+            --print || true
+        env:
+          DATABASE_URL: file:/tmp/check.db

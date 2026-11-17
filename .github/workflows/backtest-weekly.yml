@@ -1,0 +1,174 @@
+# ─── Weekly Sunday backtest schedule ───────────────────────────────────────
+#
+# Runs the full Quant Macro backtest pipeline once a week on Sunday at 06:00 UTC.
+# Pipeline order is enforced by `scripts/run-sunday-backtest.ts`:
+#   1. POST /api/quant-macro/run-macro  (refresh macro data + regime + best pairs)
+#   2. POST /api/quant-macro/run-edge   (feature edge backtest across majors)
+#   3. POST /api/quant-macro/run-combo  (feature combination backtest)
+#
+# Each step has a 5-minute timeout — backtests can take a few minutes when
+# running across all major pairs. Step 2 depends on step 1, step 3 depends on
+# step 2 (combo reads edge results from the DB), so they run sequentially.
+#
+# The Python backtest service (mini-services/backtest-svc, port 3031) is
+# started in the background before the script runs — /run-edge and /run-combo
+# will use the Python engine by default and fall back to the TS port if the
+# Python service is unreachable.
+#
+# ─── Why GitHub-hosted ubuntu-latest? ─────────────────────────────────────
+# Unlike engines.yml (which needs a self-hosted runner to persist a local
+# SQLite DB across runs), this workflow doesn't need a long-lived DB — each
+# run starts from a fresh checkout, runs the backtests against live market
+# data (yfinance / FRED), and writes results into the runner-local SQLite.
+# The results are only useful for catching backtest regressions early; the
+# "real" deploy's DB is seeded by the daily engines.yml workflow on the
+# self-hosted runner.
+#
+# ─── To disable ───────────────────────────────────────────────────────────
+# Either delete this file or comment out the `on.schedule` block. Manual
+# runs from the Actions tab still work via `workflow_dispatch`.
+
+name: Backtest (weekly)
+
+on:
+  schedule:
+    # Every Sunday at 06:00 UTC — covers London pre-market on Monday.
+    # ⚠️ GitHub Actions cron is best-effort and may run late during peak load.
+    - cron: "0 6 * * 0"
+
+  # Allow manual runs from the Actions tab.
+  workflow_dispatch:
+    inputs:
+      wait_for_server:
+        description: "Wait for dev server readiness before firing requests"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+# Don't queue overlapping weekly runs.
+concurrency:
+  group: backtest-weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run-sunday-backtest:
+    name: Run weekly backtest pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      DATABASE_URL: file:./db/custom.db
+      WAIT_FOR_SERVER: ${{ github.event.inputs.wait_for_server || 'true' }}
+
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v4
+
+      - name: 🥟 Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: 🐍 Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 📥 Install dependencies (bun)
+        run: bun install --frozen-lockfile
+
+      - name: 📦 Install Python dependencies (backtest-svc)
+        working-directory: mini-services/backtest-svc
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 🛠  Generate Prisma client
+        run: bun run db:generate
+
+      - name: 📊 Push schema (idempotent)
+        run: bun run db:push
+
+      # ─── Write the .z-ai-config from a repo secret ───────────────────────
+      # Same pattern as engines.yml — needed if the macro engine's AI-brief
+      # step runs as part of run-macro. Optional; macro will fall back to
+      # rule-based regime detection if no LLM config is present.
+      - name: 🤖 Write z-ai-config
+        if: ${{ env.Z_AI_CONFIG != '' }}
+        run: |
+          umask 077
+          printf '%s' "$Z_AI_CONFIG" > ./.z-ai-config
+          echo "Wrote .z-ai-config ($(wc -c < ./.z-ai-config) bytes)"
+        env:
+          Z_AI_CONFIG: ${{ secrets.Z_AI_CONFIG }}
+
+      # ─── Start the hybrid Python backtest service on port 3031 ────────────
+      # Run in the background with `&` so the job can move on. The Python
+      # service stays alive for the duration of the job; /run-edge and
+      # /run-combo hit it at http://localhost:3031 (server-side, direct —
+      # not via the Caddy gateway).
+      - name: 🐍 Start Python backtest service (port 3031)
+        working-directory: mini-services/backtest-svc
+        run: |
+          nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 3031 > /tmp/backtest-svc.log 2>&1 &
+          echo "Python backtest service PID=$!"
+          sleep 3
+          curl -sS http://localhost:3031/health || echo "(healthcheck pending — service may still be booting)"
+
+      # ─── Start the Next.js dev server in the background ────────────────────
+      # `bun run dev` is the same command the dev environment uses locally.
+      # Wait for the server to start serving before continuing — the script
+      # itself also does a readiness poll, but doing it here keeps the logs
+      # cleaner.
+      - name: 🚀 Start Next.js dev server (port 3000)
+        run: |
+          nohup bun run dev > /tmp/next-dev.log 2>&1 &
+          echo "Next.js dev server PID=$!"
+          for i in $(seq 1 60); do
+            if curl -sS http://localhost:3000/ > /dev/null 2>&1; then
+              echo "Dev server is up (attempt $i)."
+              break
+            fi
+            sleep 2
+          done
+          curl -sS http://localhost:3000/ -o /dev/null -w "HTTP %{http_code} from /\n" || true
+
+      # ─── Run the Sunday backtest pipeline ────────────────────────────────
+      # WAIT_FOR_SERVER=1 makes the script poll /api/health before sending
+      # the first POST. The script exits 1 on any failure so the Action step
+      # is marked failed and you get an email notification.
+      - name: 📈 Run Sunday backtest script
+        run: bun run scripts/run-sunday-backtest.ts
+        env:
+          BACKTEST_BASE_URL: http://localhost:3000
+          WAIT_FOR_SERVER: ${{ env.WAIT_FOR_SERVER }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      # ─── Tail the service logs on failure ─────────────────────────────────
+      # If the backtest script failed, dump the Python service logs so the
+      # Action log shows why (e.g. NaN in ic, perm_p, a column misalignment).
+      - name: 🐍 Tail Python backtest service logs (on failure)
+        if: ${{ failure() }}
+        run: |
+          echo "── Python backtest service log ──"
+          tail -n 100 /tmp/backtest-svc.log 2>/dev/null || true
+          echo "── Next.js dev server log (tail) ──"
+          tail -n 100 /tmp/next-dev.log 2>/dev/null || true
+
+      # ─── Always stop the dev server + Python service cleanly ───────────────
+      - name: 🛑 Stop services
+        if: ${{ always() }}
+        run: |
+          pkill -f "uvicorn app.main:app" 2>/dev/null || true
+          pkill -f "bun run dev" 2>/dev/null || true
+          pkill -f "next-server" 2>/dev/null || true
+          echo "Services stopped."

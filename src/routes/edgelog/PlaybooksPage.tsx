@@ -1,0 +1,495 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import {
+ BookOpen, Plus, X, Save, Trash2, Award, TrendingUp,
+} from "lucide-react";
+import {
+ AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine,
+} from "recharts";
+import { PageHeader } from "@/components/edgelog/period-selector";
+import { fmtMoney, fmtPct, fmtMoneyShort } from "@/lib/analytics";
+import { useToast } from "@/hooks/use-toast";
+
+interface Playbook {
+ id: string;
+ name: string;
+ description: string | null;
+ rules: string | null;
+ category: string | null;
+ color: string;
+ createdAt: string;
+ stats: any;
+ equityCurve: any[];
+ tradeCount: number;
+}
+
+export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any) => void }) {
+ const [playbooks, setPlaybooks] = useState<Playbook[]>([]);
+ const [loading, setLoading] = useState(true);
+ const [showCreate, setShowCreate] = useState(false);
+ const [selected, setSelected] = useState<Playbook | null>(null);
+ const { toast } = useToast();
+
+ const load = async () => {
+  setLoading(true);
+  try {
+   const r = await fetch("/api/edgelog/playbooks");
+   const j = await r.json();
+   setPlaybooks(j);
+  } finally {
+   setLoading(false);
+  }
+ };
+
+ useEffect(() => { load(); }, []);
+
+ const handleCreate = async (data: any) => {
+  try {
+   const r = await fetch("/api/edgelog/playbooks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+   });
+   if (r.ok) {
+    toast({ title: "Playbook created", duration: 2000 });
+    setShowCreate(false);
+    load();
+   }
+  } catch (e) {
+   toast({ title: "Error", variant: "destructive" });
+  }
+ };
+
+ const handleDelete = async (id: string) => {
+  if (!confirm("Delete this playbook? Trades tagged to it will keep their setup field.")) return;
+  try {
+   await fetch(`/api/edgelog/playbooks?id=${id}`, { method: "DELETE" });
+   toast({ title: "Deleted", duration: 2000 });
+   load();
+  } catch (e) {
+   toast({ title: "Error", variant: "destructive" });
+  }
+ };
+
+ return (
+  <div className="p-5 md:p-8 max-w-[1600px] mx-auto">
+   <PageHeader
+    title="Playbooks"
+    subtitle={`${playbooks.length} strategies · trade-specific analytics`}
+    icon={<BookOpen className="w-5 h-5" />}
+    right={
+     <button
+      onClick={() => setShowCreate(true)}
+      className="px-3 py-1.5 bg-[var(--green)] text-[var(--bg-0)] font-semibold text-[12px] hover:opacity-90 flex items-center gap-1.5"
+     >
+      <Plus className="w-3.5 h-3.5" /> New Playbook
+     </button>
+    }
+   />
+
+   {loading ? (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+     {[1, 2, 3].map(i => <div key={i} className="skeleton h-64"></div>)}
+    </div>
+   ) : playbooks.length === 0 ? (
+    <div className="edgelog-card p-12 text-center">
+     <BookOpen className="w-12 h-12 mx-auto mb-4 text-[var(--text-4)]" />
+     <h3 className="text-[16px] font-semibold mb-2">No playbooks yet</h3>
+     <p className="text-[12px] text-[var(--text-3)] mb-4">Define your trading strategies and track their performance.</p>
+     <button
+      onClick={() => setShowCreate(true)}
+      className="px-4 py-2 bg-[var(--green)] text-[var(--bg-0)] font-semibold text-[12px] hover:opacity-90 inline-flex items-center gap-1.5"
+     >
+      <Plus className="w-4 h-4" /> Create First Playbook
+     </button>
+    </div>
+   ) : (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+     {playbooks.map(p => (
+      <PlaybookCard
+       key={p.id}
+       playbook={p}
+       onClick={() => setSelected(p)}
+       onDelete={() => handleDelete(p.id)}
+      />
+     ))}
+    </div>
+   )}
+
+   {showCreate && (
+    <CreatePlaybookModal onClose={() => setShowCreate(false)} onCreate={handleCreate} />
+   )}
+
+   {selected && (
+    <PlaybookDetail playbook={selected} onClose={() => setSelected(null)} onNavigate={onNavigate} />
+   )}
+  </div>
+ );
+}
+
+function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onClick: () => void; onDelete: () => void }) {
+ const s = playbook.stats;
+ const isWin = s.netPnl >= 0;
+ const equityData = playbook.equityCurve.map((e, i) => ({ ...e, equity: e.equity }));
+
+ return (
+  <div
+   onClick={onClick}
+   className="edgelog-card p-5 cursor-pointer hover:border-[var(--green)] transition-colors group"
+   style={{ borderTop: `3px solid ${playbook.color}` }}
+  >
+   <div className="flex items-start justify-between mb-3">
+    <div>
+     <div className="flex items-center gap-2 mb-1">
+      {playbook.category && (
+       <span className="pill" style={{ background: `${playbook.color}22`, color: playbook.color }}>
+        {playbook.category}
+       </span>
+      )}
+     </div>
+     <h3 className="text-[16px] font-bold" style={{ fontFamily: "var(--font-newsreader)" }}>
+      {playbook.name}
+     </h3>
+    </div>
+    <button
+     onClick={(e) => { e.stopPropagation(); onDelete(); }}
+     className="p-1.5 hover:bg-[var(--bg-3)] text-[var(--text-4)] hover:text-[var(--red)] opacity-0 group-hover:opacity-100 transition-opacity"
+    >
+     <Trash2 className="w-3.5 h-3.5" />
+    </button>
+   </div>
+
+   <p className="text-[11px] text-[var(--text-3)] line-clamp-2 mb-4 min-h-[28px]">
+    {playbook.description || "No description"}
+   </p>
+
+   {/* Stats grid */}
+   <div className="grid grid-cols-2 gap-3 mb-4">
+    <div>
+     <div className="label-mono mb-1">Net P&L</div>
+     <div className={`text-[18px] font-serif font-bold ${isWin ? "text-profit" : "text-loss"}`}>
+      {fmtMoney(s.netPnl, true)}
+     </div>
+    </div>
+    <div>
+     <div className="label-mono mb-1">Win Rate</div>
+     <div className="text-[18px] font-serif font-bold" style={{
+      color: s.winRate >= 50 ? "var(--green)" : s.winRate >= 40 ? "var(--gold)" : "var(--red)",
+     }}>
+      {fmtPct(s.winRate, 0)}
+     </div>
+    </div>
+    <div>
+     <div className="label-mono mb-1">Profit Factor</div>
+     <div className="text-[14px] font-serif font-semibold">
+      {(s.profitFactor ?? 0).toFixed(2)}
+     </div>
+    </div>
+    <div>
+     <div className="label-mono mb-1">Avg R</div>
+     <div className={`text-[14px] font-serif font-semibold ${(s.avgRMultiple ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
+      {(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}{(s.avgRMultiple ?? 0).toFixed(2)}R
+     </div>
+    </div>
+   </div>
+
+   {/* Mini equity curve */}
+   {equityData.length > 1 && (
+    <div className="h-[60px] -mx-2">
+     <ResponsiveContainer width="100%" height="100%">
+      <AreaChart data={equityData} margin={{ top: 5, right: 5, bottom: 0, left: 5 }}>
+       <defs>
+        <linearGradient id={`pb-${playbook.id}`} x1="0" y1="0" x2="0" y2="1">
+         <stop offset="0%" stopColor={playbook.color} stopOpacity={0.4} />
+         <stop offset="100%" stopColor={playbook.color} stopOpacity={0} />
+        </linearGradient>
+       </defs>
+       <Area
+        type="monotone"
+        dataKey="equity"
+        stroke={playbook.color}
+        strokeWidth={1.5}
+        fill={`url(#pb-${playbook.id})`}
+       />
+      </AreaChart>
+     </ResponsiveContainer>
+    </div>
+   )}
+
+   <div className="flex items-center justify-between pt-3 mt-3 border-t border-[var(--rule)]">
+    <span className="text-[11px] font-serif text-[var(--text-3)]">
+     {playbook.tradeCount} trades
+    </span>
+    <span className="text-[11px] text-[var(--green)] flex items-center gap-1 group-hover:gap-1.5 transition-all">
+     View Details →
+    </span>
+   </div>
+  </div>
+ );
+}
+
+function CreatePlaybookModal({ onClose, onCreate }: { onClose: () => void; onCreate: (d: any) => void }) {
+ const [name, setName] = useState("");
+ const [description, setDescription] = useState("");
+ const [category, setCategory] = useState("ICT");
+ const [rules, setRules] = useState("");
+ const [color, setColor] = useState("var(--green)");
+
+ const COLORS = ["var(--green)", "var(--purple)", "var(--red)", "var(--gold)", "var(--blue)"];
+
+ return (
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+   <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+   <div className="relative w-full max-w-lg bg-[var(--bg-2)] border border-[var(--rule)] p-6">
+    <div className="flex items-center justify-between mb-4">
+     <h3 className="text-[18px] font-bold" style={{ fontFamily: "var(--font-newsreader)" }}>
+      New Playbook
+     </h3>
+     <button onClick={onClose} className="p-2 hover:bg-[var(--bg-3)]">
+      <X className="w-4 h-4" />
+     </button>
+    </div>
+
+    <div className="space-y-4">
+     <div>
+      <label className="label-mono block mb-2">Name *</label>
+      <input
+       value={name}
+       onChange={(e) => setName(e.target.value)}
+       placeholder="e.g. OTE Resonance, Silver Bullet"
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[13px] focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
+      />
+     </div>
+
+     <div className="grid grid-cols-2 gap-3">
+      <div>
+       <label className="label-mono block mb-2">Category</label>
+       <select
+        value={category}
+        onChange={(e) => setCategory(e.target.value)}
+        className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px]"
+       >
+        <option value="ICT">ICT</option>
+        <option value="SMC">SMC</option>
+        <option value="Breakout">Breakout</option>
+        <option value="Reversal">Reversal</option>
+        <option value="Trend">Trend Following</option>
+        <option value="Scalp">Scalp</option>
+        <option value="Swing">Swing</option>
+        <option value="Other">Other</option>
+       </select>
+      </div>
+      <div>
+       <label className="label-mono block mb-2">Color</label>
+       <div className="flex items-center gap-2 pt-1.5">
+        {COLORS.map(c => (
+         <button
+          key={c}
+          onClick={() => setColor(c)}
+          className={`w-6 h-6 rounded-full ${color === c ? "ring-2 ring-offset-2 ring-offset-[var(--bg-2)]" : ""}`}
+          style={{ background: c, boxShadow: color === c ? `0 0 0 2px ${c}` : "none" }}
+         />
+        ))}
+       </div>
+      </div>
+     </div>
+
+     <div>
+      <label className="label-mono block mb-2">Description</label>
+      <textarea
+       value={description}
+       onChange={(e) => setDescription(e.target.value)}
+       rows={2}
+       placeholder="What is this strategy? When does it apply?"
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] focus:outline-none focus:ring-1 focus:ring-[var(--green)] resize-none"
+      />
+     </div>
+
+     <div>
+      <label className="label-mono block mb-2">Rules / Checklist</label>
+      <textarea
+       value={rules}
+       onChange={(e) => setRules(e.target.value)}
+       rows={5}
+       placeholder={"1. Identify HTF bias\n2. Wait for killzone open\n3. Mark OTE 62-79% retracement\n4. Confirm with displacement\n5. Enter on LTF confirmation\n6. Stop beyond sweep\n7. Target opposing liquidity"}
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)] resize-none"
+      />
+     </div>
+
+     <button
+      onClick={() => name.trim() && onCreate({ name, description, rules, category, color })}
+      disabled={!name.trim()}
+      className="w-full py-2.5 bg-[var(--green)] text-[var(--bg-0)] font-semibold text-[13px] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+     >
+      <Save className="w-4 h-4" /> Create Playbook
+     </button>
+    </div>
+   </div>
+  </div>
+ );
+}
+
+function PlaybookDetail({ playbook, onClose, onNavigate = () => {} }: { playbook: Playbook; onClose: () => void; onNavigate?: (p: any) => void }) {
+ const s = playbook.stats;
+ const equityData = playbook.equityCurve.map(e => ({ ...e, equity: e.equity }));
+ const rules = playbook.rules?.split("\n").filter(r => r.trim()) ?? [];
+
+ return (
+  <div className="fixed inset-0 z-50 flex justify-end">
+   <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+   <div className="relative w-full max-w-2xl bg-[var(--bg-1)] border-l border-[var(--rule)] slide-in-right overflow-y-auto">
+    {/* Header */}
+    <div className="sticky top-0 bg-[var(--bg-1)] border-b border-[var(--rule)] p-6 z-10" style={{ borderTop: `4px solid ${playbook.color}` }}>
+     <div className="flex items-start justify-between">
+      <div>
+       <div className="flex items-center gap-2 mb-2">
+        {playbook.category && (
+         <span className="pill" style={{ background: `${playbook.color}22`, color: playbook.color }}>
+          {playbook.category}
+         </span>
+        )}
+        {s.netPnl > 0 && (
+         <span className="pill bg-[var(--gold-soft)] text-[var(--gold)] flex items-center gap-1">
+          <Award className="w-2.5 h-2.5" /> Profitable
+         </span>
+        )}
+       </div>
+       <h2 className="text-[24px] font-bold" style={{ fontFamily: "var(--font-newsreader)" }}>
+        {playbook.name}
+       </h2>
+       {playbook.description && (
+        <p className="text-[12px] text-[var(--text-3)] mt-1 max-w-md">{playbook.description}</p>
+       )}
+      </div>
+      <button onClick={onClose} className="p-2 hover:bg-[var(--bg-3)]">
+       <X className="w-4 h-4" />
+      </button>
+     </div>
+    </div>
+
+    <div className="p-6 space-y-6">
+     {/* Stats grid */}
+     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <DetailStat label="Net P&L" value={fmtMoney(s.netPnl, true)} tone={s.netPnl >= 0 ? "profit" : "loss"} />
+      <DetailStat label="Win Rate" value={fmtPct(s.winRate)} tone={s.winRate >= 50 ? "profit" : "loss"} />
+      <DetailStat label="Profit Factor" value={(s.profitFactor ?? 0).toFixed(2)} tone={(s.profitFactor ?? 0) >= 1.5 ? "profit" : "loss"} />
+      <DetailStat label="Expectancy" value={fmtMoney(s.expectancy, true)} tone={s.expectancy >= 0 ? "profit" : "loss"} />
+      <DetailStat label="Total Trades" value={String(s.totalTrades)} tone="neutral" />
+      <DetailStat label="Avg Win" value={fmtMoney(s.avgWin)} tone="profit" />
+      <DetailStat label="Avg Loss" value={fmtMoney(s.avgLoss)} tone="loss" />
+      <DetailStat label="Avg R" value={`${(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}{(s.avgRMultiple ?? 0).toFixed(2)}R`} tone={(s.avgRMultiple ?? 0) >= 0 ? "profit" : "loss"} />
+     </div>
+
+     {/* Equity curve */}
+     {equityData.length > 1 && (
+      <div className="edgelog-card p-4">
+       <h3 className="text-[13px] font-semibold mb-3" style={{ fontFamily: "var(--font-newsreader)" }}>
+        Equity Curve
+       </h3>
+       <div className="h-[200px]">
+        <ResponsiveContainer width="100%" height="100%">
+         <AreaChart data={equityData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
+          <defs>
+           <linearGradient id={`pb-detail-${playbook.id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={playbook.color} stopOpacity={0.4} />
+            <stop offset="100%" stopColor={playbook.color} stopOpacity={0} />
+           </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 6" stroke="var(--rule)" vertical={false} />
+          <XAxis
+           dataKey="date"
+           tick={{ fontSize: 9, fill: "var(--text-3)", fontFamily: 'var(--font-geist-mono)' }}
+           tickLine={false} axisLine={false}
+           minTickGap={50}
+          />
+          <YAxis
+           tick={{ fontSize: 9, fill: "var(--text-3)", fontFamily: 'var(--font-geist-mono)' }}
+           tickLine={false} axisLine={false}
+           tickFormatter={(v) => fmtMoneyShort(v)}
+           width={45}
+          />
+          <Tooltip
+           contentStyle={{
+            background: "var(--bg-3)", border: "1px solid var(--rule)", borderRadius: 0,
+            fontSize: 11, fontFamily: 'var(--font-geist-mono)',
+           }}
+           formatter={(v: number) => [fmtMoney(v, true), "Equity"]}
+          />
+          <ReferenceLine y={0} stroke="var(--text-4)" />
+          <Area
+           type="monotone"
+           dataKey="equity"
+           stroke={playbook.color}
+           strokeWidth={2}
+           fill={`url(#pb-detail-${playbook.id})`}
+          />
+         </AreaChart>
+        </ResponsiveContainer>
+       </div>
+      </div>
+     )}
+
+     {/* Rules */}
+     {rules.length > 0 && (
+      <div className="edgelog-card p-5">
+       <h3 className="text-[14px] font-semibold mb-3" style={{ fontFamily: "var(--font-newsreader)" }}>
+        Strategy Rules
+       </h3>
+       <div className="space-y-2">
+        {rules.map((rule, i) => (
+         <div key={i} className="flex items-start gap-3">
+          <span
+           className="w-5 h-5 flex items-center justify-center text-[10px] font-serif font-bold flex-shrink-0 mt-0.5"
+           style={{ background: `${playbook.color}22`, color: playbook.color }}
+          >
+           {i + 1}
+          </span>
+          <span className="text-[12px] text-[var(--text-2)]">{rule.replace(/^\d+\.\s*/, "")}</span>
+         </div>
+        ))}
+       </div>
+      </div>
+     )}
+
+     <button
+      onClick={() => {
+       // UX (BATCH-EDGELOG-UX): pre-filter the trade log to this playbook.
+       // We push `?playbookId=...` into the URL so TradeLogPage can read it
+       // on initial mount and apply it as a filter. The URL is then cleared
+       // by TradeLogPage after consumption.
+       try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("playbookId", playbook.id);
+        window.history.pushState({}, "", url.toString());
+       } catch {
+        /* pushState may throw in rare cross-origin cases — non-fatal */
+       }
+       onNavigate("trades");
+       onClose();
+      }}
+      className="w-full py-2.5 bg-[var(--bg-3)] border border-[var(--rule)] hover:bg-[var(--bg-4)] font-medium text-[12px] flex items-center justify-center gap-2"
+     >
+      <TrendingUp className="w-4 h-4" /> View Trades for this Strategy
+     </button>
+    </div>
+   </div>
+  </div>
+ );
+}
+
+function DetailStat({ label, value, tone }: { label: string; value: string; tone: "profit" | "loss" | "neutral" }) {
+ const color = {
+  profit: "var(--green)",
+  loss: "var(--red)",
+  neutral: "var(--text-2)",
+ }[tone];
+ return (
+  <div className="edgelog-card p-3.5">
+   <div className="label-mono mb-1">{label}</div>
+   <div className="text-[16px] font-serif font-bold" style={{ color }}>{value}</div>
+  </div>
+ );
+}
+
+export default PlaybooksPage;

@@ -1,51 +1,57 @@
-import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata } from "next";
+import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import { Providers } from "@/components/providers";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+  axes: ["opsz", "SOFT"],
+});
+
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "EdgeLog Go — Process-First Trading Journal",
+  metadataBase: new URL("http://localhost:3000"),
+  title: "Quant Hub — Market Intelligence Terminal",
   description:
-    "A mobile-first, process-over-results trading journal. Capture the trade before the outcome exists, track process adherence (not P/L), and review beliefs weekly.",
-  keywords: ["trading journal", "process journal", "trader dante", "ICT", "SMC", "mobile trading journal"],
-  authors: [{ name: "EdgeLog" }],
-  manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "EdgeLog Go",
+    "Quant Hub is a unified quantitative trading workspace: institutional-grade strategy backtesting (QuantForge), macroeconomic regime analysis (QuantMacro), AI-driven market intelligence (QuantMind), trade journaling (EdgeLog), and a self-improving research loop (QuantLoop).",
+  keywords: ["Quant Hub", "trading", "backtesting", "algorithmic", "quantitative", "macro"],
+  authors: [{ name: "Quant Hub Team" }],
+  icons: {
+    icon: "/quant-hub-icon.svg",
+    apple: "/quant-hub-icon.svg",
   },
-};
-
-export const viewport: Viewport = {
-  themeColor: "#0a0a0b",
-  width: "device-width",
-  initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  viewportFit: "cover",
+  openGraph: {
+    title: "Quant Hub — Market Intelligence Terminal",
+    description:
+      "A unified quantitative trading workspace integrating strategy backtesting, macro regime analysis, AI market intelligence, trade journaling, and a self-improving research loop.",
+  },
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
-      >
-        {children}
-        <Toaster />
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${fraunces.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="antialiased bg-background text-foreground font-serif">
+        <Providers>
+          {children}
+          <Toaster />
+        </Providers>
       </body>
     </html>
   );

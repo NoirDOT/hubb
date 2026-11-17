@@ -1,0 +1,443 @@
+{
+  "tested_at": "2026-08-06T10:56:25.699Z",
+  "total_sources": 56,
+  "rss_sources_tested": 43,
+  "summary": {
+    "ok": 24,
+    "blocked": 5,
+    "empty": 2,
+    "error": 12
+  },
+  "results": [
+    {
+      "name": "Concretum Group",
+      "category": "substack_feeds",
+      "rss_feed": "https://concretumgroup.substack.com/feed",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 20,
+      "note": "OK — 20 items (729748 bytes)",
+      "elapsed_ms": 43
+    },
+    {
+      "name": "Quantitativo",
+      "category": "substack_feeds",
+      "rss_feed": "https://www.quantitativo.com/feed",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 20,
+      "note": "OK — 20 items (1500313 bytes)",
+      "elapsed_ms": 99
+    },
+    {
+      "name": "Cracking Markets",
+      "category": "substack_feeds",
+      "rss_feed": "https://www.crackingmarkets.com/feed",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 15,
+      "note": "OK — 15 items (169493 bytes)",
+      "elapsed_ms": 539
+    },
+    {
+      "name": "Robot Wealth",
+      "category": "substack_feeds",
+      "rss_feed": "https://robotwealth.com/feed/",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 12,
+      "note": "OK — 12 items (19961 bytes)",
+      "elapsed_ms": 1110
+    },
+    {
+      "name": "Epsolon",
+      "category": "substack_feeds",
+      "rss_feed": "https://blog.epsolon.com/feed/",
+      "status": "error",
+      "http_status": 0,
+      "items_found": 0,
+      "note": "Timeout (12s)",
+      "elapsed_ms": 12000
+    },
+    {
+      "name": "Hudson & Thames",
+      "category": "substack_feeds",
+      "rss_feed": "https://hudsonthames.org/feed/",
+      "status": "error",
+      "http_status": 409,
+      "items_found": 0,
+      "note": "HTTP 409",
+      "elapsed_ms": 623
+    },
+    {
+      "name": "Triple Spiral Capital",
+      "category": "substack_feeds",
+      "rss_feed": "https://triplespiral.substack.com/feed",
+      "status": "blocked",
+      "http_status": 200,
+      "items_found": 0,
+      "note": "Cloudflare challenge page (254672 bytes, 0 items)",
+      "elapsed_ms": 719
+    },
+    {
+      "name": "The Quantacado",
+      "category": "substack_feeds",
+      "rss_feed": "https://thequantacado.substack.com/feed",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 330
+    },
+    {
+      "name": "Quantocracy",
+      "category": "quantitative_blogs",
+      "rss_feed": "http://quantocracy.com/feed/",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 10,
+      "note": "OK — 10 items (47707 bytes)",
+      "elapsed_ms": 1655
+    },
+    {
+      "name": "QuantInsti Blog",
+      "category": "quantitative_blogs",
+      "rss_feed": "https://blog.quantinsti.com/feed/",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 15,
+      "note": "OK — 15 items (1632712 bytes)",
+      "elapsed_ms": 1292
+    },
+    {
+      "name": "QuantStart",
+      "category": "quantitative_blogs",
+      "rss_feed": "https://www.quantstart.com/feed/",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 10,
+      "note": "OK — 10 items (8953 bytes)",
+      "elapsed_ms": 741
+    },
+    {
+      "name": "Quantpedia",
+      "category": "quantitative_blogs",
+      "rss_feed": "https://quantpedia.com/feed/",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 10,
+      "note": "OK — 10 items (14691 bytes)",
+      "elapsed_ms": 1330
+    },
+    {
+      "name": "Alpha Architect",
+      "category": "quantitative_blogs",
+      "rss_feed": "https://alphaarchitect.com/feed/",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 5,
+      "note": "OK — 5 items (66812 bytes)",
+      "elapsed_ms": 88
+    },
+    {
+      "name": "Factor Research",
+      "category": "quantitative_blogs",
+      "rss_feed": "https://factorresearch.com/feed/",
+      "status": "error",
+      "http_status": 0,
+      "items_found": 0,
+      "note": "Error: Unable to connect. Is the computer able to access the url?",
+      "elapsed_ms": 73
+    },
+    {
+      "name": "arXiv q-fin (all)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 24,
+      "note": "OK — 24 items (46848 bytes)",
+      "elapsed_ms": 226
+    },
+    {
+      "name": "arXiv q-fin.TR (Trading & Market Microstructure)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.TR",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 3,
+      "note": "OK — 3 items (7404 bytes)",
+      "elapsed_ms": 207
+    },
+    {
+      "name": "arXiv q-fin.ST (Statistical Finance)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.ST",
+      "status": "empty",
+      "http_status": 200,
+      "items_found": 0,
+      "note": "Feed reachable but 0 items (904 bytes)",
+      "elapsed_ms": 218
+    },
+    {
+      "name": "arXiv q-fin.PM (Portfolio Management)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.PM",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 3,
+      "note": "OK — 3 items (7304 bytes)",
+      "elapsed_ms": 211
+    },
+    {
+      "name": "arXiv q-fin.CP (Computational Finance)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.CP",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 3,
+      "note": "OK — 3 items (7302 bytes)",
+      "elapsed_ms": 120
+    },
+    {
+      "name": "arXiv q-fin.MF (Mathematical Finance)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.MF",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 5,
+      "note": "OK — 5 items (9886 bytes)",
+      "elapsed_ms": 123
+    },
+    {
+      "name": "arXiv q-fin.PR (Pricing of Securities)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.PR",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 3,
+      "note": "OK — 3 items (6698 bytes)",
+      "elapsed_ms": 231
+    },
+    {
+      "name": "arXiv q-fin.RM (Risk Management)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.RM",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 5,
+      "note": "OK — 5 items (10342 bytes)",
+      "elapsed_ms": 204
+    },
+    {
+      "name": "arXiv q-fin.GN (General Finance)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.GN",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 2,
+      "note": "OK — 2 items (3618 bytes)",
+      "elapsed_ms": 124
+    },
+    {
+      "name": "arXiv q-fin.EC (Economics)",
+      "category": "arxiv_papers",
+      "rss_feed": "http://export.arxiv.org/rss/q-fin.EC",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 7,
+      "note": "OK — 7 items (13800 bytes)",
+      "elapsed_ms": 117
+    },
+    {
+      "name": "Fed FEDS Notes",
+      "category": "central_bank_research",
+      "rss_feed": "https://www.federalreserve.gov/feeds/feds-notes.xml",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 288
+    },
+    {
+      "name": "Fed Finance and Economics Discussion (FEDS)",
+      "category": "central_bank_research",
+      "rss_feed": "https://www.federalreserve.gov/feeds/feds.xml",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 15,
+      "note": "OK — 15 items (25597 bytes)",
+      "elapsed_ms": 264
+    },
+    {
+      "name": "ECB Research Bulletin",
+      "category": "central_bank_research",
+      "rss_feed": "https://www.ecb.europa.eu/rss/research.html",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 1298
+    },
+    {
+      "name": "BIS Working Papers",
+      "category": "central_bank_research",
+      "rss_feed": "https://www.bis.org/list/wppub/index.rss",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 1414
+    },
+    {
+      "name": "BIS Bulletins",
+      "category": "central_bank_research",
+      "rss_feed": "https://www.bis.org/list/bisbull/index.rss",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 959
+    },
+    {
+      "name": "Bank of England Working Papers",
+      "category": "central_bank_research",
+      "rss_feed": "https://www.bankofengland.co.uk/rss/working-paper",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 568
+    },
+    {
+      "name": "Two Sigma Insights",
+      "category": "hedge_fund_research",
+      "rss_feed": "https://www.twosigma.com/insights/feed/",
+      "status": "blocked",
+      "http_status": 403,
+      "items_found": 0,
+      "note": "HTTP 403 — blocked (Cloudflare/rate-limit)",
+      "elapsed_ms": 261
+    },
+    {
+      "name": "Man Group (AHL) Insights",
+      "category": "hedge_fund_research",
+      "rss_feed": "https://www.man.com/mannews/insights?format=rss",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 2041
+    },
+    {
+      "name": "r/algotrading",
+      "category": "reddit_communities",
+      "rss_feed": "https://www.reddit.com/r/algotrading/.rss",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 25,
+      "note": "OK — 25 items (60330 bytes)",
+      "elapsed_ms": 831
+    },
+    {
+      "name": "r/quant",
+      "category": "reddit_communities",
+      "rss_feed": "https://www.reddit.com/r/quant/.rss",
+      "status": "blocked",
+      "http_status": 429,
+      "items_found": 0,
+      "note": "HTTP 429 — blocked (Cloudflare/rate-limit)",
+      "elapsed_ms": 299
+    },
+    {
+      "name": "r/quantfinance",
+      "category": "reddit_communities",
+      "rss_feed": "https://www.reddit.com/r/quantfinance/.rss",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 25,
+      "note": "OK — 25 items (32021 bytes)",
+      "elapsed_ms": 1003
+    },
+    {
+      "name": "r/algotrading (top/week)",
+      "category": "reddit_communities",
+      "rss_feed": "https://www.reddit.com/r/algotrading/top/.rss?t=week",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 25,
+      "note": "OK — 25 items (56586 bytes)",
+      "elapsed_ms": 773
+    },
+    {
+      "name": "MacroBonds",
+      "category": "macro_research",
+      "rss_feed": "https://www.macrobonds.com/feed/",
+      "status": "empty",
+      "http_status": 200,
+      "items_found": 0,
+      "note": "Feed reachable but 0 items (114 bytes)",
+      "elapsed_ms": 406
+    },
+    {
+      "name": "Brave New Coin (Research)",
+      "category": "macro_research",
+      "rss_feed": "https://bravenewcoin.com/feed",
+      "status": "blocked",
+      "http_status": 403,
+      "items_found": 0,
+      "note": "HTTP 403 — blocked (Cloudflare/rate-limit)",
+      "elapsed_ms": 27
+    },
+    {
+      "name": "TradingView Blog",
+      "category": "trading_education",
+      "rss_feed": "https://www.tradingview.com/feed/",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 30,
+      "note": "OK — 30 items (110716 bytes)",
+      "elapsed_ms": 348
+    },
+    {
+      "name": "Investopedia",
+      "category": "trading_education",
+      "rss_feed": "https://www.investopedia.com/feed/",
+      "status": "blocked",
+      "http_status": 403,
+      "items_found": 0,
+      "note": "HTTP 403 — blocked (Cloudflare/rate-limit)",
+      "elapsed_ms": 93
+    },
+    {
+      "name": "Kitco News",
+      "category": "commodities",
+      "rss_feed": "https://www.kitco.com/rss/news.rss",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 232
+    },
+    {
+      "name": "Seeking Alpha",
+      "category": "indices_equities",
+      "rss_feed": "https://seekingalpha.com/feed.xml",
+      "status": "ok",
+      "http_status": 200,
+      "items_found": 30,
+      "note": "OK — 30 items (22768 bytes)",
+      "elapsed_ms": 133
+    },
+    {
+      "name": "StockCharts ChartWatchers",
+      "category": "technical_analysis",
+      "rss_feed": "https://stockcharts.com/feed/",
+      "status": "error",
+      "http_status": 404,
+      "items_found": 0,
+      "note": "HTTP 404",
+      "elapsed_ms": 427
+    }
+  ]
+}
