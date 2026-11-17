@@ -52,3 +52,16 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# ── Secrets & binaries (never commit) ───────────────────────────────────────
+# .env already covered by .env* above, but make explicit.
+.env
+.env.*
+# SQLite databases — binary, may contain trade data, regenerable from schema.
+*.db
+*.db-journal
+db/custom.db
+prisma/db/custom.db
+prisma/dev.db
+# Source material provided by the user (HUBB.zip + Journal ideas.zip).
+/upload/

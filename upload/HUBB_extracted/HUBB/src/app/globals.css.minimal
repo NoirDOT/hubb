@@ -1,2 +1,0 @@
-* { box-sizing: border-box; }
-body { margin: 0; font-family: sans-serif; background: #fafaf9; color: #1c1917; }
