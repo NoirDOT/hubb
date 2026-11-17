@@ -531,6 +531,18 @@ function TradeDrawer({
  const [executedAsWritten, setExecutedAsWritten] = useState<boolean | null>(trade.executedAsWritten ?? null);
  const [deviations, setDeviations] = useState(trade.deviations ?? "");
  const [fixForNext, setFixForNext] = useState(trade.fixForNext ?? "");
+ // ── Linked consequences of the audit ──
+ // "Yes" → optionally stamp the card (one box). "No" → pick a demon to bump.
+ const [stampOnSave, setStampOnSave] = useState(false);
+ const [demonList, setDemonList] = useState<{id:string;name:string}[]>([]);
+ const [bumpDemonId, setBumpDemonId] = useState<string | null>(null);
+
+ useEffect(() => {
+  fetch("/api/edgelog/demons")
+   .then(r => r.json())
+   .then(d => setDemonList((d.demons || []).map((x:any) => ({ id: x.id, name: x.name }))))
+   .catch(() => {});
+ }, []);
 
  useEffect(() => {
   if (!trade.symbol) return;
@@ -571,6 +583,23 @@ function TradeDrawer({
    deviations: deviations || null,
    fixForNext: fixForNext || null,
   });
+  // ── Linked consequences of the audit (fire-and-forget) ──
+  // One review → stamp the card (if Yes + toggled) AND bump a demon (if No + picked).
+  if (executedAsWritten === true && stampOnSave) {
+   fetch("/api/edgelog/stamp-card", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "stamp", processEntryId: processEntryId || undefined }),
+   }).catch(() => {});
+  }
+  if (executedAsWritten === false && bumpDemonId) {
+   const demon = demonList.find(d => d.id === bumpDemonId);
+   if (demon) {
+    fetch("/api/edgelog/demons", {
+     method: "POST", headers: { "Content-Type": "application/json" },
+     body: JSON.stringify({ name: demon.name, action: "bump" }),
+    }).catch(() => {});
+   }
+  }
  };
 
  return (
@@ -729,7 +758,27 @@ function TradeDrawer({
           className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--gold)]"
          />
         </div>
+        {/* Demon picker — bump on save */}
+        {demonList.length > 0 && (
+         <div>
+          <label className="label-mono block mb-1">Tag a demon (bumps on save)</label>
+          <div className="flex flex-wrap gap-1.5">
+           {demonList.map(d => (
+            <button key={d.id} onClick={() => setBumpDemonId(bumpDemonId === d.id ? null : d.id)}
+             className={`pill text-[10px] cursor-pointer ${bumpDemonId === d.id ? "bg-[var(--red-soft)] text-[var(--red)] border border-[var(--red)]" : "bg-[var(--bg-3)] text-[var(--text-3)] border border-[var(--rule)]"}`}>
+             {d.name}
+            </button>
+           ))}
+          </div>
+         </div>
+        )}
        </>
+      )}
+      {executedAsWritten === true && (
+       <label className="flex items-center gap-2 text-[11px] font-serif text-[var(--text-2)] cursor-pointer">
+        <input type="checkbox" checked={stampOnSave} onChange={e => setStampOnSave(e.target.checked)} className="accent-[var(--green)]" />
+        Stamp the card (I followed the rules)
+       </label>
       )}
      </div>
 

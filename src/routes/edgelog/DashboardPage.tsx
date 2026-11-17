@@ -13,6 +13,7 @@ import { KpiCard } from "@/components/edgelog/kpi-card";
 import { PeriodSelector, PageHeader } from "@/components/edgelog/period-selector";
 import { fmtMoney, fmtPct, fmtMoneyShort } from "@/lib/analytics";
 import { WeeklyReview } from "@/routes/edgelog/WeeklyReview";
+import { ProcessWidgets } from "@/components/edgelog/process-widgets";
 
 /* Local type — mirrors the Trading Journal's PageId union (kept verbatim so the
    original onNavigate logic remains intact when this page is hosted by the
@@ -810,6 +811,7 @@ export function DashboardPage({
       {/* IMPROVE-2 (Task 6): Weekly Review — collapsible section with top
           winners/losers, most-traded instrument, best session, win-rate delta,
           and an AI-generated weekly summary. */}
+      <ProcessWidgets />
       <WeeklyReview />
     </div>
   );

@@ -33,8 +33,6 @@ export const projectNav: ProjectNav[] = [
       { id: "analytics", label: "Analytics", icon: "BarChart2" },
       { id: "calendar", label: "Calendar", icon: "Calendar" },
       { id: "playbooks", label: "Playbooks", icon: "ScrollText" },
-      { id: "stamp-card", label: "Stamp Card", icon: "ShieldCheck" },
-      { id: "demons", label: "Demon Finder", icon: "Flame" },
       { id: "notes", label: "Notes", icon: "BookOpen" },
       { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen" },
       { id: "notify-settings", label: "Notifications", icon: "Bell" },
