@@ -8,6 +8,10 @@ generator client {
 datasource db {
   provider = "sqlite"
   url      = env("DATABASE_URL")
+  // Vercel Postgres / Neon ship pooled + direct URLs. Runtime queries use the
+  // pooled url (DATABASE_URL); migrations use the direct url (DIRECT_URL).
+  // On local SQLite this env var is unset and directUrl is ignored.
+  directUrl = env("DIRECT_URL")
 }
 
 // ─── Scaffold models (kept for compatibility) ───────────────────────────
