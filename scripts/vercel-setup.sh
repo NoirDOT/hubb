@@ -17,7 +17,7 @@ if [ -z "${DATABASE_URL:-}" ]; then
   exit 0
 fi
 
-if [[ "$DATABASE_URL" == postgres* ]] || [[ "$DATABASE_URL" ==postgresql* ]]; then
+if [[ "$DATABASE_URL" == postgres* ]] || [[ "$DATABASE_URL" == postgresql* ]]; then
   echo "[vercel:setup] Postgres DATABASE_URL detected — swapping provider to postgresql."
   # Swap sqlite → postgresql in the schema
   sed -i 's/provider = "sqlite"/provider = "postgresql"/' "$SCHEMA"

@@ -29,7 +29,17 @@
 // MUST use relative URLs with ?XTransformPort=<port>. Never http://localhost.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { OHLCVBar } from "@/lib/backtest/types";
+// Minimal OHLCV bar type (was previously imported from @/lib/backtest/types,
+// which was removed when the QuantForge workspace was trimmed).
+interface OHLCVBar {
+  timestamp?: number;
+  date?: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
 
 // ── SSRF guard for env-var-derived service URLs ─────────────────────────────
 //

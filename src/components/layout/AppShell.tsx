@@ -368,35 +368,8 @@ export function AppShell({
 
             {/* Sections */}
             <nav className="flex-1 overflow-y-auto py-2" aria-label="Sections">
-              {activeProject === "hub" ? (
-                /* ── HUB PAGE: List all projects instead of sections ── */
-                projectNav.map((project) => {
-                  const isActive = activeProject === project.id;
-                  return (
-                    <button
-                      key={project.id}
-                      onClick={() => handleProjectClick(project.id)}
-                      className={cn(
-                        "w-full flex items-center gap-2.5 px-4 py-2 text-sm transition-colors text-left",
-                        isActive
-                          ? "text-foreground font-medium border-l-2 border-foreground/60"
-                          : "text-muted-foreground hover:text-foreground/80 hover:bg-foreground/3 border-l-2 border-transparent"
-                      )}
-                      aria-current={isActive ? "true" : undefined}
-                    >
-                      <span className="w-4 text-muted-foreground/70 flex-shrink-0">
-                        {getIcon(project.icon, 14)}
-                      </span>
-                      <span>{project.label}</span>
-                      {isActive && (
-                        <ChevronRight size={12} className="ml-auto opacity-50" />
-                      )}
-                    </button>
-                  );
-                })
-              ) : (
-                /* ── OTHER PAGES: List their specific sections ── */
-                currentProject.sections.map((section, i) => {
+              {/* List the active project's sections */}
+              {currentProject.sections.map((section, i) => {
                   const isActive = activeSection === section.id;
                   const prevSection = i > 0 ? currentProject.sections[i - 1] : null;
                   const showGroupHeader = section.group && section.group !== prevSection?.group;
@@ -432,8 +405,7 @@ export function AppShell({
                       </button>
                     </div>
                   );
-                })
-              )}
+                })}
             </nav>
 
           </aside>

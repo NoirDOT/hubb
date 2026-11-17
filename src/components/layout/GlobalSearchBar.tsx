@@ -647,43 +647,7 @@ export const GlobalSearchBar = forwardRef<GlobalSearchBarHandle>(
                     items={tradeItems}
                   />
                 )}
-                {ideaItems.length > 0 && (
-                  <CategorySection
-                    label="Ideas"
-                    project="quantmind"
-                    section="ideas"
-                    onNavigate={navigate}
-                    items={ideaItems}
-                  />
-                )}
-                {paperItems.length > 0 && (
-                  <CategorySection
-                    label="Papers"
-                    project="quantmind"
-                    section="papers"
-                    onNavigate={navigate}
-                    items={paperItems}
-                  />
-                )}
-                {strategyItems.length > 0 && (
-                  <CategorySection
-                    label="Strategies"
-                    project="quantforge"
-                    section="backtest"
-                    onNavigate={navigate}
-                    items={strategyItems}
-                  />
-                )}
-                {botItems.length > 0 && (
-                  <CategorySection
-                    label="Bots"
-                    project="quantforge"
-                    section="bots"
-                    onNavigate={navigate}
-                    items={botItems}
-                  />
-                )}
-              </>
+</>
             )}
           </div>
 
