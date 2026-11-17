@@ -105,7 +105,7 @@ function matches(haystack: string | null | undefined, q: string): boolean {
 
 async function fetchJson(url: string, signal: AbortSignal): Promise<any> {
   const r = await fetch(url, { signal });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) return null; // gracefully skip removed/unavailable sources
   return r.json();
 }
 

@@ -1,6 +1,6 @@
 // ─── Navigation ────────────────────────────────────────────────────────────
 
-export type ProjectId = "hub" | "quantforge" | "quantmind" | "quantmacro" | "edgelog" | "quantloop";
+export type ProjectId = "quantmacro" | "edgelog";
 
 export interface ProjectNav {
   id: ProjectId;

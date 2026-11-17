@@ -16,28 +16,12 @@ import type { ProjectId } from "@/types";
 // in abruptly while the chunk compiles.
 const PageFallback = <WorkspaceSkeleton />;
 
-const HubPage = dynamic(
-  () => import("@/routes/HubPage").then((m) => m.HubPage),
-  { ssr: false, loading: () => PageFallback }
-);
-const QuantForgePage = dynamic(
-  () => import("@/routes/QuantForgePage").then((m) => m.QuantForgePage),
-  { ssr: false, loading: () => PageFallback }
-);
-const QuantMindPage = dynamic(
-  () => import("@/routes/QuantMindPage").then((m) => m.QuantMindPage),
-  { ssr: false, loading: () => PageFallback }
-);
 const QuantMacroPage = dynamic(
   () => import("@/routes/QuantMacroPage").then((m) => m.QuantMacroPage),
   { ssr: false, loading: () => PageFallback }
 );
 const EdgeLogPage = dynamic(
   () => import("@/routes/EdgeLogPage").then((m) => m.EdgeLogPage),
-  { ssr: false, loading: () => PageFallback }
-);
-const QuantLoopPage = dynamic(
-  () => import("@/routes/quantloop/QuantLoopPage").then((m) => m.QuantLoopPage),
   { ssr: false, loading: () => PageFallback }
 );
 
@@ -47,20 +31,12 @@ function renderContent(
   onNavigate: (p: ProjectId, s?: string) => void
 ) {
   switch (project) {
-    case "hub":
-      return <HubPage onNavigate={onNavigate} section={section} />;
-    case "quantforge":
-      return <QuantForgePage section={section} />;
-    case "quantmind":
-      return <QuantMindPage section={section} />;
     case "quantmacro":
       return <QuantMacroPage section={section} />;
     case "edgelog":
       return <EdgeLogPage section={section} />;
-    case "quantloop":
-      return <QuantLoopPage section={section} />;
     default:
-      return <HubPage onNavigate={onNavigate} section={section} />;
+      return <EdgeLogPage section={section} />;
   }
 }
 

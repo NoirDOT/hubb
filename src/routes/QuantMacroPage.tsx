@@ -29,7 +29,7 @@ const FractalInvestmentPage = d(() => import("@/routes/quantmacro/FractalInvestm
 const OnchainPanel = d(() => import("@/components/dashboard/OnchainPanel").then(m => ({ default: m.OnchainPanel })));
 const SentimentPanel = d(() => import("@/components/dashboard/SentimentPanel").then(m => ({ default: m.SentimentPanel })));
 const SocialSentimentPanel = d(() => import("@/routes/quantmacro/SocialSentimentPanel").then(m => ({ default: m.SocialSentimentPanel })));
-const StudyGuidePage = d(() => import("@/routes/hub/StudyGuidePage").then(m => ({ default: m.StudyGuidePage })));
+const StudyGuidePage = d(() => import("@/routes/quantmacro/StudyGuidePage").then(m => ({ default: m.StudyGuidePage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {

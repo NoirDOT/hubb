@@ -35,14 +35,24 @@ export function WeekendReviewPage() {
   const [pauseDecision, setPauseDecision] = useState("continue");
   const [noteToSelf, setNoteToSelf] = useState("");
   const [stats, setStats] = useState({ tradesCount: 0, totalR: 0, adherencePct: 0 });
+  const [weekEntries, setWeekEntries] = useState<any[]>([]);
+  const [demons, setDemons] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
 
+  // ── The core PDF workflow: read the week's Process Entries + demon tally
+  //    BEFORE filling out the belief check. The Weekend Journal says:
+  //    "Read your week's Process Journals, pick up repeated words and hesitation,
+  //     and surface the beliefs behind the thoughts."
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/edgelog/analytics?days=7");
-      if (res.ok) {
-        const d = await res.json();
+      const [anRes, peRes, dmRes] = await Promise.all([
+        fetch("/api/edgelog/analytics?days=7"),
+        fetch("/api/edgelog/process-entries?limit=50&days=7"),
+        fetch("/api/edgelog/demons"),
+      ]);
+      if (anRes.ok) {
+        const d = await anRes.json();
         const trades = d.trades || [];
         const closed = trades.filter((t: any) => t.status === "closed");
         const totalR = closed.reduce((s: number, t: any) => s + (t.rMultiple || 0), 0);
@@ -53,8 +63,16 @@ export function WeekendReviewPage() {
           adherencePct: closed.length ? Math.round((adhered / closed.length) * 100) : 0,
         });
       }
+      if (peRes.ok) {
+        const d = await peRes.json();
+        setWeekEntries(d.entries || []);
+      }
+      if (dmRes.ok) {
+        const d = await dmRes.json();
+        setDemons((d.demons || []).filter((dm: any) => dm.count > 0));
+      }
     } catch {
-      // analytics route shape may differ; stats stay at 0
+      // graceful — stats stay at 0
     }
   }, []);
 
@@ -85,6 +103,7 @@ export function WeekendReviewPage() {
           tradesCount: stats.tradesCount,
           totalR: stats.totalR,
           adherencePct: stats.adherencePct,
+          recurringDemons: demons.map((d: any) => ({ name: d.name, count: d.count })),
         }),
       });
       if (res.ok) {
@@ -123,6 +142,65 @@ export function WeekendReviewPage() {
           pick up repeated words and hesitation, and surface the beliefs behind the thoughts.
         </p>
       </div>
+
+      {/* ── The week's Process Entries — read them before the belief check ── */}
+      {weekEntries.length > 0 && (
+        <div style={{ marginBottom: 20 }}>
+          <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-1)", marginBottom: 10 }}>
+            This Week&apos;s Process Entries ({weekEntries.length})
+          </h3>
+          <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--rule)", background: "var(--paper)" }}>
+            {weekEntries.map((e: any) => {
+              const emoColor = e.emotionTag === "calm" ? "var(--green)" :
+                e.emotionTag === "revenge" ? "var(--red)" :
+                e.emotionTag === "fomo" || e.emotionTag === "greed" ? "var(--gold)" :
+                e.emotionTag === "fear" ? "var(--blue)" : "var(--text-3)";
+              return (
+                <div key={e.id} style={{ padding: "10px 12px", borderBottom: "1px solid var(--rule)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontFamily: "var(--font-geist-mono)", fontWeight: 700, fontSize: 12 }}>{e.instrument}</span>
+                      {e.emotionTag && <span style={{ width: 6, height: 6, borderRadius: "50%", background: emoColor }} />}
+                      {e.futureReview === "yes" && <span style={{ fontSize: 10, color: "var(--green)" }}>would repeat</span>}
+                      {e.futureReview === "no" && <span style={{ fontSize: 10, color: "var(--red)" }}>forcing it</span>}
+                    </div>
+                    <span style={{ fontSize: 10, color: "var(--text-3)" }}>
+                      {new Date(e.date).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 12, color: "var(--text-2)", margin: "4px 0 0", lineHeight: 1.4, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+                    {e.thoughts}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Active demons this week ── */}
+      {demons.length > 0 && (
+        <div style={{
+          border: "1px solid var(--gold)", background: "var(--gold-soft)",
+          padding: 12, marginBottom: 20,
+        }}>
+          <p style={{ fontSize: 12, fontWeight: 600, color: "var(--text-1)", marginBottom: 6 }}>
+            Recurring Demons This Week
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {demons.map((d: any) => (
+              <span key={d.id} style={{
+                fontSize: 11, padding: "3px 8px",
+                background: d.killSwitch ? "var(--red)" : "var(--paper-2)",
+                color: d.killSwitch ? "var(--paper)" : "var(--text-2)",
+                border: `1px solid ${d.killSwitch ? "var(--red)" : "var(--rule)"}`,
+              }}>
+                {d.name} ({d.count})
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div style={{ background: "var(--paper)", border: "1px solid var(--rule)", padding: 20 }}>
         {/* (1) Belief Check */}
