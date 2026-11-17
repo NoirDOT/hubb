@@ -71,8 +71,9 @@ const VALID_PROJECT_IDS: ReadonlySet<string> = new Set(
 );
 
 export default function Home() {
-  const [activeProject, setActiveProject] = useState<ProjectId>("hub");
-  const [activeSection, setActiveSection] = useState<string>("overview");
+  // EdgeLog is the primary goal of this deployment — land on the journal.
+  const [activeProject, setActiveProject] = useState<ProjectId>("edgelog");
+  const [activeSection, setActiveSection] = useState<string>("dashboard");
 
   function handleNavigate(project: ProjectId, section?: string) {
     const proj = projectNav.find((p) => p.id === project);
