@@ -3,7 +3,7 @@
     "version":  "0.2.1",
     "private":  true,
     "scripts":  {
-                    "dev":  "next dev -p 3000",
+                    "dev":  "NODE_OPTIONS=--max-old-space-size=3072 next dev -p 3000",
                     "build":  "next build",
                     "start":  "NODE_ENV=production bun .next/standalone/server.js 2\u003e\u00261 | tee server.log",
                     "lint":  "eslint .",
