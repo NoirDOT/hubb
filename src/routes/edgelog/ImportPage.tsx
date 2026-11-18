@@ -676,8 +676,12 @@ export default ImportPage;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ExcelJournalImporter — imports David's backtesting journal format.
-// Per-sheet (EURAUD JULY 2023, etc.), R-based, TradingView URLs, qualitative
-// notes. Calls /api/edgelog/import-excel.
+// Per-sheet (EURAUD JULY 2023, etc.), R-based, TradingView URLs, qualitative notes.
+//
+// IMPORTANT: parses the .xlsx on the CLIENT side (in the browser) and POSTs
+// the parsed rows as JSON. Vercel serverless functions reject file uploads
+// >4.5MB (FUNCTION_PAYLOAD_TOO_LARGE), and the journal file is 5.7MB. Parsed
+// JSON is ~100KB for 200 trades — well under the limit.
 // ─────────────────────────────────────────────────────────────────────────────
 function ExcelJournalImporter() {
   const [uploading, setUploading] = useState(false);
@@ -690,18 +694,109 @@ function ExcelJournalImporter() {
     setUploading(true);
     setResult(null);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/edgelog/import-excel", {
+      // 1. Parse the .xlsx in the browser (no server upload).
+      const XLSX = await import("xlsx");
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+
+      const trades: any[] = [];
+      const skippedSheets: string[] = [];
+
+      for (const sheetName of wb.SheetNames) {
+        const ws = wb.Sheets[sheetName];
+        const rows: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+
+        // Find pair + setup config + header row in the first 20 rows.
+        let pair = sheetName.split(" ")[0] || "UNKNOWN";
+        let killzone = "";
+        let silverBullet = "";
+        let headerRowIdx = -1;
+        for (let i = 0; i < Math.min(rows.length, 20); i++) {
+          const row = rows[i];
+          if (!row) continue;
+          const a = String(row[0] ?? "").trim().toLowerCase();
+          if (a.startsWith("pair")) pair = String(row[1] ?? "").trim() || pair;
+          else if (a.startsWith("killzone")) killzone = String(row[1] ?? "").trim();
+          else if (a.startsWith("silver bullet")) silverBullet = String(row[1] ?? "").trim();
+          if (String(row[1] ?? "").trim() === "S/N") headerRowIdx = i;
+        }
+        if (headerRowIdx === -1) {
+          skippedSheets.push(sheetName);
+          continue;
+        }
+
+        const symbol = pair.replace("/", "").replace(" ", "").toUpperCase();
+        const setupLabel = [killzone, silverBullet].filter(Boolean).join(" / ") || "Backtest";
+
+        for (let i = headerRowIdx + 1; i < rows.length; i++) {
+          const row = rows[i];
+          if (!row || row.length < 3) continue;
+          const sn = num(row[1]);
+          const positionRaw = String(row[2] ?? "").trim();
+          const daySerial = num(row[3]);
+          const startFrac = num(row[4]);
+          const endFrac = num(row[5]);
+          const url = String(row[6] ?? "").trim();
+          const risk = num(row[7]);
+          const reward = num(row[8]);
+          const pct = num(row[9]);
+          const outcomeRaw = String(row[10] ?? "").trim().toUpperCase();
+          const notes = String(row[11] ?? "").trim();
+
+          if (sn == null && !positionRaw && !outcomeRaw) continue;
+
+          const direction = positionRaw.toLowerCase().startsWith("short") || positionRaw === "S" ? "sell"
+            : positionRaw.toLowerCase().startsWith("long") || positionRaw === "L" ? "buy" : "buy";
+          const isTrade = !outcomeRaw.includes("NO TRADE") && outcomeRaw !== "NULL" && outcomeRaw !== "";
+          let rMultiple: number | null = null;
+          if (outcomeRaw === "W" || outcomeRaw === "WIN") rMultiple = reward;
+          else if (outcomeRaw === "L" || outcomeRaw === "LOSS") rMultiple = risk != null ? -Math.abs(risk) : -1;
+          else if (outcomeRaw === "BE" || outcomeRaw === "BREAKEVEN") rMultiple = 0;
+
+          let openTime: string | null = null;
+          let closeTime: string | null = null;
+          if (daySerial != null) {
+            const dayMs = Math.floor(daySerial) * 86400 * 1000;
+            const startMs = startFrac != null ? (startFrac % 1) * 86400 * 1000 : 0;
+            const endMs = endFrac != null ? (endFrac % 1) * 86400 * 1000 : startMs;
+            openTime = new Date(Date.UTC(1899, 11, 30) + dayMs + startMs).toISOString();
+            closeTime = new Date(Date.UTC(1899, 11, 30) + dayMs + endMs).toISOString();
+          }
+          const noteWithUrl = notes + (url ? `\n\nChart: ${url}` : "");
+
+          trades.push({
+            symbol, direction, lots: 0, openPrice: 0,
+            sl: null, tp: null,
+            netProfit: pct != null ? pct : null,
+            rMultiple,
+            openTime: openTime ?? new Date().toISOString(),
+            closeTime: isTrade ? (closeTime ?? null) : null,
+            status: isTrade ? "closed" : "open",
+            session: "London",
+            setup: setupLabel,
+            notes: noteWithUrl || null,
+            rating: outcomeRaw === "W" ? 4 : outcomeRaw === "L" ? 2 : 3,
+          });
+        }
+      }
+
+      if (trades.length === 0) {
+        toast({ title: "No trades found", description: "Couldn't parse any trade rows from this file.", variant: "destructive" });
+        return;
+      }
+
+      // 2. POST the parsed rows as JSON (small payload, no file upload).
+      const res = await fetch("/api/edgelog/import-trades", {
         method: "POST",
-        body: fd,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trades }),
       });
       const json = await res.json();
       if (json.ok) {
-        setResult(json);
+        setResult({ ...json, skippedSheets });
         toast({
           title: "Excel journal imported",
-          description: `${json.imported} trades imported across sheets. ${json.skipped} sheet(s) skipped.`,
+          description: `${json.imported} trades imported. ${json.skipped} skipped.`,
           duration: 4000,
         });
       } else {
@@ -725,7 +820,7 @@ function ExcelJournalImporter() {
           </h3>
           <p className="text-[11px] text-[var(--text-3)] mt-1">
             Per-sheet format (pair per sheet, R-based, TradingView URLs, qualitative notes).
-            Maps Position → direction, Reward → R-multiple, Notes → trade notes.
+            Parsed in your browser — works with files over 4.5MB.
           </p>
         </div>
       </div>
@@ -751,11 +846,11 @@ function ExcelJournalImporter() {
           <div className="flex items-center gap-2 mb-2">
             <CheckCircle2 className="w-3.5 h-3.5 text-[var(--green)]" />
             <span className="font-semibold">{result.imported} trades imported</span>
-            {result.skipped > 0 && <span className="text-[var(--text-3)]">· {result.skipped} sheets skipped</span>}
+            {result.skipped > 0 && <span className="text-[var(--text-3)]">· {result.skipped} skipped</span>}
           </div>
           {result.trades?.slice(0, 5).map((t: any, i: number) => (
             <div key={i} className="flex justify-between py-0.5">
-              <span>{t.symbol} · {t.position} · {t.outcome}</span>
+              <span>{t.symbol} · {t.direction}</span>
               <span className="font-tabular">{t.rMultiple > 0 ? "+" : ""}{t.rMultiple}R</span>
             </div>
           ))}
@@ -764,4 +859,10 @@ function ExcelJournalImporter() {
       )}
     </div>
   );
+}
+
+function num(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : parseFloat(String(v));
+  return isNaN(n) ? null : n;
 }
