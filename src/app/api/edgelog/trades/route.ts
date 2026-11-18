@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { computeTradeMetrics } from "@/lib/edgelog/compute";
 
 export const dynamic = "force-dynamic";
 
@@ -78,13 +79,54 @@ export async function POST(req: NextRequest) {
     throw e;
   }
   const body = await req.json();
-  // Allow direct creation (for manual entry or import)
-  const { tags, ...tradeData } = body;
+  // Auto-compute pips, riskAmount, rMultiple, netProfit, grossProfit from
+  // entry/exit/SL/lots — instrument-aware (forex/JPY/gold/index/crypto).
+  const symbol: string = body.symbol ?? "";
+  const direction: string = body.direction ?? "buy";
+  const lots = Number(body.lots) || 0;
+  const entry = Number(body.entry ?? body.openPrice);
+  const exit = body.exit != null && body.exit !== "" ? Number(body.exit) : (body.closePrice != null && body.closePrice !== "" ? Number(body.closePrice) : null);
+  const sl = body.sl != null && body.sl !== "" ? Number(body.sl) : null;
+  const tp = body.tp != null && body.tp !== "" ? Number(body.tp) : null;
+  const commission = Number(body.commission) || 0;
+  const swap = Number(body.swap) || 0;
+
+  const metrics = computeTradeMetrics({
+    symbol, direction, entry, exit, sl, lots, commission, swap,
+    netProfit: body.netProfit ?? null,
+  });
+
+  // Build the create payload explicitly (don't spread body — it may contain
+  // fields like 'entry'/'exit' that aren't Prisma columns; the schema uses
+  // openPrice/closePrice).
   const trade = await db.trade.create({
     data: {
-      ...tradeData,
-      ticket: tradeData.ticket ?? Math.floor(Math.random() * 1000000000),
-      tags: tags?.length ? { create: tags.map((t: string) => ({ tag: t })) } : undefined,
+      ticket: body.ticket ?? (Date.now() % 1000000000 + Math.floor(Math.random() * 1000)),
+      symbol,
+      direction,
+      lots,
+      openPrice: entry,
+      closePrice: exit,
+      sl,
+      tp,
+      commission,
+      swap,
+      netProfit: body.netProfit ?? metrics.netProfit,
+      grossProfit: body.grossProfit ?? metrics.grossProfit,
+      rMultiple: body.rMultiple ?? metrics.rMultiple,
+      riskAmount: body.riskAmount ?? metrics.riskAmount,
+      pips: body.pips ?? metrics.pips,
+      openTime: body.openTime ? new Date(body.openTime) : new Date(),
+      closeTime: body.closeTime ? new Date(body.closeTime) : (exit != null ? new Date() : null),
+      status: body.status ?? (exit != null ? "closed" : "open"),
+      session: body.session ?? null,
+      setup: body.setup ?? null,
+      notes: body.notes ?? null,
+      emotion: body.emotion ?? null,
+      mistakes: body.mistakes ?? null,
+      rating: body.rating ?? null,
+      playbookId: body.playbookId ?? null,
+      tags: body.tags?.length ? { create: body.tags.map((t: string) => ({ tag: t })) } : undefined,
     },
     include: { tags: true, playbook: true },
   });

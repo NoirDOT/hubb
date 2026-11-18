@@ -49,6 +49,11 @@ model Trade {
   swap              Float      @default(0)
   netProfit         Float?
   rMultiple         Float? // risk-adjusted return (profit / risk)
+  // ── Computed metrics (auto-filled on create/update — instrument-aware) ──
+  pips              Float? // distance entry→exit in pips/points
+  riskAmount        Float? // $ risked = |entry-sl| × pipValue × lots
+  grossProfit       Float? // profit before commission + swap
+  pctReturn         Float? // % return on account equity
   openTime          DateTime
   closeTime         DateTime?
   status            String     @default("closed") // "open" | "closed"

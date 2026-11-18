@@ -284,6 +284,9 @@ export function ImportPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* ── Left column (2/3 width) ── */}
         <div className="lg:col-span-2 space-y-4">
+          {/* ── Excel Journal Import (David's format — R-based, per-sheet) ── */}
+          <ExcelJournalImporter />
+
           {/* Drop zone */}
           <div
             onDragOver={(e) => {
@@ -670,3 +673,95 @@ export function ImportPage() {
 }
 
 export default ImportPage;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ExcelJournalImporter — imports David's backtesting journal format.
+// Per-sheet (EURAUD JULY 2023, etc.), R-based, TradingView URLs, qualitative
+// notes. Calls /api/edgelog/import-excel.
+// ─────────────────────────────────────────────────────────────────────────────
+function ExcelJournalImporter() {
+  const [uploading, setUploading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const { toast } = useToast();
+
+  async function handleExcelUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setResult(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/edgelog/import-excel", {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+      if (json.ok) {
+        setResult(json);
+        toast({
+          title: "Excel journal imported",
+          description: `${json.imported} trades imported across sheets. ${json.skipped} sheet(s) skipped.`,
+          duration: 4000,
+        });
+      } else {
+        toast({ title: "Import failed", description: json.error, variant: "destructive" });
+      }
+    } catch (err: any) {
+      toast({ title: "Import failed", description: err.message, variant: "destructive" });
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  }
+
+  return (
+    <div className="edgelog-card p-4 border-l-2 border-l-[var(--green)]">
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text-1)] flex items-center gap-2">
+            <FileSpreadsheet className="w-4 h-4 text-[var(--green)]" />
+            Backtesting Journal Import (Excel)
+          </h3>
+          <p className="text-[11px] text-[var(--text-3)] mt-1">
+            Per-sheet format (pair per sheet, R-based, TradingView URLs, qualitative notes).
+            Maps Position → direction, Reward → R-multiple, Notes → trade notes.
+          </p>
+        </div>
+      </div>
+      <label className="block">
+        <input
+          type="file"
+          accept=".xlsx,.xls"
+          onChange={handleExcelUpload}
+          disabled={uploading}
+          className="hidden"
+        />
+        <span className={`inline-flex items-center gap-2 text-xs px-4 py-2 cursor-pointer transition-colors ${
+          uploading
+            ? "bg-[var(--bg-3)] text-[var(--text-3)] cursor-wait"
+            : "bg-[var(--green)] text-[var(--paper)] hover:bg-[var(--green)]/90"
+        }`}>
+          <Upload className="w-3.5 h-3.5" />
+          {uploading ? "Importing…" : "Upload .xlsx Journal"}
+        </span>
+      </label>
+      {result && (
+        <div className="mt-3 p-3 bg-[var(--bg-3)] border border-[var(--rule)] text-[11px] font-serif text-[var(--text-2)]">
+          <div className="flex items-center gap-2 mb-2">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--green)]" />
+            <span className="font-semibold">{result.imported} trades imported</span>
+            {result.skipped > 0 && <span className="text-[var(--text-3)]">· {result.skipped} sheets skipped</span>}
+          </div>
+          {result.trades?.slice(0, 5).map((t: any, i: number) => (
+            <div key={i} className="flex justify-between py-0.5">
+              <span>{t.symbol} · {t.position} · {t.outcome}</span>
+              <span className="font-tabular">{t.rMultiple > 0 ? "+" : ""}{t.rMultiple}R</span>
+            </div>
+          ))}
+          {result.trades?.length > 5 && <div className="text-[var(--text-3)] mt-1">+ {result.trades.length - 5} more…</div>}
+        </div>
+      )}
+    </div>
+  );
+}
