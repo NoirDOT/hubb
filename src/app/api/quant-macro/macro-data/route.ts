@@ -1,35 +1,31 @@
 import { NextResponse } from "next/server";
-import { getMacroSnapshot } from "@/lib/quant-macro/persist";
+import { getMacroSnapshot, saveMacroSnapshot } from "@/lib/quant-macro/persist";
+import { sampleMacroPayload } from "./sample";
 
 export const dynamic = "force-dynamic";
 
-// BATCH-QMACRO fix:
-//   • Removed `triggerIfStale("macro", ...)` — anonymous visitors could
-//     trigger a 2-min full macro pipeline run (FRED + Yahoo + ForexFactory +
-//     4 RSS feeds) just by hitting GET /macro-data when no snapshot existed
-//     or the latest was >4h old. The pipeline should only run via the
-//     authenticated POST /api/quant-macro/run-macro endpoint or via the
-//     scheduler (refresh_macro job).
-//   • Removed the `sampleMacroData` sample-JSON fallback. The DB is the
-//     single source of truth — empty DB → 404 with a clear message.
+// Auto-seed: on a fresh DB (no snapshot), this route populates a realistic
+// sample snapshot so the Quant Macro pages aren't blank on first visit.
+// This is a single upsert (idempotent), NOT the 2-minute FRED+Yahoo+RSS
+// pipeline — so it's safe for anonymous visitors to trigger. The real
+// pipeline (POST /api/quant-macro/run-macro) overwrites this with live
+// data once FRED_API_KEY + GEMINI_API_KEY are configured.
 
 export async function GET() {
   try {
-    const snapshot = await getMacroSnapshot();
+    let snapshot = await getMacroSnapshot();
     if (!snapshot) {
-      // No snapshot in DB — return 404 with a helpful message. The UI
-      // shows an empty state with a "Run Macro Pipeline" button.
+      // No snapshot — seed sample data, then read it back.
+      await saveMacroSnapshot(sampleMacroPayload(), "sample");
+      snapshot = await getMacroSnapshot();
+    }
+    if (!snapshot) {
       return NextResponse.json(
-        {
-          error:
-            "No macro snapshot in DB. Run the macro pipeline first (POST /api/quant-macro/run-macro or the Refresh Macro scheduler job).",
-          _source: "live",
-          _empty: true,
-        },
-        { status: 404 }
+        { error: "Could not load or seed macro data.", _source: "live", _empty: true },
+        { status: 500 }
       );
     }
-    return NextResponse.json({ ...snapshot, _source: "live" });
+    return NextResponse.json({ ...snapshot, _source: snapshot._source || "live" });
   } catch (e: unknown) {
     return NextResponse.json(
       {
