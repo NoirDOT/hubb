@@ -15,7 +15,10 @@ import { runMacroPipeline } from "@/lib/quant-macro/engine";
 // is unset, we allow the call (dev convenience) but log a warning.
 //
 // Vercel Cron config (vercel.json):
-//   { "crons": [{ "path": "/api/cron/refresh-macro", "schedule": "0 */4 * * *" }] }
+//   { "crons": [{ "path": "/api/cron/refresh-macro", "schedule": "0 6 * * *" }] }
+//
+// Schedule: daily at 06:00 UTC — ahead of London session open. Vercel Hobby
+// limits cron to once-daily; upgrade to Pro for more frequent refreshes.
 //
 // To enable on Vercel:
 //   1. vercel.json is already committed (see root)
