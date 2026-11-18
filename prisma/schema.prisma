@@ -35,43 +35,43 @@ model Post {
 // inspired by TradeZella and GoatFunded's MTJ
 
 model Trade {
-  id           String   @id @default(cuid())
-  ticket       Int      @unique
-  symbol       String
-  direction    String   // "buy" | "sell"
-  lots         Float
-  openPrice    Float
-  closePrice   Float?
-  sl           Float?
-  tp           Float?
-  profit       Float?
-  commission   Float    @default(0)
-  swap         Float    @default(0)
-  netProfit    Float?
-  rMultiple    Float?   // risk-adjusted return (profit / risk)
-  openTime     DateTime
-  closeTime    DateTime?
-  status       String   @default("closed") // "open" | "closed"
-  session      String?  // "London" | "New York" | "Asia" | "Sydney"
+  id                String     @id @default(cuid())
+  ticket            Int        @unique
+  symbol            String
+  direction         String // "buy" | "sell"
+  lots              Float
+  openPrice         Float
+  closePrice        Float?
+  sl                Float?
+  tp                Float?
+  profit            Float?
+  commission        Float      @default(0)
+  swap              Float      @default(0)
+  netProfit         Float?
+  rMultiple         Float? // risk-adjusted return (profit / risk)
+  openTime          DateTime
+  closeTime         DateTime?
+  status            String     @default("closed") // "open" | "closed"
+  session           String? // "London" | "New York" | "Asia" | "Sydney"
   // Journal fields
-  notes        String?
-  setup        String?
-  playbookId   String?
-  playbook     Playbook? @relation(fields: [playbookId], references: [id])
-  emotion      String?
-  mistakes     String?
-  rating       Int?     // 1-5
-  tags         TradeTag[]
+  notes             String?
+  setup             String?
+  playbookId        String?
+  playbook          Playbook?  @relation(fields: [playbookId], references: [id])
+  emotion           String?
+  mistakes          String?
+  rating            Int? // 1-5
+  tags              TradeTag[]
   // ── Process-Journal linkage (PDF: Process Journal / Trading Ops Manual) ──
   // Links this trade back to the pre-trade ProcessEntry captured BEFORE the
   // outcome existed, plus the Employee-Mode post-execution audit (process
   // only — no outcome judgment).
-  processEntryId   String?
+  processEntryId    String?
   executedAsWritten Boolean?
-  deviations        String?  // what / why (if not 100% per rules)
-  fixForNext        String?  // one sentence
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  deviations        String? // what / why (if not 100% per rules)
+  fixForNext        String? // one sentence
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
   @@index([symbol])
   @@index([openTime])
@@ -82,10 +82,10 @@ model Trade {
 }
 
 model TradeTag {
-  id       String @id @default(cuid())
-  tradeId  String
-  trade    Trade  @relation(fields: [tradeId], references: [id], onDelete: Cascade)
-  tag      String
+  id      String @id @default(cuid())
+  tradeId String
+  trade   Trade  @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  tag     String
 
   @@index([tradeId])
   @@index([tag])
@@ -95,8 +95,8 @@ model Playbook {
   id          String   @id @default(cuid())
   name        String
   description String?
-  rules       String?  // structured checklist as text
-  category    String?  // "ICT" | "SMC" | "Breakout" | "Reversal" | etc.
+  rules       String? // structured checklist as text
+  category    String? // "ICT" | "SMC" | "Breakout" | "Reversal" | etc.
   color       String   @default("#00e5a0")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -104,12 +104,12 @@ model Playbook {
 }
 
 model Note {
-  id         String   @id @default(cuid())
-  title      String
-  content    String
-  noteType   String   @default("general") // "pre-market" | "eod" | "weekly" | "general"
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  noteType  String   @default("general") // "pre-market" | "eod" | "weekly" | "general"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // ─── Process Journal (pre-trade capture) ────────────────────────────────
@@ -118,30 +118,30 @@ model Note {
 // self-check, If-Then management, a pre-mortem, and a signed declaration that
 // stops the habit of rewriting the story after the result.
 model ProcessEntry {
-  id                 String   @id @default(cuid())
-  date               DateTime @default(now())
+  id                 String    @id @default(cuid())
+  date               DateTime  @default(now())
   instrument         String
-  session            String?  // "London" | "New York" | "Asia" | "Sydney"
-  timeframe          String?  // "5m" | "15m" | "1h" | "4h" | "D1"
+  session            String? // "London" | "New York" | "Asia" | "Sydney"
+  timeframe          String? // "5m" | "15m" | "1h" | "4h" | "D1"
   setup              String?
   playbookId         String?
   // (1) Thoughts & Emotions — raw, verbatim, before the outcome exists.
   thoughts           String
-  emotionTag         String?  // "calm" | "fomo" | "revenge" | "fear" | "greed" | "bored"
+  emotionTag         String? // "calm" | "fomo" | "revenge" | "fear" | "greed" | "bored"
   // (2) Future Review — would I still take this trade not knowing the outcome?
-  futureReview       String   @default("unsure") // "yes" | "no" | "unsure"
+  futureReview       String    @default("unsure") // "yes" | "no" | "unsure"
   futureReviewReason String?
   // (3) Management plan (Ops Manual / Dante Daily Plan)
-  ifThen             String?  // "If price does X, then I Y"
-  preMortem          String?  // what could go wrong + mitigation
+  ifThen             String? // "If price does X, then I Y"
+  preMortem          String? // what could go wrong + mitigation
   // (4) Declaration — signed BEFORE the outcome.
-  declarationSigned  Boolean  @default(false)
+  declarationSigned  Boolean   @default(false)
   signature          String?
   signedAt           DateTime?
   // Linkage (filled later, after the trade plays out)
   linkedTradeId      String?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([date])
   @@index([instrument])
@@ -152,15 +152,15 @@ model ProcessEntry {
 // "Stamp only when you executed 100 percent per rules. Do not record P/L or
 // win/loss on the card." Detaches the trader from single-trade outcomes.
 model StampCard {
-  id              String   @id @default(cuid())
-  name            String   @default("Process Adherence Card")
+  id             String   @id @default(cuid())
+  name           String   @default("Process Adherence Card")
   // JSON array of 20 slots: { stamped: bool, stampedAt?: string, processEntryId?: string }
-  boxes           String   @default("[]")
-  goalCount       Int      @default(5)  // target number of completed 20-box cards
-  completedCards  Int      @default(0)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  boxes          String   @default("[]")
+  goalCount      Int      @default(5) // target number of completed 20-box cards
+  completedCards Int      @default(0)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 // ─── Weekend Review (Weekend Journal + Dante Weekly Performance Review) ────
@@ -196,21 +196,21 @@ model WeekendReview {
 // A running tally of execution errors. When a demon's count hits the
 // threshold, the card flashes "STOP TRADING".
 model Demon {
-  id                  String   @id @default(cuid())
-  name                String   @unique
+  id                  String    @id @default(cuid())
+  name                String    @unique
   description         String?
-  count               Int      @default(0)
-  killSwitchThreshold Int      @default(3)
+  count               Int       @default(0)
+  killSwitchThreshold Int       @default(3)
   lastSeen            DateTime?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 }
 
 model AiSession {
-  id         String   @id @default(cuid())
-  question   String
-  answer     String
-  createdAt  DateTime @default(now())
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  createdAt DateTime @default(now())
 }
 
 // ─── Quant Mind (ICT Trading Agent — quant_brain.py port) ───────────────
@@ -224,7 +224,7 @@ model QmArticle {
   title               String
   author              String?
   publishedDate       String?
-  sourceType          String   // "substack" | "blog" | "aggregator" | "research" | "data" | "tools" | "other"
+  sourceType          String // "substack" | "blog" | "aggregator" | "research" | "data" | "tools" | "other"
   sourceName          String
   contentText         String
   wordCount           Int
@@ -233,10 +233,10 @@ model QmArticle {
   extractedIdeasCount Int      @default(0)
 
   // ─── Typed-knowledge fields (quant-mind integration) ───────────────────
-  asOf                DateTime?
-  availableAt         DateTime?
-  contentHash         String?
-  sourceRefJson       String?
+  asOf          DateTime?
+  availableAt   DateTime?
+  contentHash   String?
+  sourceRefJson String?
 
   @@index([sourceName])
   @@index([fetchedAt])
@@ -245,35 +245,35 @@ model QmArticle {
 }
 
 model QmIdea {
-  id                  String   @id
-  title               String
-  description         String
-  ideaType            String   // IdeaType union
-  sourceUrl           String
-  sourceTitle         String
-  confidence          Float
-  complexity          String   // "low" | "medium" | "high"
-  timeHorizon         String   // "intraday" | "swing" | "position"
-  assetClasses        String   // JSON array of AssetClass
-  keyIndicators       String   // JSON array of strings
-  entryConditions     String   // JSON array of strings
-  exitConditions      String   // JSON array of strings
-  riskConsiderations  String   // JSON array of strings
-  backtestStatus      String   @default("not_tested")
-  tags                String   // JSON array of strings
-  createdAt           DateTime @default(now())
-  notes               String   @default("")
+  id                 String    @id
+  title              String
+  description        String
+  ideaType           String // IdeaType union
+  sourceUrl          String
+  sourceTitle        String
+  confidence         Float
+  complexity         String // "low" | "medium" | "high"
+  timeHorizon        String // "intraday" | "swing" | "position"
+  assetClasses       String // JSON array of AssetClass
+  keyIndicators      String // JSON array of strings
+  entryConditions    String // JSON array of strings
+  exitConditions     String // JSON array of strings
+  riskConsiderations String // JSON array of strings
+  backtestStatus     String    @default("not_tested")
+  tags               String // JSON array of strings
+  createdAt          DateTime  @default(now())
+  notes              String    @default("")
   // Look-ahead-protection timestamp: when this idea's source article was
   // actually published (NOT when we crawled it). Persisted alongside the
   // idea so any downstream backtest/paper-trader can be properly fenced
   // to data available strictly BEFORE asOf. Sample JSONs ship with asOf
   // set; live ideas get asOf from the source article's published_date.
-  asOf                 DateTime?
+  asOf               DateTime?
   // JSON array of { role: "user"|"assistant"; content: string; createdAt: number;
   // context?: { latestBacktestId?: string; latestBacktestVerdict?: string } }.
   // Conversation layer on top of ideas (mirrors QmAiBriefing.followupsJson).
   // Nullable so existing rows don't need a default.
-  followupsJson       String?
+  followupsJson      String?
 
   @@index([ideaType])
   @@index([confidence])
@@ -286,31 +286,31 @@ model QmIdea {
 // (re-runs after tweaking params / data range). The latest run wins
 // for display; history is retained for the learning loop.
 model QmIdeaBacktest {
-  id              String   @id @default(cuid())
-  ideaId          String
+  id                 String   @id @default(cuid())
+  ideaId             String
   // Snapshot of the idea title at run time — protects against later edits.
-  ideaTitle       String
+  ideaTitle          String
   // The translator's verdict on how well it could map the idea → a strategy.
-  matchedStrategy String
-  matchConfidence Float    // 0-1 — how confident the translator was
-  matchNotes      String   @default("")
+  matchedStrategy    String
+  matchConfidence    Float // 0-1 — how confident the translator was
+  matchNotes         String   @default("")
   // The BacktestConfig that was actually fed to the engine (JSON).
-  configJson      String
+  configJson         String
   // The full BacktestResult (JSON) — metrics, trades, equity curve.
-  resultJson      String
+  resultJson         String
   // Headline metrics (denormalised for easy querying / sorting).
-  totalReturn     Float
-  sharpeRatio     Float
-  maxDrawdown     Float
-  winRate         Float
-  profitFactor    Float
-  totalTrades     Int
-  finalEquity     Float
+  totalReturn        Float
+  sharpeRatio        Float
+  maxDrawdown        Float
+  winRate            Float
+  profitFactor       Float
+  totalTrades        Int
+  finalEquity        Float
   // The pass/fail verdict + the rule that decided it.
-  verdict         String   // "passed" | "failed" | "error"
-  verdictReason   String   @default("")
-  engineMs        Int      // how long runBacktest() took
-  dataSource      String   @default("synthetic")
+  verdict            String // "passed" | "failed" | "error"
+  verdictReason      String   @default("")
+  engineMs           Int // how long runBacktest() took
+  dataSource         String   @default("synthetic")
   // JSON-serialised DataProvenance: { source, attemptedSources[], barsFetched, fallbackReason? }
   // Populated when real bars were fetched (or attempted) so the UI can show
   // "Real data: Alpaca, 1247 bars" or "Synthetic (Alpaca failed: 401)".
@@ -320,9 +320,9 @@ model QmIdeaBacktest {
   //   { minTrades, minSharpe, minTotalReturn, maxDrawdown, _customized }
   // Null on legacy rows (persisted before this column existed) — UI falls
   // back to the per-strategy rule re-derived from the matched strategy id.
-  verdictRuleJson   String?
-  errorMessage    String?  // populated only when verdict="error"
-  createdAt       DateTime @default(now())
+  verdictRuleJson    String?
+  errorMessage       String? // populated only when verdict="error"
+  createdAt          DateTime @default(now())
 
   @@index([ideaId])
   @@index([verdict])
@@ -347,28 +347,28 @@ model QmSeenUrl {
 // re-running the engine.
 
 model QmIdeaPortfolioBacktest {
-  id                String   @id @default(cuid())
-  ideaId            String
-  ideaTitle         String
+  id              String   @id @default(cuid())
+  ideaId          String
+  ideaTitle       String
   // JSON array of symbols, e.g. ["AAPL","SPY","QQQ"]
-  symbolsJson       String
+  symbolsJson     String
   // JSON object {symbol: weight}, e.g. {"AAPL":0.333,"SPY":0.333,"QQQ":0.334}
-  weightsJson       String
+  weightsJson     String
   // JSON array of PerSymbolResult (metrics + equity curve per symbol)
-  perSymbolJson     String
+  perSymbolJson   String
   // JSON object of AggregateMetrics (totalReturn, sharpe, maxDrawdown, etc.)
-  portfolioJson     String
+  portfolioJson   String
   // JSON array of {t, equity} — combined portfolio equity curve
-  equityCurveJson   String
+  equityCurveJson String
   // Headline metrics (denormalised for easy querying / sorting)
-  totalReturn       Float
-  sharpeRatio       Float
-  maxDrawdown       Float
-  totalTrades       Int
-  finalEquity       Float
-  durationMs        Int
-  errorMessage      String?
-  createdAt         DateTime @default(now())
+  totalReturn     Float
+  sharpeRatio     Float
+  maxDrawdown     Float
+  totalTrades     Int
+  finalEquity     Float
+  durationMs      Int
+  errorMessage    String?
+  createdAt       DateTime @default(now())
 
   @@index([ideaId])
   @@index([createdAt])
@@ -382,9 +382,9 @@ model QmReport {
   totalSources    Int
   totalArticles   Int
   totalIdeas      Int
-  topIdeas        String   // JSON array of {title, idea_type, confidence, source_title}
+  topIdeas        String // JSON array of {title, idea_type, confidence, source_title}
   summary         String
-  recommendations String   // JSON array of strings
+  recommendations String // JSON array of strings
 
   @@index([generatedAt])
   @@map("qm_reports")
@@ -404,9 +404,9 @@ model QmReport {
 
 model QmMacroSnapshot {
   id          String   @id @default("current") // singleton — always "current"
-  payload     String                          // full JSON blob of macro_data.json shape
+  payload     String // full JSON blob of macro_data.json shape
   generatedAt DateTime @default(now())
-  source      String   @default("live")       // "live" | "sample"
+  source      String   @default("live") // "live" | "sample"
   vix         Float?
   hyOas       Float?
   regimeLabel String?
@@ -420,9 +420,9 @@ model QmMacroSnapshot {
 // `ORDER BY generatedAt DESC LIMIT N` to walk backwards through regime changes.
 model QmMacroSnapshotHistory {
   id          String   @id @default(cuid())
-  payload     String                          // full JSON blob (same shape as QmMacroSnapshot.payload)
+  payload     String // full JSON blob (same shape as QmMacroSnapshot.payload)
   generatedAt DateTime @default(now())
-  source      String   @default("live")       // "live" | "sample"
+  source      String   @default("live") // "live" | "sample"
   vix         Float?
   hyOas       Float?
   regimeLabel String?
@@ -435,9 +435,9 @@ model QmMacroSnapshotHistory {
 
 model QmFeatureEdgeResult {
   id          String   @id @default(cuid())
-  pair        String                          // "EUR/USD" etc.
-  feature     String                          // "YieldSpread_Z" etc.
-  holdDays    Int                             // 1 | 5 | 10 | 20
+  pair        String // "EUR/USD" etc.
+  feature     String // "YieldSpread_Z" etc.
+  holdDays    Int // 1 | 5 | 10 | 20
   nObs        Int
   sharpe      Float
   winRate     Float
@@ -464,10 +464,10 @@ model QmFeatureEdgeResult {
 model QmFeatureComboResult {
   id               String   @id @default(cuid())
   pair             String
-  comboName        String                          // "pair_CurveS_CarryR" etc.
-  features         String                          // |-joined string for parity with JSON
+  comboName        String // "pair_CurveS_CarryR" etc.
+  features         String // |-joined string for parity with JSON
   nFeatures        Int
-  method           String                          // "equal_weight" | "rank_average"
+  method           String // "equal_weight" | "rank_average"
   holdDays         Int
   sharpe           Float
   bestSingleSharpe Float
@@ -492,19 +492,19 @@ model QmFeatureComboResult {
 }
 
 model QmMacroRun {
-  id                String   @id @default(cuid())
-  startedAt         DateTime @default(now())
+  id                String    @id @default(cuid())
+  startedAt         DateTime  @default(now())
   finishedAt        DateTime?
-  status            String   @default("running") // "running"|"success"|"failed"|"partial"
-  pipeline          String                          // "macro"|"feature-edge"|"feature-combo"|"full"
+  status            String    @default("running") // "running"|"success"|"failed"|"partial"
+  pipeline          String // "macro"|"feature-edge"|"feature-combo"|"full"
   fredApiKeyPresent Boolean
-  articlesProcessed Int      @default(0)
-  cotRowsFetched    Int      @default(0)
-  newsItemsFetched  Int      @default(0)
-  calendarEvents    Int      @default(0)
-  pairsTested       Int      @default(0)
-  featuresTested    Int      @default(0)
-  combosTested      Int      @default(0)
+  articlesProcessed Int       @default(0)
+  cotRowsFetched    Int       @default(0)
+  newsItemsFetched  Int       @default(0)
+  calendarEvents    Int       @default(0)
+  pairsTested       Int       @default(0)
+  featuresTested    Int       @default(0)
+  combosTested      Int       @default(0)
   durationMs        Int?
   error             String?
 
@@ -525,26 +525,26 @@ model QmMacroRun {
 // all run history. This table is the source of truth — the in-memory
 // registry in scheduler.ts is now a cache of these rows.
 model QmSchedulerJob {
-  id                    String   @id                  // matches JobDefinition.id ("crawl_sources" etc.)
-  enabled               Boolean  @default(true)
-  lastRunAt             DateTime?
-  lastRunStatus         String?                         // "running" | "success" | "failed"
-  lastRunError          String?
-  lastRunDurationMs     Int?
-  lastMissedRecoveryAt  DateTime?                       // guards against double-recovery on rapid restarts
+  id                   String    @id // matches JobDefinition.id ("crawl_sources" etc.)
+  enabled              Boolean   @default(true)
+  lastRunAt            DateTime?
+  lastRunStatus        String? // "running" | "success" | "failed"
+  lastRunError         String?
+  lastRunDurationMs    Int?
+  lastMissedRecoveryAt DateTime? // guards against double-recovery on rapid restarts
 
   @@map("qm_scheduler_jobs")
 }
 
 model QmSchedulerRun {
-  id          String   @id @default(cuid())
-  jobId       String                          // "crawl_sources" | "extract_ideas" | etc.
-  triggeredBy String   @default("manual")     // "cron" | "manual" | "runAll"
-  status      String                          // "running" | "success" | "failed"
-  startedAt   DateTime @default(now())
+  id          String    @id @default(cuid())
+  jobId       String // "crawl_sources" | "extract_ideas" | etc.
+  triggeredBy String    @default("manual") // "cron" | "manual" | "runAll"
+  status      String // "running" | "success" | "failed"
+  startedAt   DateTime  @default(now())
   finishedAt  DateTime?
   durationMs  Int?
-  summary     String   @default("")
+  summary     String    @default("")
   error       String?
 
   @@index([jobId])
@@ -555,8 +555,8 @@ model QmSchedulerRun {
 
 // Cache for FRED series — avoids re-fetching within 24h
 model QmFredCache {
-  seriesId  String   @id                       // "DGS10" etc.
-  payload   String                            // JSON array of {date, value}
+  seriesId  String   @id // "DGS10" etc.
+  payload   String // JSON array of {date, value}
   fetchedAt DateTime @default(now())
 
   @@index([fetchedAt])
@@ -566,7 +566,7 @@ model QmFredCache {
 // Cache for CFTC COT data — avoids re-fetching within 7 days
 model QmCotCache {
   id        String   @id @default("current")
-  payload   String                            // JSON array of records
+  payload   String // JSON array of records
   source    String   @default("socrata")
   fetchedAt DateTime @default(now())
 
@@ -579,23 +579,23 @@ model QmCotCache {
 // and a composite "best trade" score for the EOD/EOW reports.
 
 model QmAnalyticsTrade {
-  id             String   @id @default(cuid())
-  strategyId     String?                          // optional QmIdea.id reference
-  strategyName   String                           // mirrors PaperTrade.strategy
-  instrument     String                           // mirrors PaperTrade.symbol
-  direction      String                           // "LONG" | "SHORT"
-  entryTime      DateTime @default(now())
+  id             String    @id @default(cuid())
+  strategyId     String? // optional QmIdea.id reference
+  strategyName   String // mirrors PaperTrade.strategy
+  instrument     String // mirrors PaperTrade.symbol
+  direction      String // "LONG" | "SHORT"
+  entryTime      DateTime  @default(now())
   entryPrice     Float
   exitTime       DateTime?
   exitPrice      Float?
   stopLoss       Float?
   takeProfit     Float?
-  rMultiple      Float?                           // win: +2R, loss: -1R
-  status         String   @default("open")        // "open" | "closed"
+  rMultiple      Float? // win: +2R, loss: -1R
+  status         String    @default("open") // "open" | "closed"
   returnPct      Float?
   compositeScore Float?
   notes          String?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   @@index([strategyName])
   @@index([status])
@@ -608,12 +608,12 @@ model QmAnalyticsTrade {
 // runFullPipeline() by recordDailyEquity() so the equity curve stays fresh.
 
 model QmAnalyticsDaily {
-  id         String   @id @default(cuid())
-  date       String                            // YYYY-MM-DD (NY tz)
-  equity     Float
+  id          String   @id @default(cuid())
+  date        String // YYYY-MM-DD (NY tz)
+  equity      Float
   realizedPnl Float
-  openTrades Int
-  createdAt  DateTime @default(now())
+  openTrades  Int
+  createdAt   DateTime @default(now())
 
   @@unique([date])
   @@index([date])
@@ -636,22 +636,22 @@ model QmAnalyticsDaily {
 // in-app fields are nullable so the legacy audit path can leave them blank.
 
 model QmNotificationLog {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   // ── Legacy audit fields (Discord/Telegram notifiers) ──────────────────────
-  channel     String?                          // "discord" | "telegram"
-  messageType String?                          // "full" | "alert" | "summary"
-  sentAt      DateTime @default(now())
-  status      String   @default("ok")          // "ok" | "failed" | "skipped"
+  channel     String? // "discord" | "telegram"
+  messageType String? // "full" | "alert" | "summary"
+  sentAt      DateTime  @default(now())
+  status      String    @default("ok") // "ok" | "failed" | "skipped"
   error       String?
   // ── In-app notification fields (notify() helper) ──────────────────────────
-  type        String?                          // "info"|"success"|"warning"|"error"|"idea"|"backtest"|"macro"|"alert"
+  type        String? // "info"|"success"|"warning"|"error"|"idea"|"backtest"|"macro"|"alert"
   title       String?
   message     String?
-  severity    String?                          // "low" | "medium" | "high"
-  entityType  String?                          // "idea"|"backtest"|"article"|"macro"|"source"|"trade"
+  severity    String? // "low" | "medium" | "high"
+  entityType  String? // "idea"|"backtest"|"article"|"macro"|"source"|"trade"
   entityId    String?
   readAt      DateTime?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
   // Shared — JSON blob of whatever was sent (legacy) or arbitrary structured
   // payload (in-app). Capped at 65535 chars by the writers.
   payload     String
@@ -682,24 +682,24 @@ model QmNotificationLog {
 // learning loop.
 
 model QmAiBriefing {
-  id               String   @id @default(cuid())
-  createdAt        DateTime @default(now())
-  lens             String                            // "general"|"risk"|"carry"|"commodity"|"em"|"positioning"
-  question         String   @default("")
-  dataSource       String   @default("sample")       // "live" | "sample"
-  snapshotAt       String                            // macro snapshot timestamp
-  rawContextJson   String                            // JSON of the normalized macro blob (Pass 1)
-  patternsJson     String   @default("[]")           // JSON of Pattern[] (Pass 2)
-  regimeJson       String   @default("{}")           // JSON of RegimeClassification (Pass 3)
-  validationsJson  String   @default("[]")           // JSON of Validation[] (Pass 4)
-  setupsJson       String   @default("[]")           // JSON of SetupCard[] (Pass 5)
-  briefing         String   @default("")             // markdown synthesis (Pass 5)
-  followupsJson    String   @default("[]")           // JSON of FollowupTurn[]
+  id              String   @id @default(cuid())
+  createdAt       DateTime @default(now())
+  lens            String // "general"|"risk"|"carry"|"commodity"|"em"|"positioning"
+  question        String   @default("")
+  dataSource      String   @default("sample") // "live" | "sample"
+  snapshotAt      String // macro snapshot timestamp
+  rawContextJson  String // JSON of the normalized macro blob (Pass 1)
+  patternsJson    String   @default("[]") // JSON of Pattern[] (Pass 2)
+  regimeJson      String   @default("{}") // JSON of RegimeClassification (Pass 3)
+  validationsJson String   @default("[]") // JSON of Validation[] (Pass 4)
+  setupsJson      String   @default("[]") // JSON of SetupCard[] (Pass 5)
+  briefing        String   @default("") // markdown synthesis (Pass 5)
+  followupsJson   String   @default("[]") // JSON of FollowupTurn[]
   // Forward-compatible feedback / learning columns
-  userRating       Int?                              // 1-5
-  userNotes        String?
-  promptVariant    String?                           // e.g. "v1", "v2-pipeline"
-  regimeLabel      String?                           // AI-classified primary regime
+  userRating      Int? // 1-5
+  userNotes       String?
+  promptVariant   String? // e.g. "v1", "v2-pipeline"
+  regimeLabel     String? // AI-classified primary regime
 
   @@index([createdAt])
   @@index([lens])
@@ -717,17 +717,17 @@ model QmAiBriefing {
 // fast without sorting.
 
 model QfIctScan {
-  id               String   @id @default(cuid())
-  timestamp        DateTime @default(now())
-  timeframe        String                          // "15m" | "1H" etc.
-  killzone         String                          // "london"|"new_york"|"asian"|"off_session"
-  symbolsScanned   Int
-  strategiesChecked Int
-  totalSignals      Int
-  configJson       String                          // JSON of IctScanConfig
-  signalsBySymbolJson String                        // JSON of Record<string, number>
-  source           String   @default("live")        // "live" | "sample"
-  signals          QfIctSignal[]
+  id                  String        @id @default(cuid())
+  timestamp           DateTime      @default(now())
+  timeframe           String // "15m" | "1H" etc.
+  killzone            String // "london"|"new_york"|"asian"|"off_session"
+  symbolsScanned      Int
+  strategiesChecked   Int
+  totalSignals        Int
+  configJson          String // JSON of IctScanConfig
+  signalsBySymbolJson String // JSON of Record<string, number>
+  source              String        @default("live") // "live" | "sample"
+  signals             QfIctSignal[]
 
   @@index([timestamp])
   @@index([source])
@@ -736,22 +736,22 @@ model QfIctScan {
 }
 
 model QfIctSignal {
-  id          String   @id @default(cuid())
-  scanId      String
-  scan        QfIctScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
-  timestamp   DateTime @default(now())
-  symbol      String
-  strategyId  String
+  id           String    @id @default(cuid())
+  scanId       String
+  scan         QfIctScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  timestamp    DateTime  @default(now())
+  symbol       String
+  strategyId   String
   strategyName String
-  direction   String                          // "LONG" | "SHORT"
-  entry       Float
-  stopLoss    Float
-  takeProfit  Float
-  rr          Float
-  confidence  Float
-  reason      String
-  timeframe   String
-  killzone    String
+  direction    String // "LONG" | "SHORT"
+  entry        Float
+  stopLoss     Float
+  takeProfit   Float
+  rr           Float
+  confidence   Float
+  reason       String
+  timeframe    String
+  killzone     String
 
   @@index([scanId])
   @@index([symbol])
@@ -764,7 +764,7 @@ model QfIctSignal {
 // Singleton row pointing to the most recent QfIctScan id — used by
 // GET /api/ict-scanner to return the latest scan without sorting.
 model QfIctLatestScan {
-  id        String   @id @default("current")  // always "current"
+  id        String   @id @default("current") // always "current"
   scanId    String?
   updatedAt DateTime @default(now())
 
@@ -789,21 +789,21 @@ model QmHypothesisLesson {
   // Links back to the source idea + backtest run that produced this lesson.
   ideaId            String
   backtestId        String
-  ideaTitle         String                          // snapshot at run time
+  ideaTitle         String // snapshot at run time
   // The fingerprint — used to find "similar past hypotheses".
   // Composed of: strategyType|assetClass|timeframe|indicatorKey
   // e.g. "mean_reversion|equities|1h|rsi"
   fingerprint       String
   // Denormalized fingerprint parts for flexible querying / filtering.
-  strategyType      String                          // "mean_reversion"|"momentum"|"breakout"|"carry"|"default"
-  assetClass        String                          // "equities"|"forex"|"crypto"|"commodities"|"bonds"|"multi"
-  timeframe         String                          // "1h"|"4h"|"1d" etc.
-  indicatorKey      String   @default("")           // primary indicator slug (e.g. "rsi", "ma", "bb")
+  strategyType      String // "mean_reversion"|"momentum"|"breakout"|"carry"|"default"
+  assetClass        String // "equities"|"forex"|"crypto"|"commodities"|"bonds"|"multi"
+  timeframe         String // "1h"|"4h"|"1d" etc.
+  indicatorKey      String   @default("") // primary indicator slug (e.g. "rsi", "ma", "bb")
   // Test context
-  regimeLabel       String?                         // from QmMacroSnapshot at test time (nullable)
-  verdict           String                          // "passed"|"failed"|"error"
-  failureMode       String                          // categorized failure mode (see FailureMode type)
-  failureModeDetail String   @default("")           // one-line reason extracted from verdictReason
+  regimeLabel       String? // from QmMacroSnapshot at test time (nullable)
+  verdict           String // "passed"|"failed"|"error"
+  failureMode       String // categorized failure mode (see FailureMode type)
+  failureModeDetail String   @default("") // one-line reason extracted from verdictReason
   // The lesson — LLM-generated natural language (nullable until fine-tune clicked)
   lessonText        String?
   // Structured suggestion — what to try next (nullable until fine-tune clicked)
@@ -826,7 +826,6 @@ model QmHypothesisLesson {
   @@index([createdAt])
   @@map("qm_hypothesis_lessons")
 }
-
 
 // ─── Quant Loop — Compounding AI Trading Engine (workspace 6) ───────────────
 // The self-improving loop's spine. Extends the existing QmHypothesisLesson
@@ -855,61 +854,61 @@ model QmHypothesisLesson {
 // tweaks) but the hypothesis itself is the unit the loop remembers.
 
 model QlHypothesis {
-  id                String   @id @default(cuid())
+  id                   String   @id @default(cuid())
   // Natural-language hypothesis statement (LLM-generated)
-  statement         String
+  statement            String
   // Coarse mechanism family — drives the Thompson sampler
   // "trend"|"momentum"|"mean_reversion"|"breakout"|"carry"|"reversal"|"liquidity"|"stat_arb"|"default"
-  mechanismFamily   String
+  mechanismFamily      String
   // Fine-grained archetype (XAlpha-style C-layer) — start with ~12
   // e.g. "ema_crossover", "rsi_divergence", "yield_curve_carry", "vol_breakout"
-  archetype         String
+  archetype            String
   // JSON: { inputs, transformations, output } — the factor contract
-  codeSpecJson      String
+  codeSpecJson         String
   // Status lifecycle
   // "proposed" → "testing" → "validated" → "failed" → "decayed" → "promoted_live"
-  status            String   @default("proposed")
+  status               String   @default("proposed")
   // JSON array of regime tags: ["RISK_ON","RISK_OFF","NEUTRAL"]
-  regimeTags        String   @default("[]")
+  regimeTags           String   @default("[]")
   // The cycle this hypothesis was generated in
-  cycleCreated      Int
+  cycleCreated         Int
   // The cycle this hypothesis was last validated/failed in (nullable until tested)
-  cycleValidated    Int?
+  cycleValidated       Int?
   // Lineage — which hypothesis_ids this one responds to (failed ancestors)
   // JSON array of strings. Also materialized as QlHypothesisEdge rows for graph queries.
-  respondsToFailureIds String @default("[]")
+  respondsToFailureIds String   @default("[]")
   // When status = "failed", populated with failure semantics
-  failureType       String?  // "weak_ic"|"unstable_oos"|"direction_inconsistency"|"redundancy"|"capacity_exceeded"|"live_backtest_gap"|"engine_error"
-  failedAssumption  String?  // What economic premise broke
-  avoidanceRule     String?  // "Don't retest volume-only spike templates"
-  repairCondition   String?  // "Would work if regime-conditioned on directional pressure"
+  failureType          String? // "weak_ic"|"unstable_oos"|"direction_inconsistency"|"redundancy"|"capacity_exceeded"|"live_backtest_gap"|"engine_error"
+  failedAssumption     String? // What economic premise broke
+  avoidanceRule        String? // "Don't retest volume-only spike templates"
+  repairCondition      String? // "Would work if regime-conditioned on directional pressure"
   // Backtest evidence (denormalized headline metrics)
-  btSharpe          Float?
-  btDeflatedSharpe  Float?
-  btMaxDrawdown     Float?
-  btTotalTrades     Int?
-  btTotalReturn     Float?
-  btRegimeResults   String?  // JSON: { "RISK_ON": {sharpe, ic}, "RISK_OFF": {...}, ... }
+  btSharpe             Float?
+  btDeflatedSharpe     Float?
+  btMaxDrawdown        Float?
+  btTotalTrades        Int?
+  btTotalReturn        Float?
+  btRegimeResults      String? // JSON: { "RISK_ON": {sharpe, ic}, "RISK_OFF": {...}, ... }
   // Live evidence (populated by the twin-replay + cost-accounting layer)
-  livePnl           Float?
-  liveSlippageBps   Float?
-  liveCapacityUsd   Float?
-  liveBacktestGap   Float?   // live_pnl - bt_pnl (negative = live underperformed)
+  livePnl              Float?
+  liveSlippageBps      Float?
+  liveCapacityUsd      Float?
+  liveBacktestGap      Float? // live_pnl - bt_pnl (negative = live underperformed)
   // PaperPosition.id (in the PaperPosition table) when this hypothesis has
   // been promoted to live. Set by promoteToLive() when the hypothesis passes
   // backtest + the meta-critic doesn't flag overfitting. Twin-replay then
   // audits the closed trades from this position and writes the live-vs-bt
   // gap back into the live* columns above + QlTradeAudit rows.
-  livePositionId    String?
+  livePositionId       String?
   // Source idea link (if this hypothesis was inspired by a QmIdea)
-  sourceIdeaId      String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  sourceIdeaId         String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   // Edges where this is the source
-  outEdges          QlHypothesisEdge[] @relation("EdgeFrom")
+  outEdges QlHypothesisEdge[] @relation("EdgeFrom")
   // Edges where this is the target
-  inEdges           QlHypothesisEdge[] @relation("EdgeTo")
+  inEdges  QlHypothesisEdge[] @relation("EdgeTo")
 
   @@index([mechanismFamily])
   @@index([archetype])
@@ -933,16 +932,16 @@ model QlHypothesis {
 //   RESPONDS_TO_FAILURE — this hypothesis was explicitly generated to fix a failure
 
 model QlHypothesisEdge {
-  id           String   @id @default(cuid())
-  fromId       String
-  toId         String
+  id          String   @id @default(cuid())
+  fromId      String
+  toId        String
   // See type list above
-  edgeType     String
+  edgeType    String
   // Optional weight (e.g. similarity score for SIMILAR_TO)
-  weight       Float    @default(1.0)
+  weight      Float    @default(1.0)
   // Optional context (e.g. which regime a CONTRADICTS edge applies to)
-  contextJson  String?
-  createdAt    DateTime @default(now())
+  contextJson String?
+  createdAt   DateTime @default(now())
 
   fromHypothesis QlHypothesis @relation("EdgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
   toHypothesis   QlHypothesis @relation("EdgeTo", fields: [toId], references: [id], onDelete: Cascade)
@@ -960,36 +959,36 @@ model QlHypothesisEdge {
 // cycle vs. backtest metric improvement per cycle.
 
 model QlCycleRun {
-  id               String   @id @default(cuid())
-  cycleNumber      Int      @unique             // 1, 2, 3, ... (monotonic + race-safe)
-  startedAt        DateTime @default(now())
-  finishedAt       DateTime?
-  status           String   @default("running") // "running"|"success"|"failed"|"partial"
+  id                   String    @id @default(cuid())
+  cycleNumber          Int       @unique // 1, 2, 3, ... (monotonic + race-safe)
+  startedAt            DateTime  @default(now())
+  finishedAt           DateTime?
+  status               String    @default("running") // "running"|"success"|"failed"|"partial"
   // Regime at the time the cycle started (from QmMacroSnapshot)
-  regimeLabel      String?
+  regimeLabel          String?
   // The hypothesis_id generated this cycle (if any)
-  hypothesisId     String?
+  hypothesisId         String?
   // Backtest summary (denormalized)
-  btSharpe         Float?
-  btDeflatedSharpe Float?
-  btVerdict        String?                      // "passed"|"failed"|"error"
-  btFailureMode    String?
+  btSharpe             Float?
+  btDeflatedSharpe     Float?
+  btVerdict            String? // "passed"|"failed"|"error"
+  btFailureMode        String?
   // Did this cycle's hypothesis get promoted to live?
-  promotedToLive   Boolean  @default(false)
+  promotedToLive       Boolean   @default(false)
   // Live PnL snapshot (cumulative, populated by the cost-accounting layer)
-  cumulativeLivePnl  Float?
-  cumulativeBtPnl    Float?
+  cumulativeLivePnl    Float?
+  cumulativeBtPnl      Float?
   // Cumulative cycle count for DSR (multiple-testing correction at the meta level)
-  cumulativeTrials Int?
+  cumulativeTrials     Int?
   // Meta-critic verdict for this cycle
-  metaVerdict      String?                      // "compounding"|"flat"|"overfitting"|"unknown"
-  metaNotes        String?
+  metaVerdict          String? // "compounding"|"flat"|"overfitting"|"unknown"
+  metaNotes            String?
   // Was the AST gate skipped (e.g. backtest-svc unreachable)? When true, the
   // backtest ran on unvalidated LLM-generated Python code. Surfaced in the UI
   // as a warning badge on the cycle timeline. Previously this was set by the
   // orchestrator but the column didn't exist, so it was silently dropped on
   // write. Added in the third audit round.
-  astGateSkipped   Boolean  @default(false)
+  astGateSkipped       Boolean   @default(false)
   // Epoch-holdout counter for the NEXT cycle to consume. When meta-critic
   // flags "overfitting", the orchestrator sets this to 5; the next cycle
   // decrements it and passes epochHoldoutActive=true to the prior-updater
@@ -997,7 +996,7 @@ model QlCycleRun {
   // Caught in audit-Q1: column didn't exist on QlCycleRun, so the orchestrator
   // hardcoded epochHoldoutCycles=0 in the evaluateCycle call and the entire
   // epoch-holdout feature was vestigial.
-  epochHoldoutCycles Int?   @default(0)
+  epochHoldoutCycles   Int?      @default(0)
   // 4-stage lite validation gate (IS Sharpe, OOS Sharpe, t-stat, 3× cost-
   // sensitivity) — JSON blob computed in backtest-bridge.runFactorBacktest
   // and surfaced through /api/quant-loop/cycle-history so the UI can show
@@ -1008,16 +1007,16 @@ model QlCycleRun {
   // "real" (live backtest-svc /run-factor on SPY) or "simulation" (synthetic
   // return series). Surfaces whether the cycle's backtest result is based on
   // real market data or a fallback simulation. Caught in AUDIT-QLOOP.
-  dataSource        String?
+  dataSource           String?
   // When meta-critic says "flat", the orchestrator picks a different
   // archetype for the NEXT cycle to break out of a plateau. Stored here so
   // the next cycle's runCycle() can read it + pass it to runStateMachine as
   // input.targetArchetype. Caught in AUDIT-QLOOP: meta-critic verdicts were
   // produced but never consumed, so "flat"/"compounding" had no behavioral
   // effect on the loop.
-  nextTargetArchetype String?
-  durationMs       Int?
-  error            String?
+  nextTargetArchetype  String?
+  durationMs           Int?
+  error                String?
 
   @@index([cycleNumber])
   @@index([startedAt])
@@ -1035,32 +1034,32 @@ model QlCycleRun {
 // Joined to Trade by ticket (not FK — Trade.ticket is @unique).
 
 model QlTradeAudit {
-  id              String   @id @default(cuid())
+  id            String   @id @default(cuid())
   // The live trade this audit row is for (joined via ticket)
-  tradeTicket     Int
-  strategyId      String                          // QlHypothesis.id or QmIdea.id
-  instrument      String
-  signalTs        DateTime                        // when the signal fired
+  tradeTicket   Int
+  strategyId    String // QlHypothesis.id or QmIdea.id
+  instrument    String
+  signalTs      DateTime // when the signal fired
   // Backtest-predicted "twin"
-  btEntry         Float
-  btExit          Float?
-  btRMultiple     Float?
+  btEntry       Float
+  btExit        Float?
+  btRMultiple   Float?
   // Actual live fill
-  liveEntry       Float
-  liveExit        Float?
-  liveRMultiple   Float?
+  liveEntry     Float
+  liveExit      Float?
+  liveRMultiple Float?
   // Real costs (not modeled)
-  spreadAtFill    Float
-  commission      Float
-  swap            Float
+  spreadAtFill  Float
+  commission    Float
+  swap          Float
   // The honest numbers
-  slippageR       Float?                          // live_R - bt_R (negative = live underperformed)
-  costDragPct     Float?                          // (spread+commission+swap) as % of avg expected R
+  slippageR     Float? // live_R - bt_R (negative = live underperformed)
+  costDragPct   Float? // (spread+commission+swap) as % of avg expected R
   // Regime at signal time
-  regimeTag       String?
+  regimeTag     String?
   // Source — "mt5" | "alpaca_paper" | "alpaca_live"
-  source          String   @default("mt5")
-  createdAt       DateTime @default(now())
+  source        String   @default("mt5")
+  createdAt     DateTime @default(now())
 
   @@index([tradeTicket])
   @@index([strategyId])
@@ -1081,9 +1080,9 @@ model QlTradeAudit {
 model QlSearchPrior {
   id              String   @id @default(cuid())
   mechanismFamily String
-  regimeLabel     String                          // "RISK_ON"|"RISK_OFF"|"NEUTRAL"|"ANY"
-  alpha           Float    @default(1.0)          // successes + 1
-  beta            Float    @default(1.0)          // failures + 1
+  regimeLabel     String // "RISK_ON"|"RISK_OFF"|"NEUTRAL"|"ANY"
+  alpha           Float    @default(1.0) // successes + 1
+  beta            Float    @default(1.0) // failures + 1
   trials          Int      @default(0)
   successes       Int      @default(0)
   failures        Int      @default(0)
@@ -1106,23 +1105,23 @@ model QlSearchPrior {
 // meta-overfitting flag.
 
 model QlMetaCriticReport {
-  id                   String   @id @default(cuid())
-  cycleNumber          Int
+  id                    String   @id @default(cuid())
+  cycleNumber           Int
   // Per-strategy validation
-  deflatedSharpe       Float?                          // DSR with cumulative cycle count
-  trialsCounted        Int?                            // how many hypotheses counted
+  deflatedSharpe        Float? // DSR with cumulative cycle count
+  trialsCounted         Int? // how many hypotheses counted
   // Loop-level metrics
-  rollingLiveSharpe    Float?                          // last N cycles' live PnL Sharpe
-  rollingBtSharpe      Float?                          // last N cycles' backtest Sharpe
-  compoundingLoopSharpe Float?                         // rollingLiveSharpe - rollingBtSharpe gap
+  rollingLiveSharpe     Float? // last N cycles' live PnL Sharpe
+  rollingBtSharpe       Float? // last N cycles' backtest Sharpe
+  compoundingLoopSharpe Float? // rollingLiveSharpe - rollingBtSharpe gap
   // Verdict: "compounding" | "flat" | "overfitting" | "unknown"
-  verdict              String   @default("unknown")
+  verdict               String   @default("unknown")
   // Notes from the meta-critic (e.g. "increased epoch holdout strictness")
-  notes                String?
+  notes                 String?
   // Epoch holdout status
-  epochHoldoutActive   Boolean  @default(false)
-  epochHoldoutCycles   Int      @default(0)            // how many cycles are reserved
-  createdAt            DateTime @default(now())
+  epochHoldoutActive    Boolean  @default(false)
+  epochHoldoutCycles    Int      @default(0) // how many cycles are reserved
+  createdAt             DateTime @default(now())
 
   @@index([cycleNumber])
   @@index([verdict])
@@ -1139,24 +1138,24 @@ model QlMetaCriticReport {
 // fail for multiple reasons across regimes — this log captures each instance.
 
 model QlFailureLog {
-  id                String   @id @default(cuid())
-  hypothesisId      String
+  id               String   @id @default(cuid())
+  hypothesisId     String
   // The cycle this failure was logged
-  cycleNumber       Int
+  cycleNumber      Int
   // Regime at failure time
-  regimeLabel       String
+  regimeLabel      String
   // Failure semantics
-  failureType       String                          // "weak_ic"|"unstable_oos"|"direction_inconsistency"|"redundancy"|"capacity_exceeded"|"live_backtest_gap"|"engine_error"
-  failedAssumption  String                          // What economic premise broke
-  avoidanceRule     String                          // "Don't retest volume-only spike templates"
-  repairCondition   String?                         // "Would work if regime-conditioned on directional pressure"
+  failureType      String // "weak_ic"|"unstable_oos"|"direction_inconsistency"|"redundancy"|"capacity_exceeded"|"live_backtest_gap"|"engine_error"
+  failedAssumption String // What economic premise broke
+  avoidanceRule    String // "Don't retest volume-only spike templates"
+  repairCondition  String? // "Would work if regime-conditioned on directional pressure"
   // Backtest metrics at failure (for correlation analysis)
-  btSharpe          Float?
-  btDeflatedSharpe  Float?
-  btMaxDrawdown     Float?
+  btSharpe         Float?
+  btDeflatedSharpe Float?
+  btMaxDrawdown    Float?
   // The LLM-generated autopsy (free text — the "why")
-  autopsyText       String?
-  createdAt         DateTime @default(now())
+  autopsyText      String?
+  createdAt        DateTime @default(now())
 
   @@index([hypothesisId])
   @@index([cycleNumber])
@@ -1173,22 +1172,22 @@ model QlFailureLog {
 // getAgents use `include` on budgets/governance/goals/heartbeats.
 
 model AgentNode {
-  id            String          @id @default(cuid())
-  workspaceId   String
-  name          String
-  role          String
-  status        String          @default("idle")
-  config        String          @default("{}")
-  parentId      String?
-  parent        AgentNode?      @relation("AgentHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
-  children      AgentNode[]     @relation("AgentHierarchy")
-  budgets       AgentBudget[]
-  governance    AgentGovernance[]
-  goals         AgentGoal[]
-  heartbeats    AgentHeartbeat[]
-  activities    AgentActivity[]
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id          String            @id @default(cuid())
+  workspaceId String
+  name        String
+  role        String
+  status      String            @default("idle")
+  config      String            @default("{}")
+  parentId    String?
+  parent      AgentNode?        @relation("AgentHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children    AgentNode[]       @relation("AgentHierarchy")
+  budgets     AgentBudget[]
+  governance  AgentGovernance[]
+  goals       AgentGoal[]
+  heartbeats  AgentHeartbeat[]
+  activities  AgentActivity[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
 
   @@index([workspaceId])
   @@index([status])
@@ -1197,17 +1196,17 @@ model AgentNode {
 }
 
 model AgentBudget {
-  id            String   @id @default(cuid())
-  agentId       String
-  agent         AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  resourceKey   String
-  limitValue    Float
-  currentUsage  Float    @default(0)
-  unit          String   @default("")
-  period        String   @default("daily")
-  resetAt       DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String    @id @default(cuid())
+  agentId      String
+  agent        AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  resourceKey  String
+  limitValue   Float
+  currentUsage Float     @default(0)
+  unit         String    @default("")
+  period       String    @default("daily")
+  resetAt      DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   // The service does findFirst({ agentId, resourceKey }) as an upsert key.
   @@unique([agentId, resourceKey])
@@ -1217,15 +1216,15 @@ model AgentBudget {
 }
 
 model AgentGovernance {
-  id            String   @id @default(cuid())
-  agentId       String
-  agent         AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  ruleName      String
-  ruleType      String
-  condition     String   @default("{}")
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id        String    @id @default(cuid())
+  agentId   String
+  agent     AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  ruleName  String
+  ruleType  String
+  condition String    @default("{}")
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([agentId])
   @@index([isActive])
@@ -1233,31 +1232,31 @@ model AgentGovernance {
 }
 
 model AgentGoal {
-  id            String   @id @default(cuid())
-  agentId       String
-  agent         AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  title         String
-  metric        String
-  targetValue   Float
-  currentValue  Float    @default(0)
-  priority      String   @default("medium")
-  deadline      DateTime?
-  achievedAt    DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String    @id @default(cuid())
+  agentId      String
+  agent        AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  title        String
+  metric       String
+  targetValue  Float
+  currentValue Float     @default(0)
+  priority     String    @default("medium")
+  deadline     DateTime?
+  achievedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([agentId])
   @@map("agent_goal")
 }
 
 model AgentHeartbeat {
-  id            String   @id @default(cuid())
-  agentId       String
-  agent         AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  status        String
-  latencyMs     Int?
-  message       String?
-  checkedAt     DateTime @default(now())
+  id        String    @id @default(cuid())
+  agentId   String
+  agent     AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  status    String
+  latencyMs Int?
+  message   String?
+  checkedAt DateTime  @default(now())
 
   @@index([agentId])
   @@index([checkedAt])
@@ -1265,15 +1264,15 @@ model AgentHeartbeat {
 }
 
 model AgentActivity {
-  id            String   @id @default(cuid())
-  agentId       String
-  agent         AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  action        String
-  detail        String   @default("{}")
-  result        String   @default("{}")
-  durationMs    Int?
-  success       Boolean  @default(true)
-  createdAt     DateTime @default(now())
+  id         String    @id @default(cuid())
+  agentId    String
+  agent      AgentNode @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  action     String
+  detail     String    @default("{}")
+  result     String    @default("{}")
+  durationMs Int?
+  success    Boolean   @default(true)
+  createdAt  DateTime  @default(now())
 
   @@index([agentId])
   @@index([createdAt])
@@ -1284,12 +1283,12 @@ model AgentActivity {
 // 4-tier pipeline: ChatMemory → distill → Skill / Knowledge → promote → Wiki
 
 model ChatMemory {
-  id            String   @id @default(cuid())
-  sessionId     String
-  role          String
-  content       String
-  metadata      String   @default("{}")
-  createdAt     DateTime @default(now())
+  id        String   @id @default(cuid())
+  sessionId String
+  role      String
+  content   String
+  metadata  String   @default("{}")
+  createdAt DateTime @default(now())
 
   @@index([sessionId])
   @@index([createdAt])
@@ -1297,16 +1296,16 @@ model ChatMemory {
 }
 
 model Skill {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   name          String
   category      String
   content       String
   sourceSession String?
-  confidence    Float    @default(0)
-  usageCount    Int      @default(0)
+  confidence    Float     @default(0)
+  usageCount    Int       @default(0)
   lastUsedAt    DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([category])
   @@index([confidence])
@@ -1314,16 +1313,16 @@ model Skill {
 }
 
 model Knowledge {
-  id            String   @id @default(cuid())
-  title         String
-  domain        String
-  content       String
-  sourceUrl     String?
-  sourceType    String   @default("mined")
-  relevance     Float    @default(0)
-  tags          String   @default("[]")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id         String   @id @default(cuid())
+  title      String
+  domain     String
+  content    String
+  sourceUrl  String?
+  sourceType String   @default("mined")
+  relevance  Float    @default(0)
+  tags       String   @default("[]")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([domain])
   @@index([relevance])
@@ -1331,14 +1330,14 @@ model Knowledge {
 }
 
 model Wiki {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   title          String
   section        String
   content        String
   lastVerifiedAt DateTime?
-  version        Int      @default(1)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([section])
   @@index([title])
@@ -1346,13 +1345,13 @@ model Wiki {
 }
 
 model MemoryPipelineLog {
-  id            String   @id @default(cuid())
-  fromTier      String
-  toTier        String
-  sourceId      String
-  operation     String
-  summary       String
-  createdAt     DateTime @default(now())
+  id        String   @id @default(cuid())
+  fromTier  String
+  toTier    String
+  sourceId  String
+  operation String
+  summary   String
+  createdAt DateTime @default(now())
 
   @@index([createdAt])
   @@map("memory_pipeline_log")
@@ -1361,20 +1360,20 @@ model MemoryPipelineLog {
 // ─── OpenAlice: Issues ──────────────────────────────────────────────────────
 
 model Issue {
-  id            String    @id @default(cuid())
-  title         String
-  description   String    @default("")
-  status        String    @default("open")      // open | in-progress | review | done | cancelled
-  priority      String    @default("medium")   // low | medium | high | critical
-  assignee      String    @default("")
-  labels        String    @default("[]")        // JSON array
-  tags          String    @default("[]")        // JSON array
-  workspaceId   String    @default("")
+  id             String    @id @default(cuid())
+  title          String
+  description    String    @default("")
+  status         String    @default("open") // open | in-progress | review | done | cancelled
+  priority       String    @default("medium") // low | medium | high | critical
+  assignee       String    @default("")
+  labels         String    @default("[]") // JSON array
+  tags           String    @default("[]") // JSON array
+  workspaceId    String    @default("")
   sourceEntityId String?
-  scheduleAt    String?
-  closedAt      DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  scheduleAt     String?
+  closedAt       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([status])
   @@index([priority])
@@ -1387,11 +1386,11 @@ model Issue {
 model Entity {
   id          String   @id @default(cuid())
   name        String
-  type        String   @default("ticker")  // ticker | sector | theme | thesis | person | risk
+  type        String   @default("ticker") // ticker | sector | theme | thesis | person | risk
   description String   @default("")
-  tags        String   @default("[]")       // JSON array
-  links       String   @default("[]")       // JSON array of entity IDs
-  metadata    String   @default("{}")       // JSON object
+  tags        String   @default("[]") // JSON array
+  links       String   @default("[]") // JSON array of entity IDs
+  metadata    String   @default("{}") // JSON object
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -1413,7 +1412,7 @@ model EntityLink {
   createdAt DateTime @default(now())
 
   from Entity @relation("EntityFrom", fields: [fromId], references: [id])
-  to   Entity @relation("EntityTo",   fields: [toId],   references: [id])
+  to   Entity @relation("EntityTo", fields: [toId], references: [id])
 
   @@unique([fromId, toId])
   @@index([fromId])
@@ -1425,10 +1424,10 @@ model EntityLink {
 model MacroConfig {
   id             String   @id @default(cuid())
   webhookUrl     String   @default("")
-  scheduleHour   Int      @default(7)        // Hour in WAT (0-23)
+  scheduleHour   Int      @default(7) // Hour in WAT (0-23)
   scheduleMinute Int      @default(0)
   enabled        Boolean  @default(false)
-  symbols        String   @default("[]")      // JSON array of custom symbols
+  symbols        String   @default("[]") // JSON array of custom symbols
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
@@ -1438,34 +1437,33 @@ model MacroConfig {
 model MacroBriefingLog {
   id        String   @id @default(cuid())
   title     String
-  content   String                       // The generated briefing markdown
-  rawData   String   @default("{}")      // Raw market data JSON snapshot
-  sentiment String   @default("neutral")  // risk-on | risk-off | neutral | mixed
-  status    String   @default("draft")    // draft | sent | failed
+  content   String // The generated briefing markdown
+  rawData   String   @default("{}") // Raw market data JSON snapshot
+  sentiment String   @default("neutral") // risk-on | risk-off | neutral | mixed
+  status    String   @default("draft") // draft | sent | failed
   error     String   @default("")
   sentAt    DateTime @default(now())
 }
-
 
 // ─── Quant Mind — Typed Knowledge Layer (quant-mind integration) ──────────
 // Backs the TS port of quantmind/knowledge/_base.py + quantmind/flows/paper_flow.py.
 
 model QmPaperArtifact {
-  id                     String   @id
-  arxivId                String
+  id                      String    @id
+  arxivId                 String
   title                   String
-  authors                String   // JSON array
-  publishedDate          DateTime?
-  asOf                   DateTime
-  availableAt            DateTime @default(now())
-  contentHash            String
-  sourceUri              String
-  retrievedAt            DateTime
-  extractionModel        String?
+  authors                 String // JSON array
+  publishedDate           DateTime?
+  asOf                    DateTime
+  availableAt             DateTime  @default(now())
+  contentHash             String
+  sourceUri               String
+  retrievedAt             DateTime
+  extractionModel         String?
   extractionPromptVersion String?
-  extractedAt            DateTime?
-  warnings               String   // JSON array of { code, message }
-  nodesJson              String   // JSON array of TreeNode
+  extractedAt             DateTime?
+  warnings                String // JSON array of { code, message }
+  nodesJson               String // JSON array of TreeNode
 
   @@index([arxivId])
   @@index([asOf])
@@ -1474,13 +1472,13 @@ model QmPaperArtifact {
 }
 
 model QmChunk {
-  id          String   @id
-  parentId    String
-  charStart   Int
-  charEnd     Int
-  text        String
-  asOf        DateTime
-  sourceUri   String
+  id        String   @id
+  parentId  String
+  charStart Int
+  charEnd   Int
+  text      String
+  asOf      DateTime
+  sourceUri String
 
   @@index([parentId])
   @@index([asOf])
@@ -1500,7 +1498,7 @@ model PaperPosition {
   strategyId    String
   symbol        String
   capital       Float
-  direction     String?   // "LONG" | "SHORT" — null for generic (non-directional) paper trading
+  direction     String? // "LONG" | "SHORT" — null for generic (non-directional) paper trading
   entryPrice    Float?
   stopPrice     Float?
   targetPrice   Float?
