@@ -19,6 +19,8 @@ export interface MacroData {
   pillar_attribution?: PillarAttribution[];
   attribution?: Record<string, unknown>;
   _source?: string;
+  _generatedAt?: string; // ISO timestamp of when the DB row was last written
+  _empty?: boolean;
 }
 
 export interface RiskSentiment {

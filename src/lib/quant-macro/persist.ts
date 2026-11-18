@@ -110,6 +110,10 @@ export async function saveMacroSnapshot(
 /**
  * Read the latest macro snapshot from Prisma and JSON.parse the payload.
  * Returns `null` if the snapshot row doesn't exist (first-time users).
+ *
+ * The returned object includes the DB-level `source` ("live" | "sample") and
+ * `generatedAt` (when the row was last written) so the UI can show whether
+ * the data is simulated or live, and how old it is.
  */
 export async function getMacroSnapshot(): Promise<MacroDataPayload | null> {
   try {
@@ -118,7 +122,12 @@ export async function getMacroSnapshot(): Promise<MacroDataPayload | null> {
     });
     if (!row) return null;
     try {
-      return JSON.parse(row.payload) as MacroDataPayload;
+      const payload = JSON.parse(row.payload) as MacroDataPayload;
+      // Surface the DB-level source + generatedAt so consumers can show
+      // "Sample data · 5m ago" vs "Live data · 2h ago".
+      payload._source = row.source as "live" | "sample";
+      payload._generatedAt = row.generatedAt.toISOString();
+      return payload;
     } catch {
       console.warn("  [PERSIST] snapshot payload not valid JSON — ignoring");
       return null;

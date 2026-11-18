@@ -176,9 +176,23 @@ function FearGreedGauge({ value, label }: { value: number; label: string }) {
 // ─── Page ─────────────────────────────────────────────────────────────────
 type Toast = { kind: "success" | "error" | "info"; message: string };
 
+// Human-readable relative time for a timestamp — "just now", "5m ago",
+// "2h ago", "3d ago". Used to show how stale the macro snapshot is.
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff < 60_000) return "just now";
+  const m = Math.floor(diff / 60_000);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  return `${d}d ago`;
+}
+
 export function RegimePage() {
   const [data, setData] = useState<MacroData | null>(null);
   const [dataSource, setDataSource] = useState<"sample" | "live">("sample");
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [loadingSnapshot, setLoadingSnapshot] = useState(true);
   const [running, setRunning] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -191,12 +205,12 @@ export function RegimePage() {
       const json = await res.json();
       setData(json as unknown as MacroData);
       setDataSource(json._source === "live" ? "live" : "sample");
+      setGeneratedAt(json._generatedAt || json.timestamp || null);
     } catch (e: unknown) {
-      // BATCH-QMACRO: previously fell back to bundled sample JSON; now we set
-      // data to null so the empty-state Card renders.
       console.warn("Failed to load macro snapshot:", e instanceof Error ? e.message : String(e));
       setData(null);
       setDataSource("sample");
+      setGeneratedAt(null);
     } finally {
       setLoadingSnapshot(false);
     }
@@ -325,12 +339,22 @@ export function RegimePage() {
             <div className="flex items-center gap-2 mt-3 mb-1">
               {dataSource === "sample" && (
                 <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-                  Sample data
+                  Simulated data
                 </span>
               )}
               {dataSource === "live" && (
                 <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
                   Live data
+                </span>
+              )}
+              {generatedAt && (
+                <span className="inline-block text-[10px] text-muted-foreground font-tabular">
+                  · {timeAgo(generatedAt)}
+                </span>
+              )}
+              {dataSource === "sample" && (
+                <span className="inline-block text-[10px] text-muted-foreground">
+                  · run pipeline for live data
                 </span>
               )}
               {loadingSnapshot && (
@@ -489,7 +513,9 @@ export function RegimePage() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Last updated: <span className="font-tabular">{data.timestamp}</span>
+        {dataSource === "sample" ? "Simulated " : "Live "}data ·{" "}
+        generated {generatedAt ? new Date(generatedAt).toLocaleString() : data.timestamp ?? "—"}
+        {generatedAt && ` · ${timeAgo(generatedAt)}`}
       </p>
     </div>
   );
