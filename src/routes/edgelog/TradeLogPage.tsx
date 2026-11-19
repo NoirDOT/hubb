@@ -54,6 +54,8 @@ interface Trade {
  executedAsWritten?: boolean | null;
  deviations?: string | null;
  fixForNext?: string | null;
+ // Confluence scoring
+ confluenceChecks?: Record<string, boolean>;
 }
 
 interface ApiResponse {
@@ -531,6 +533,10 @@ function TradeDrawer({
  const [executedAsWritten, setExecutedAsWritten] = useState<boolean | null>(trade.executedAsWritten ?? null);
  const [deviations, setDeviations] = useState(trade.deviations ?? "");
  const [fixForNext, setFixForNext] = useState(trade.fixForNext ?? "");
+ // ── Confluence scoring (JeaFx methodology) ──
+ const [confluence, setConfluence] = useState<Record<string, boolean>>({
+   htfBias: false, zoneFresh: false, liquiditySwept: false, ltfBos: false, minRR: false,
+ });
  // ── Linked consequences of the audit ──
  // "Yes" → optionally stamp the card (one box). "No" → pick a demon to bump.
  const [stampOnSave, setStampOnSave] = useState(false);
@@ -582,6 +588,8 @@ function TradeDrawer({
    executedAsWritten,
    deviations: deviations || null,
    fixForNext: fixForNext || null,
+   // Confluence scoring
+   confluenceChecks: confluence,
   });
   // ── Linked consequences of the audit (fire-and-forget) ──
   // One review → stamp the card (if Yes + toggled) AND bump a demon (if No + picked).
@@ -780,6 +788,25 @@ function TradeDrawer({
         Stamp the card (I followed the rules)
        </label>
       )}
+     </div>
+
+     {/* ── Confluence scoring (JeaFx) ── */}
+     <div className="bg-[var(--bg-2)] border border-[var(--rule)] p-3 space-y-2">
+      <label className="label-mono block text-[var(--text-3)]">
+       CONFLUENCE SCORE ({Object.values(confluence).filter(Boolean).length}/5)
+      </label>
+      {[
+        { key: "htfBias", label: "HTF bias aligned (trend, not consolidation)" },
+        { key: "zoneFresh", label: "Zone fresh (One-Tap Rule — first retest)" },
+        { key: "liquiditySwept", label: "Liquidity swept before entry (EQH/EQL/IRL)" },
+        { key: "ltfBos", label: "LTF BOS confirmed (body close, not wick)" },
+        { key: "minRR", label: "Minimum 1:3 R:R to logical target" },
+      ].map(c => (
+        <label key={c.key} className="flex items-center gap-2 text-[11px] font-serif text-[var(--text-2)] cursor-pointer">
+         <input type="checkbox" checked={confluence[c.key]} onChange={e => setConfluence({...confluence, [c.key]: e.target.checked})} className="accent-[var(--green)]" />
+         {c.label}
+        </label>
+      ))}
      </div>
 
      {/* Emotion */}

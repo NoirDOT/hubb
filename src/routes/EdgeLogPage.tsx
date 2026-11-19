@@ -30,6 +30,7 @@ const NotificationSettingsPage = d(() => import("@/routes/edgelog").then(m => ({
 const PreMarketPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.PreMarketPage })));
 const BacktestVsLivePage = d(() => import("@/routes/edgelog").then(m => ({ default: m.BacktestVsLivePage })));
 const DailySOPPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DailySOPPage })));
+const AdvancedAnalyticsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.AdvancedAnalyticsPage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
@@ -49,6 +50,7 @@ const SECTION_LABELS: Record<string, string> = {
   "pre-market": "Pre-Market Routine",
   "backtest-vs-live": "Backtest vs Live",
   "daily-sop": "Daily SOP",
+  "advanced-analytics": "Advanced Analytics",
   "notify-settings": "Notifications",
 };
 
@@ -104,6 +106,8 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
         return <BacktestVsLivePage />;
       case "daily-sop":
         return <DailySOPPage />;
+      case "advanced-analytics":
+        return <AdvancedAnalyticsPage />;
       default:
         return <DashboardPage />;
     }

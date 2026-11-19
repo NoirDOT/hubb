@@ -54,6 +54,15 @@ model Trade {
   riskAmount        Float? // $ risked = |entry-sl| × pipValue × lots
   grossProfit       Float? // profit before commission + swap
   pctReturn         Float? // % return on account equity
+  // ── JeaFx confluence scoring (#1) ──
+  // 0-5: how many of the 5 entry criteria were met (HTF bias, zone fresh,
+  // liquidity swept, LTF BOS confirmed, min 1:3 R:R). Proves which parts of
+  // the methodology actually matter for your edge.
+  confluenceScore   Int?
+  confluenceChecks  String? // JSON: { htfBias: bool, zoneFresh: bool, liquiditySwept: bool, ltfBos: bool, minRR: bool }
+  // ── Trade type (#5 forward-testing mode) ──
+  // "live" | "forward-test" | "backtest" — separates hypothetical from real trades
+  tradeType         String     @default("live")
   openTime          DateTime
   closeTime         DateTime?
   status            String     @default("closed") // "open" | "closed"

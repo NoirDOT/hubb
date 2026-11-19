@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { PositionSizeCalculator } from "@/components/edgelog/position-size-calculator";
 
 const SESSIONS = ["London", "New York", "Asia", "Sydney"];
 const PAIRS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "AUDUSD", "USDCAD", "US30", "NAS100"];
@@ -220,6 +221,9 @@ export function PreMarketPage() {
           placeholder="What's your thesis for today? What are you watching for?"
           className="bg-[var(--bg-3)] resize-none" />
       </Section>
+
+      {/* Position Size Calculator */}
+      <PositionSizeCalculator />
 
       <Button onClick={save} disabled={saving}
         className="w-full mt-4 bg-[var(--green)] text-[var(--paper)] hover:bg-[var(--green)]/90">

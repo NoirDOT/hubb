@@ -39,6 +39,7 @@ export const projectNav: ProjectNav[] = [
       // ── ANALYTICS ──
       { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard", group: "ANALYTICS" },
       { id: "analytics", label: "Analytics", icon: "BarChart2", group: "ANALYTICS" },
+      { id: "advanced-analytics", label: "Advanced Analytics", icon: "BarChart3", group: "ANALYTICS" },
       { id: "backtest-vs-live", label: "Backtest vs Live", icon: "GitCompare", group: "ANALYTICS" },
       // ── CONFIG ──
       { id: "notify-settings", label: "Notifications", icon: "Bell", group: "CONFIG" },

@@ -33,12 +33,25 @@ export async function PATCH(req: NextRequest) {
     "executedAsWritten",
     "deviations",
     "fixForNext",
+    // ── Confluence scoring (#1) ──
+    "confluenceScore",
+    "confluenceChecks",
+    // ── Trade type (#5 forward-testing) ──
+    "tradeType",
   ] as const;
 
   const updateData: Record<string, unknown> = {};
   for (const key of ALLOWED_TRADE_FIELDS) {
     if (key in tradeData) {
-      updateData[key] = tradeData[key];
+      // JSON-stringify confluenceChecks (stored as String in schema)
+      if (key === "confluenceChecks" && typeof tradeData[key] === "object") {
+        updateData[key] = JSON.stringify(tradeData[key]);
+        // Also compute the score
+        const checks = tradeData[key] as Record<string, boolean>;
+        updateData.confluenceScore = Object.values(checks).filter(Boolean).length;
+      } else {
+        updateData[key] = tradeData[key];
+      }
     }
   }
   if (playbookId !== undefined) updateData.playbookId = playbookId;

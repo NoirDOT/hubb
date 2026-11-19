@@ -99,6 +99,14 @@ export async function POST(req: NextRequest) {
   // Build the create payload explicitly (don't spread body — it may contain
   // fields like 'entry'/'exit' that aren't Prisma columns; the schema uses
   // openPrice/closePrice).
+  // ── Confluence scoring (#1): if the caller provided confluence checks,
+  // compute the score (0-5). Otherwise leave null.
+  const confluenceChecks = body.confluenceChecks ?? null;
+  let confluenceScore: number | null = null;
+  if (confluenceChecks && typeof confluenceChecks === "object") {
+    const checks = confluenceChecks as Record<string, boolean>;
+    confluenceScore = Object.values(checks).filter(Boolean).length;
+  }
   const trade = await db.trade.create({
     data: {
       ticket: body.ticket ?? (Date.now() % 1000000000 + Math.floor(Math.random() * 1000)),
@@ -116,6 +124,9 @@ export async function POST(req: NextRequest) {
       rMultiple: body.rMultiple ?? metrics.rMultiple,
       riskAmount: body.riskAmount ?? metrics.riskAmount,
       pips: body.pips ?? metrics.pips,
+      confluenceScore,
+      confluenceChecks: confluenceChecks ? JSON.stringify(confluenceChecks) : null,
+      tradeType: body.tradeType ?? "live",
       openTime: body.openTime ? new Date(body.openTime) : new Date(),
       closeTime: body.closeTime ? new Date(body.closeTime) : (exit != null ? new Date() : null),
       status: body.status ?? (exit != null ? "closed" : "open"),
