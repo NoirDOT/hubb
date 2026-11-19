@@ -26,18 +26,21 @@ export const projectNav: ProjectNav[] = [
     icon: "NotebookPen",
     color: "#ec4899",
     sections: [
-      { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard" },
-      { id: "process", label: "Process Journal", icon: "PenLine" },
-      { id: "trade-log", label: "Trade Log", icon: "ArrowLeftRight" },
-      { id: "trade-replay", label: "Trade Replay", icon: "Play" },
-      { id: "analytics", label: "Analytics", icon: "BarChart2" },
-      { id: "calendar", label: "Calendar", icon: "Calendar" },
-      { id: "playbooks", label: "Playbooks", icon: "ScrollText" },
-      { id: "notes", label: "Notes", icon: "BookOpen" },
-      { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen" },
-      { id: "notify-settings", label: "Notifications", icon: "Bell" },
-      { id: "import", label: "Import", icon: "Upload" },
-      { id: "ai-coach", label: "AI Coach", icon: "Sparkles" },
+      // ── JOURNAL (the process workflow, in order) ──
+      { id: "process", label: "Process Journal", icon: "PenLine", group: "JOURNAL" },
+      { id: "trade-log", label: "Trade Log", icon: "ArrowLeftRight", group: "JOURNAL" },
+      { id: "trade-replay", label: "Trade Replay", icon: "Play", group: "JOURNAL" },
+      { id: "calendar", label: "Calendar", icon: "Calendar", group: "JOURNAL" },
+      { id: "playbooks", label: "Playbooks", icon: "ScrollText", group: "JOURNAL" },
+      { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen", group: "JOURNAL" },
+      { id: "notes", label: "Notes", icon: "BookOpen", group: "JOURNAL" },
+      // ── ANALYTICS ──
+      { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard", group: "ANALYTICS" },
+      { id: "analytics", label: "Analytics", icon: "BarChart2", group: "ANALYTICS" },
+      // ── CONFIG ──
+      { id: "notify-settings", label: "Notifications", icon: "Bell", group: "CONFIG" },
+      { id: "import", label: "Import", icon: "Upload", group: "CONFIG" },
+      { id: "ai-coach", label: "AI Coach", icon: "Sparkles", group: "CONFIG" },
     ],
   },
   {

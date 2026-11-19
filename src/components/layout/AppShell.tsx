@@ -68,6 +68,8 @@ import {
   RefreshCw,
   // ── Year-Round v2 icon ──
   CalendarRange,
+  // ── EdgeLog process-journal + notification icons ──
+  PenLine,
   Menu,
   X,
   ChevronRight,
@@ -153,6 +155,8 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: 
   Search,
   // ── Year-Round v2 icon ──
   CalendarRange,
+  // ── EdgeLog process-journal icon ──
+  PenLine,
 };
 
 function getIcon(name: string, size = 16) {
