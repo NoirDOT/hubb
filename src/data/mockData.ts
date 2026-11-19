@@ -27,6 +27,7 @@ export const projectNav: ProjectNav[] = [
     color: "#ec4899",
     sections: [
       // ── JOURNAL (the process workflow, in order) ──
+      { id: "pre-market", label: "Pre-Market Routine", icon: "Sunrise", group: "JOURNAL" },
       { id: "process", label: "Process Journal", icon: "PenLine", group: "JOURNAL" },
       { id: "trade-log", label: "Trade Log", icon: "ArrowLeftRight", group: "JOURNAL" },
       { id: "trade-replay", label: "Trade Replay", icon: "Play", group: "JOURNAL" },
@@ -37,6 +38,7 @@ export const projectNav: ProjectNav[] = [
       // ── ANALYTICS ──
       { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard", group: "ANALYTICS" },
       { id: "analytics", label: "Analytics", icon: "BarChart2", group: "ANALYTICS" },
+      { id: "backtest-vs-live", label: "Backtest vs Live", icon: "GitCompare", group: "ANALYTICS" },
       // ── CONFIG ──
       { id: "notify-settings", label: "Notifications", icon: "Bell", group: "CONFIG" },
       { id: "import", label: "Import", icon: "Upload", group: "CONFIG" },

@@ -130,5 +130,32 @@ export async function POST(req: NextRequest) {
     },
     include: { tags: true, playbook: true },
   });
-  return NextResponse.json(trade);
+
+  // ── News-aware warning (#2): check economic calendar for high-impact
+  // events within ±30 min of the trade open time. Warns the user if they
+  // traded into news (which the Trading Ops Manual says to avoid).
+  let newsWarning: { hasNews: boolean; events: any[] } = { hasNews: false, events: [] };
+  try {
+    const macroRes = await fetch(`${req.nextUrl.origin}/api/quant-macro/macro-data`, { cache: "no-store" });
+    if (macroRes.ok) {
+      const macro = await macroRes.json();
+      const calendar = macro.calendar || [];
+      const tradeTime = trade.openTime.getTime();
+      // Match by currency: EURUSD → USD + EUR news
+      const currencies = [symbol.slice(0, 3), symbol.slice(3, 5)].filter(c => c.length === 3);
+      const nearby = calendar.filter((e: any) => {
+        if (!e.date || !e.currency) return false;
+        if (!currencies.includes(e.currency)) return false;
+        const eventTime = new Date(e.date).getTime();
+        return Math.abs(eventTime - tradeTime) < 30 * 60 * 1000; // ±30 min
+      }).filter((e: any) => e.impact === "High" || e.impact === "Medium");
+      if (nearby.length > 0) {
+        newsWarning = { hasNews: true, events: nearby };
+      }
+    }
+  } catch {
+    // macro-data unavailable — skip warning silently
+  }
+
+  return NextResponse.json({ ...trade, newsWarning });
 }

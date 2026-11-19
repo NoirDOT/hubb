@@ -27,6 +27,8 @@ const StampCardPage = d(() => import("@/routes/edgelog").then(m => ({ default: m
 const DemonFinderPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DemonFinderPage })));
 const WeekendReviewPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.WeekendReviewPage })));
 const NotificationSettingsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.NotificationSettingsPage })));
+const PreMarketPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.PreMarketPage })));
+const BacktestVsLivePage = d(() => import("@/routes/edgelog").then(m => ({ default: m.BacktestVsLivePage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
@@ -43,6 +45,8 @@ const SECTION_LABELS: Record<string, string> = {
   "weekend-review": "Weekend Review",
   import: "Import",
   "ai-coach": "AI Coach",
+  "pre-market": "Pre-Market Routine",
+  "backtest-vs-live": "Backtest vs Live",
   "notify-settings": "Notifications",
 };
 
@@ -92,6 +96,10 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
         return <WeekendReviewPage />;
       case "notify-settings":
         return <NotificationSettingsPage />;
+      case "pre-market":
+        return <PreMarketPage />;
+      case "backtest-vs-live":
+        return <BacktestVsLivePage />;
       default:
         return <DashboardPage />;
     }

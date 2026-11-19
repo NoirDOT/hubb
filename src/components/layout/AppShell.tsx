@@ -70,6 +70,8 @@ import {
   CalendarRange,
   // ── EdgeLog process-journal + notification icons ──
   PenLine,
+  Sunrise,
+  GitCompare,
   Menu,
   X,
   ChevronRight,
@@ -157,6 +159,8 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: 
   CalendarRange,
   // ── EdgeLog process-journal icon ──
   PenLine,
+  Sunrise,
+  GitCompare,
 };
 
 function getIcon(name: string, size = 16) {

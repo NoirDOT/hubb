@@ -50,7 +50,7 @@ export default function Home() {
   // EdgeLog is the primary goal of this deployment — land on the journal.
   const [activeProject, setActiveProject] = useState<ProjectId>("edgelog");
   // Land on Process Journal — the start of the journal workflow.
-  const [activeSection, setActiveSection] = useState<string>("process");
+  const [activeSection, setActiveSection] = useState<string>("pre-market");
 
   function handleNavigate(project: ProjectId, section?: string) {
     const proj = projectNav.find((p) => p.id === project);

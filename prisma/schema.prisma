@@ -117,6 +117,34 @@ model Note {
   updatedAt DateTime @updatedAt
 }
 
+// ─── Pre-Market Routine (Boss Mode daily prep) ────────────────────────────
+// A guided morning checklist: bias → key levels → news check → session window
+// → risk allocation. Saved per day so the Process Journal entries link to it.
+model PreMarketRoutine {
+  id            String   @id @default(cuid())
+  date          DateTime @default(now())
+  // (1) Bias per pair — JSON: { "EURUSD": "bullish", "XAUUSD": "bearish" }
+  biasJson      String   @default("{}")
+  // (2) Key levels — JSON: { "EURUSD": { "buySide": "1.1050", "sellSide": "1.0920" } }
+  levelsJson    String   @default("{}")
+  // (3) High-impact news today — cached from Quant Macro calendar
+  newsJson      String   @default("[]")
+  // (4) Session window — which session + killzone times
+  session       String   @default("London")
+  killzoneStart String?
+  killzoneEnd   String?
+  // (5) Risk allocation
+  maxTrades     Int      @default(3)
+  riskPerTrade  Float    @default(1.0) // % of equity
+  maxDailyRisk  Float    @default(3.0) // % of equity
+  // Notes
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([date])
+}
+
 // ─── Process Journal (pre-trade capture) ────────────────────────────────
 // The hero of the PDF philosophy: write BEFORE the trade, with zero knowledge
 // of the outcome. Captures raw thoughts/emotions in the moment, a Future-Review

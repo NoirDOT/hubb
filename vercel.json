@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/refresh-macro",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/weekly-recap",
+      "schedule": "0 18 * * 0"
     }
   ]
 }
