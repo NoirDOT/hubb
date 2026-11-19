@@ -72,6 +72,7 @@ import {
   PenLine,
   Sunrise,
   GitCompare,
+  ClipboardList,
   Menu,
   X,
   ChevronRight,
@@ -161,6 +162,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: 
   PenLine,
   Sunrise,
   GitCompare,
+  ClipboardList,
 };
 
 function getIcon(name: string, size = 16) {

@@ -14,3 +14,4 @@ export { WeekendReviewPage } from "./WeekendReviewPage";
 export { NotificationSettingsPage } from "./NotificationSettingsPage";
 export { PreMarketPage } from "./PreMarketPage";
 export { BacktestVsLivePage } from "./BacktestVsLivePage";
+export { DailySOPPage } from "./DailySOPPage";

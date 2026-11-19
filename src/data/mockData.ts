@@ -28,6 +28,7 @@ export const projectNav: ProjectNav[] = [
     sections: [
       // ── JOURNAL (the process workflow, in order) ──
       { id: "pre-market", label: "Pre-Market Routine", icon: "Sunrise", group: "JOURNAL" },
+      { id: "daily-sop", label: "Daily SOP", icon: "ClipboardList", group: "JOURNAL" },
       { id: "process", label: "Process Journal", icon: "PenLine", group: "JOURNAL" },
       { id: "trade-log", label: "Trade Log", icon: "ArrowLeftRight", group: "JOURNAL" },
       { id: "trade-replay", label: "Trade Replay", icon: "Play", group: "JOURNAL" },
