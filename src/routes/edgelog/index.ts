@@ -1,6 +1,5 @@
 export { DashboardPage } from "./DashboardPage";
 export { TradeLogPage } from "./TradeLogPage";
-export { TradeReplayPage } from "./TradeReplayPage";
 export { AnalyticsPage } from "./AnalyticsPage";
 export { CalendarPage } from "./CalendarPage";
 export { PlaybooksPage } from "./PlaybooksPage";
@@ -16,3 +15,5 @@ export { PreMarketPage } from "./PreMarketPage";
 export { BacktestVsLivePage } from "./BacktestVsLivePage";
 export { DailySOPPage } from "./DailySOPPage";
 export { AdvancedAnalyticsPage } from "./AdvancedAnalyticsPage";
+export { DailyRoutinePage } from "./DailyRoutinePage";
+export { ConsolidatedAnalyticsPage } from "./ConsolidatedAnalyticsPage";

@@ -13,45 +13,38 @@ const PageFallback = (
 const d = (factory: () => Promise<any>) =>
   dynamic(factory, { ssr: false, loading: () => PageFallback });
 
-const DashboardPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DashboardPage })));
+// ── 8 consolidated pages ──
+const DailyRoutinePage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DailyRoutinePage })));
 const TradeLogPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.TradeLogPage })));
-const TradeReplayPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.TradeReplayPage })));
-const AnalyticsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.AnalyticsPage })));
-const CalendarPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.CalendarPage })));
 const PlaybooksPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.PlaybooksPage })));
-const NotesPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.NotesPage })));
+const WeekendReviewPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.WeekendReviewPage })));
+const AnalyticsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.ConsolidatedAnalyticsPage })));
+const NotificationSettingsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.NotificationSettingsPage })));
 const ImportPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.ImportPage })));
 const AiCoachPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.AiCoachPage })));
-const ProcessJournalPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.ProcessJournalPage })));
-const StampCardPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.StampCardPage })));
-const DemonFinderPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DemonFinderPage })));
-const WeekendReviewPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.WeekendReviewPage })));
-const NotificationSettingsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.NotificationSettingsPage })));
-const PreMarketPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.PreMarketPage })));
-const BacktestVsLivePage = d(() => import("@/routes/edgelog").then(m => ({ default: m.BacktestVsLivePage })));
-const DailySOPPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.DailySOPPage })));
-const AdvancedAnalyticsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.AdvancedAnalyticsPage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
-  dashboard: "Dashboard",
-  process: "Process Journal",
+  "daily-routine": "Daily Routine",
   "trade-log": "Trade Log",
-  "trade-replay": "Trade Replay",
-  analytics: "Analytics",
-  calendar: "Calendar",
   playbooks: "Playbooks",
-  "stamp-card": "Stamp Card",
-  demons: "Demon Finder",
-  notes: "Notes",
   "weekend-review": "Weekend Review",
+  analytics: "Analytics",
+  "notify-settings": "Notifications",
   import: "Import",
   "ai-coach": "AI Coach",
-  "pre-market": "Pre-Market Routine",
-  "backtest-vs-live": "Backtest vs Live",
-  "daily-sop": "Daily SOP",
-  "advanced-analytics": "Advanced Analytics",
-  "notify-settings": "Notifications",
+  // Legacy redirects (old bookmarks still work, point to consolidated pages)
+  dashboard: "Analytics",
+  "pre-market": "Daily Routine",
+  "daily-sop": "Daily Routine",
+  process: "Trade Log",
+  "trade-replay": "Trade Log",
+  calendar: "Trade Log",
+  notes: "Trade Log",
+  "advanced-analytics": "Analytics",
+  "backtest-vs-live": "Analytics",
+  "stamp-card": "Analytics",
+  demons: "Analytics",
 };
 
 interface EdgeLogPageProps {
@@ -59,8 +52,6 @@ interface EdgeLogPageProps {
 }
 
 export function EdgeLogPage({ section }: EdgeLogPageProps) {
-  // Track when the workspace was last loaded — shown in the header as
-  // "updated Xm ago" via the RefreshBadge component.
   const [lastUpdated, setLastUpdated] = useState<string>(() =>
     new Date().toISOString()
   );
@@ -72,44 +63,40 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
 
   function renderSection() {
     switch (section) {
-      case "dashboard":
-        return <DashboardPage />;
+      // ── 8 main tabs ──
+      case "daily-routine":
+        return <DailyRoutinePage />;
       case "trade-log":
         return <TradeLogPage />;
-      case "trade-replay":
-        return <TradeReplayPage />;
-      case "analytics":
-        return <AnalyticsPage />;
-      case "calendar":
-        return <CalendarPage />;
       case "playbooks":
         return <PlaybooksPage />;
-      case "notes":
-        return <NotesPage />;
+      case "weekend-review":
+        return <WeekendReviewPage />;
+      case "analytics":
+        return <AnalyticsPage />;
+      case "notify-settings":
+        return <NotificationSettingsPage />;
       case "import":
         return <ImportPage />;
       case "ai-coach":
         return <AiCoachPage />;
-      case "process":
-        return <ProcessJournalPage />;
-      case "stamp-card":
-        return <StampCardPage />;
-      case "demons":
-        return <DemonFinderPage />;
-      case "weekend-review":
-        return <WeekendReviewPage />;
-      case "notify-settings":
-        return <NotificationSettingsPage />;
-      case "pre-market":
-        return <PreMarketPage />;
-      case "backtest-vs-live":
-        return <BacktestVsLivePage />;
-      case "daily-sop":
-        return <DailySOPPage />;
+      // ── Legacy redirects (old bookmarks → consolidated pages) ──
+      case "dashboard":
       case "advanced-analytics":
-        return <AdvancedAnalyticsPage />;
+      case "backtest-vs-live":
+      case "stamp-card":
+      case "demons":
+        return <AnalyticsPage />;
+      case "pre-market":
+      case "daily-sop":
+        return <DailyRoutinePage />;
+      case "process":
+      case "trade-replay":
+      case "calendar":
+      case "notes":
+        return <TradeLogPage />;
       default:
-        return <DashboardPage />;
+        return <DailyRoutinePage />;
     }
   }
 

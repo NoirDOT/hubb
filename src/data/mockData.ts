@@ -26,21 +26,13 @@ export const projectNav: ProjectNav[] = [
     icon: "NotebookPen",
     color: "#ec4899",
     sections: [
-      // ── JOURNAL (the process workflow, in order) ──
-      { id: "pre-market", label: "Pre-Market Routine", icon: "Sunrise", group: "JOURNAL" },
-      { id: "daily-sop", label: "Daily SOP", icon: "ClipboardList", group: "JOURNAL" },
-      { id: "process", label: "Process Journal", icon: "PenLine", group: "JOURNAL" },
+      // ── JOURNAL (4 tabs — the process workflow) ──
+      { id: "daily-routine", label: "Daily Routine", icon: "Sunrise", group: "JOURNAL" },
       { id: "trade-log", label: "Trade Log", icon: "ArrowLeftRight", group: "JOURNAL" },
-      { id: "trade-replay", label: "Trade Replay", icon: "Play", group: "JOURNAL" },
-      { id: "calendar", label: "Calendar", icon: "Calendar", group: "JOURNAL" },
       { id: "playbooks", label: "Playbooks", icon: "ScrollText", group: "JOURNAL" },
       { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen", group: "JOURNAL" },
-      { id: "notes", label: "Notes", icon: "BookOpen", group: "JOURNAL" },
-      // ── ANALYTICS ──
-      { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard", group: "ANALYTICS" },
-      { id: "analytics", label: "Analytics", icon: "BarChart2", group: "ANALYTICS" },
-      { id: "advanced-analytics", label: "Advanced Analytics", icon: "BarChart3", group: "ANALYTICS" },
-      { id: "backtest-vs-live", label: "Backtest vs Live", icon: "GitCompare", group: "ANALYTICS" },
+      // ── ANALYTICS (1 consolidated tab) ──
+      { id: "analytics", label: "Analytics", icon: "BarChart3", group: "ANALYTICS" },
       // ── CONFIG ──
       { id: "notify-settings", label: "Notifications", icon: "Bell", group: "CONFIG" },
       { id: "import", label: "Import", icon: "Upload", group: "CONFIG" },
