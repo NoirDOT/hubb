@@ -38,6 +38,14 @@ export async function PATCH(req: NextRequest) {
     "confluenceChecks",
     // ── Trade type (#5 forward-testing) ──
     "tradeType",
+    // ── Forward-test journal columns ──
+    "sweepFirst",
+    "fiveMinBos",
+    "timeInTradeHours",
+    "readinessScore",
+    "interference",
+    "entryAt50",
+    "verdict",
   ] as const;
 
   const updateData: Record<string, unknown> = {};

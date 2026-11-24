@@ -63,6 +63,16 @@ model Trade {
   // ── Trade type (#5 forward-testing mode) ──
   // "live" | "forward-test" | "backtest" — separates hypothetical from real trades
   tradeType         String     @default("live")
+  // ── Forward-test journal columns (JeaFx research briefing) ──
+  // The data needed to test the candidate sweep+5m BoS upgrade + track
+  // JeaFx's core health metrics (time in trade, readiness, interference).
+  sweepFirst        Boolean? // did the range break start as a sweep of a swing high/low?
+  fiveMinBos        Boolean? // 5m break of structure in trade direction after sweep?
+  timeInTradeHours  Float? // hours from entry to exit
+  readinessScore    Int? // 1-5 sleep/stress/clarity composite
+  interference      String? // "hesitation" | "early-exit" | "be-urge" | "moved-stop" | "none"
+  entryAt50         Boolean? // true = 50% limit, false = 68.6% refined or exception entry
+  verdict           String? // "TAKE" | "SKIP" | "EXCEPTION" — logged before the outcome
   openTime          DateTime
   closeTime         DateTime?
   status            String     @default("closed") // "open" | "closed"
