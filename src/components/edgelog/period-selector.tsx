@@ -64,7 +64,7 @@ export function PageHeader({ title, subtitle, right, icon }: PageHeaderProps) {
             style={{
               background: "var(--bg-3)",
               border: "1px solid var(--rule)",
-              borderRadius: 0,
+              borderRadius: "0.75rem",
               color: "var(--green)",
             }}
           >
@@ -73,8 +73,8 @@ export function PageHeader({ title, subtitle, right, icon }: PageHeaderProps) {
         )}
         <div>
           <h1
-            className="text-[22px] font-bold tracking-tight"
-            style={{ fontFamily: "var(--font-newsreader)", color: "var(--text-1)" }}
+            className="text-[26px] font-medium tracking-tight"
+            style={{ fontFamily: "var(--font-playfair), serif", color: "var(--text-1)" }}
           >
             {title}
           </h1>
@@ -83,7 +83,8 @@ export function PageHeader({ title, subtitle, right, icon }: PageHeaderProps) {
               className="text-[11px] mt-0.5"
               style={{
                 color: "var(--text-3)",
-                fontFamily: 'var(--font-geist-mono)',
+                fontFamily: 'var(--font-inter), sans-serif',
+                letterSpacing: '0.05em',
               }}
             >
               {subtitle}
