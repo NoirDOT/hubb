@@ -16,8 +16,25 @@
 // gracefully when Yahoo blocks us in sandboxed environments).
 
 import type { MarketCandle } from "@/lib/market-data";
+import { fetchFredCandles } from "./fred-prices";
 
 export type { MarketCandle };
+
+/**
+ * Free backup when Yahoo gives nothing (HTTP 429, block, empty payload).
+ * FRED needs only the free key we already use. See `fred-prices.ts`.
+ */
+async function fredFallback(
+  ticker: string,
+  period1: Date,
+  period2: Date
+): Promise<MarketCandle[]> {
+  const candles = await fetchFredCandles(ticker, period1, period2);
+  if (candles.length > 0) {
+    console.warn(`  [YAHOO] ${ticker} unavailable — used the free FRED backup`);
+  }
+  return candles;
+}
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -68,9 +85,9 @@ export async function fetchYahooCandles(
 
     if (!res.ok) {
       console.warn(
-        `  [YAHOO] ${ticker} HTTP ${res.status} — returning empty`
+        `  [YAHOO] ${ticker} HTTP ${res.status} — trying the FRED backup`
       );
-      return [];
+      return await fredFallback(ticker, opts.period1, opts.period2);
     }
 
     const json = await res.json();
@@ -108,6 +125,9 @@ export async function fetchYahooCandles(
       });
     }
 
+    if (candles.length === 0) {
+      return await fredFallback(ticker, opts.period1, opts.period2);
+    }
     return candles;
   } catch (e: unknown) {
     if ((e instanceof Error && e.name === "AbortError")) {
@@ -115,7 +135,7 @@ export async function fetchYahooCandles(
     } else {
       console.warn(`  [YAHOO] ${ticker} fetch error: ${(e instanceof Error ? e.message : String(e))}`);
     }
-    return [];
+    return await fredFallback(ticker, opts.period1, opts.period2);
   } finally {
     clearTimeout(timeout);
   }

@@ -23,6 +23,8 @@ export interface MacroData {
   calendar_playbooks?: CalendarPlaybook[];
   /** The two cross-market factors every pair flow score reads. */
   flow_factors?: FlowFactors;
+  /** Background money: Fed balance sheet plus credit spread. Free FRED data. */
+  liquidity?: LiquidityForce;
   /** Published state per pair, plus the state waiting to confirm. */
   pair_states?: Record<
     string,
@@ -137,6 +139,31 @@ export interface FlowFactors {
   risk: number;
   legs: FlowLeg[];
   as_of: string;
+}
+
+/** One input of the liquidity force. */
+export interface LiquidityLeg {
+  name: string;
+  /** FRED series id, so the reader can check the number. */
+  series: string;
+  /** The latest value in readable units. */
+  latest: number;
+  /** Change over the horizon, in the unit below. */
+  change: number;
+  unit: string;
+  pushes: 'more' | 'less' | 'flat';
+  note: string;
+}
+
+/** Background liquidity, −1 (draining) to +1 (adding). */
+export interface LiquidityForce {
+  score: number;
+  label: 'Adding' | 'Draining' | 'Flat';
+  fed: number | null;
+  credit: number | null;
+  legs: LiquidityLeg[];
+  as_of: string;
+  limits: string[];
 }
 
 export interface CalendarPlaybook {

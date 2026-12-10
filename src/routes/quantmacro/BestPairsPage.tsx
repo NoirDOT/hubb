@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import type { BestPair, MacroData } from "@/types/quant-macro";
+import type { BestPair, LiquidityForce, MacroData } from "@/types/quant-macro";
 import { cn } from "@/lib/utils";
 import backtest from "@/data/state_flow_backtest.json";
 import signalStudy from "@/data/signal_study_results.json";
 import newsStudy from "@/data/news_study_results.json";
+import repricing from "@/data/repricing_study_results.json";
 
 const confidenceBorder: Record<string, string> = {
   High: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
@@ -96,6 +97,18 @@ interface NewsEventRow {
 const SIGNAL = (signalStudy as unknown as { horizons: SignalHorizon[] }).horizons ?? [];
 const NEWS = (newsStudy as unknown as { events: NewsEventRow[] }).events ?? [];
 
+interface RepricingRow {
+  series: string;
+  events: number;
+  first_day: { mean_pct: number; p: number };
+  next_day: { mean_pct: number; p: number };
+  next_week: { mean_pct: number; p: number };
+  big_spike: { n: number; follow_through_rate: number };
+}
+
+const REPRICING = (repricing as unknown as { studies: RepricingRow[] }).studies ?? [];
+const REPRICING_WINDOW = (repricing as unknown as { window: { start: string; end: string } }).window;
+
 /** Every filter variant from both entry modes, flattened for the proof table. */
 function proofRows(): Array<BacktestRow & { label: string }> {
   const out: Array<BacktestRow & { label: string }> = [];
@@ -120,6 +133,81 @@ function BROKEN_SOURCES(data: MacroData): string[] {
 function fmtPrice(v: number | undefined, pairCode: string): string {
   if (v == null || !Number.isFinite(v)) return "—";
   return v.toFixed(pairCode.endsWith("/JPY") ? 3 : 5);
+}
+
+/**
+ * Background money. Reads the Fed balance sheet and the US credit spread, both
+ * from free FRED data. This is a backdrop, not a trade signal.
+ */
+function LiquidityCard({ force }: { force?: LiquidityForce }) {
+  if (!force) return null;
+
+  const tone =
+    force.label === "Adding"
+      ? "border-emerald-500/60 text-emerald-700 dark:text-emerald-400"
+      : force.label === "Draining"
+        ? "border-red-500/60 text-red-700 dark:text-red-400"
+        : "border-border text-muted-foreground";
+
+  const barPct = Math.min(50, Math.abs(force.score) * 50);
+
+  return (
+    <div className="border border-border bg-card px-4 py-3 mb-5">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          Liquidity backdrop
+        </span>
+        <span className={cn("text-[10px] uppercase tracking-wider px-1.5 py-0.5 border", tone)}>
+          {force.label === "Adding"
+            ? "Money added"
+            : force.label === "Draining"
+              ? "Money drained"
+              : "Flat"}{" "}
+          · {force.score > 0 ? "+" : ""}
+          {force.score.toFixed(2)}
+        </span>
+        <span className="text-[10px] text-muted-foreground">as of {force.as_of}</span>
+      </div>
+
+      <div className="relative h-1.5 bg-border my-3">
+        <div className="absolute left-1/2 top-[-2px] h-[10px] w-px bg-foreground/40" />
+        <div
+          className={cn(
+            "absolute top-0 h-1.5",
+            force.score >= 0 ? "bg-emerald-500" : "bg-red-500",
+          )}
+          style={{
+            width: `${barPct}%`,
+            left: force.score >= 0 ? "50%" : `${50 - barPct}%`,
+          }}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[11px]">
+        {force.legs.map((l) => (
+          <div key={l.series} className="flex flex-col">
+            <span className="text-foreground">
+              {l.name}{" "}
+              <span className="text-muted-foreground">
+                {l.pushes === "more" ? "· adds" : l.pushes === "less" ? "· drains" : "· flat"}
+              </span>
+            </span>
+            <span className="text-[10px] text-muted-foreground">
+              {l.series} · {l.change > 0 ? "+" : ""}
+              {l.change} {l.unit} · {l.note}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <p className="text-[10px] text-muted-foreground leading-relaxed mt-2">
+        Free FRED data: the Fed balance sheet (weekly) and the US high-yield
+        spread (daily). Money added in the background helps most trades. Money
+        drained makes a long risk trade harder. This reading has no test behind
+        it yet — use it as context, not as a reason to enter.
+      </p>
+    </div>
+  );
 }
 
 export function BestPairsPage() {
@@ -434,6 +522,59 @@ export function BestPairsPage() {
             inflated by the many days when that rule holds no position. Do not
             trade on that flag until it is fixed.
           </p>
+
+          {/* Test 4: MRKT claim — trade the repricing, not the first spike */}
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground pt-2">
+            Test 4 · is the day after a release the trade, not the spike day?
+          </p>
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                <th className="py-1 px-1 font-normal">Release → market</th>
+                <th className="py-1 px-1 font-normal text-right">n</th>
+                <th className="py-1 px-1 font-normal text-right">Day 0</th>
+                <th className="py-1 px-1 font-normal text-right">Next day</th>
+                <th className="py-1 px-1 font-normal text-right">Next week</th>
+                <th className="py-1 px-1 font-normal text-right">Follows</th>
+              </tr>
+            </thead>
+            <tbody className="font-tabular">
+              {REPRICING.map((r) => (
+                <tr key={r.series} className="border-t border-border/60 whitespace-nowrap">
+                  <td className="py-1 px-1 text-muted-foreground">{r.series}</td>
+                  <td className="py-1 px-1 text-right">{r.events}</td>
+                  <td className="py-1 px-1 text-right">
+                    {r.first_day.mean_pct > 0 ? "+" : ""}
+                    {r.first_day.mean_pct.toFixed(2)}%
+                  </td>
+                  <td className="py-1 px-1 text-right">
+                    {r.next_day.mean_pct > 0 ? "+" : ""}
+                    {r.next_day.mean_pct.toFixed(2)}%
+                    <span className="text-muted-foreground"> · {r.next_day.p.toFixed(2)}</span>
+                  </td>
+                  <td className="py-1 px-1 text-right">
+                    {r.next_week.mean_pct > 0 ? "+" : ""}
+                    {r.next_week.mean_pct.toFixed(2)}%
+                    <span className="text-muted-foreground"> · {r.next_week.p.toFixed(2)}</span>
+                  </td>
+                  <td className="py-1 px-1 text-right">
+                    {(r.big_spike.follow_through_rate * 100).toFixed(0)}%
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            The idea: the first spike is noise, the move in the days after is
+            the trade. The test took every US CPI and PCE release from{" "}
+            {REPRICING_WINDOW.start} to {REPRICING_WINDOW.end} and measured the
+            dollar and EURUSD. Only one result is strong: after CPI, the next
+            week averages +0.14% on the broad dollar (p=0.01), and day 0 links
+            weakly to day 1 (correlation 0.16, p=0.03). PCE shows nothing.
+            "Follows" is how often day 1 kept the day-0 direction after a big
+            spike: near 50%, the same as a coin. Verdict: a weak hint, not a
+            rule. Do not trade this alone.
+          </p>
         </div>
       </details>
 
@@ -478,6 +619,8 @@ export function BestPairsPage() {
           </span>
         )}
       </div>
+
+      <LiquidityCard force={data.liquidity} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {pairs.map((p, idx) => {

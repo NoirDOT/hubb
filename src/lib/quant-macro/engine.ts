@@ -40,6 +40,7 @@ import { buildCentralBanks } from "./central-banks";
 import { computeBestPairs, computePairAnalysis } from "./pair-analysis";
 import { attachPairTickets } from "./pair-ticket";
 import { computeFlowFactors } from "./flow-score";
+import { computeLiquidityForce } from "./liquidity";
 import { buildPlaybooks, eventGuards } from "./playbook";
 import type { PairStateLabel, PendingState } from "./pair-state";
 import { db } from "@/lib/db";
@@ -182,6 +183,13 @@ export async function runMacroPipeline(): Promise<{
     console.log(
       `  [FLOW] usd ${flowFactors.usd} | risk ${flowFactors.risk} | ${flowFactors.legs.length}/8 markets read`
     );
+    // 10b-2. Liquidity backdrop (free FRED: Fed balance sheet + HY spread).
+    console.log("\n[10c2] Reading the liquidity backdrop...");
+    const liquidity = await computeLiquidityForce();
+    if (!liquidity) {
+      dataWarnings.push("Data break: Liquidity force unavailable (WALCL / HY spread)");
+    }
+
     const previousStates = await loadPreviousPairStates();
 
     // 11b. Trade tickets (price-based entry / stop / target / size)
@@ -322,6 +330,7 @@ export async function runMacroPipeline(): Promise<{
       pair_analysis: pairAnalysis as any,
       calendar_playbooks: playbooks,
       flow_factors: flowFactors,
+      liquidity: liquidity ?? undefined,
       pair_states: pairStates,
       _cotSource: cotSource,
       data_quality: {
@@ -330,7 +339,8 @@ export async function runMacroPipeline(): Promise<{
           Object.values(fieldSources[c] ?? {}).includes("fred")
         ).length,
         field_sources: fieldSources,
-        pillars: "monetary, inflation, growth, sentiment (liquidity removed — no live source)",
+        pillars:
+          "composite: monetary, inflation, growth, sentiment. liquidity is read as a backdrop (free FRED), not in the composite.",
         warnings: dataWarnings,
       },
     } as unknown as MacroDataPayload;

@@ -1,0 +1,145 @@
+{
+  "generated_at": "2026-12-10T16:38:38.857Z",
+  "window": {
+    "start": "2011-12-14",
+    "end": "2026-12-10"
+  },
+  "claim_tested": "MRKT: the first spike after a release is not the trade; the repricing that follows is.",
+  "studies": [
+    {
+      "series": "US CPI → broad dollar",
+      "events": 190,
+      "first_day": {
+        "mean_pct": -0.0381,
+        "t": -1.452,
+        "p": 0.1465
+      },
+      "next_day": {
+        "mean_pct": 0.0242,
+        "t": 0.9126,
+        "p": 0.3615,
+        "after_up_mean_pct": 0.0593,
+        "after_up_n": 81,
+        "after_down_mean_pct": -0.0019,
+        "after_down_n": 109
+      },
+      "next_week": {
+        "mean_pct": 0.139,
+        "t": 2.5301,
+        "p": 0.0114
+      },
+      "continuation": {
+        "corr_ret0_ret1": 0.1554,
+        "p_ret0_ret1": 0.031,
+        "corr_ret0_ret5": 0.1337,
+        "p_ret0_ret5": 0.0643
+      },
+      "big_spike": {
+        "n": 42,
+        "mean_ret1_pct": -0.04,
+        "follow_through_rate": 0.5476
+      },
+      "small_move": {
+        "n": 148,
+        "mean_ret1_pct": 0.0424
+      },
+      "volatility": {
+        "abs_move_next_day_pct": 0.2514,
+        "abs_move_normal_day_pct": 0.2305,
+        "ratio": 1.0908
+      }
+    },
+    {
+      "series": "US CPI → EURUSD",
+      "events": 190,
+      "first_day": {
+        "mean_pct": 0.02,
+        "t": 0.4811,
+        "p": 0.6304
+      },
+      "next_day": {
+        "mean_pct": -0.0331,
+        "t": -0.8624,
+        "p": 0.3884,
+        "after_up_mean_pct": -0.0054,
+        "after_up_n": 97,
+        "after_down_mean_pct": -0.0591,
+        "after_down_n": 92
+      },
+      "next_week": {
+        "mean_pct": -0.072,
+        "t": -0.955,
+        "p": 0.3396
+      },
+      "continuation": {
+        "corr_ret0_ret1": 0.0853,
+        "p_ret0_ret1": 0.2406,
+        "corr_ret0_ret5": 0.0828,
+        "p_ret0_ret5": 0.2548
+      },
+      "big_spike": {
+        "n": 81,
+        "mean_ret1_pct": -0.0108,
+        "follow_through_rate": 0.5309
+      },
+      "small_move": {
+        "n": 109,
+        "mean_ret1_pct": -0.0497
+      },
+      "volatility": {
+        "abs_move_next_day_pct": 0.3756,
+        "abs_move_normal_day_pct": 0.3591,
+        "ratio": 1.0458
+      }
+    },
+    {
+      "series": "US PCE → broad dollar",
+      "events": 204,
+      "first_day": {
+        "mean_pct": 0.0036,
+        "t": 0.1545,
+        "p": 0.8772
+      },
+      "next_day": {
+        "mean_pct": -0.0126,
+        "t": -0.6161,
+        "p": 0.5378,
+        "after_up_mean_pct": 0.0046,
+        "after_up_n": 103,
+        "after_down_mean_pct": -0.0301,
+        "after_down_n": 101
+      },
+      "next_week": {
+        "mean_pct": -0.0262,
+        "t": -0.5371,
+        "p": 0.5912
+      },
+      "continuation": {
+        "corr_ret0_ret1": -0.0231,
+        "p_ret0_ret1": 0.7421,
+        "corr_ret0_ret5": -0.1101,
+        "p_ret0_ret5": 0.1154
+      },
+      "big_spike": {
+        "n": 35,
+        "mean_ret1_pct": -0.0712,
+        "follow_through_rate": 0.5143
+      },
+      "small_move": {
+        "n": 169,
+        "mean_ret1_pct": -0.0004
+      },
+      "volatility": {
+        "abs_move_next_day_pct": 0.2111,
+        "abs_move_normal_day_pct": 0.2305,
+        "ratio": 0.9158
+      }
+    }
+  ],
+  "limits": [
+    "Prices are FRED daily closes (reference rates), not intraday quotes. The first spike inside the release minute is not visible.",
+    "Surprise is not measured here. This test only asks what price does after the release day.",
+    "Day 0 is the first trading day on or after the release date. A Friday release shifts the next session to Monday.",
+    "Two events and 15 years give about 170 rows per series. That is enough to see a large effect, not a small one."
+  ]
+}
