@@ -18,6 +18,12 @@ import { fetchYahooMulti } from "./yahoo-fetch";
 import type { MarketCandle } from "./yahoo-fetch";
 import { CURRENCIES, PAIR_CONF_MEDIUM_DIFF } from "./constants";
 import type { BestPair, CotDetail, PairTicket } from "./types";
+import { pairFlow, type FlowFactors } from "./flow-score";
+import {
+  readPairState,
+  type PairStateLabel,
+  type PendingState,
+} from "./pair-state";
 
 export type { PairTicket };
 
@@ -37,6 +43,12 @@ export interface TicketContext {
   /** Latest live policy rate per currency; null when not live. */
   rates: Record<string, number | null>;
   cotDetails: Record<string, CotDetail>;
+  /** Cross-market factors. Missing = empty flows (score 0, Mixed). */
+  flowFactors?: FlowFactors;
+  /** High-impact release lines per currency, from the calendar. */
+  guards?: Record<string, string>;
+  /** Last published state per pair, so a new state must confirm. */
+  previousStates?: Record<string, { state: PairStateLabel; pending?: PendingState }>;
 }
 
 function pipSize(quote: string): number {
@@ -244,6 +256,37 @@ export async function attachPairTickets(
     const gapPoints = Math.abs(p.score_diff ?? 0);
     const drivers = driverLines(d.base, d.quote, d.direction, ctx, gapPoints);
 
+    // 20-day trend of the pair, in percent. Used for the price check.
+    const trend20dPct =
+      candles.length > 21 && candles[candles.length - 21].close > 0
+        ? (entry / candles[candles.length - 21].close - 1) * 100
+        : 0;
+
+    // Cross-market flow for this pair.
+    const flow = ctx.flowFactors
+      ? pairFlow(d.base, d.quote, d.direction, ctx.flowFactors)
+      : {
+          score: 0,
+          label: "Mixed flows" as const,
+          factors: { usd: 0, risk: 0 },
+          legs: [],
+        };
+
+    // State + action. Holds the old state until a new one confirms.
+    const read = readPairState({
+      direction: d.direction,
+      gapPoints: gapPoints,
+      trend20dPct,
+      flowScore: flow.score,
+      previous: ctx.previousStates?.[`${d.base}/${d.quote}`],
+    });
+
+    const eventWarnings: string[] = [];
+    if (ctx.guards?.[d.base]) eventWarnings.push(ctx.guards[d.base]);
+    if (ctx.guards?.[d.quote]) eventWarnings.push(ctx.guards[d.quote]);
+
+    drivers.push(`Flows ${flow.score > 0 ? "+" : ""}${flow.score} — ${flow.label}`);
+
     const expires = new Date(Date.now() + TICKET_VALID_DAYS * 86400_000)
       .toISOString()
       .slice(0, 10);
@@ -280,6 +323,14 @@ export async function attachPairTickets(
       price_time: dateStr(last.timestamp),
       source: "yahoo",
       warnings,
+      flow_score: flow.score,
+      flow_label: flow.label,
+      flow_legs: flow.legs,
+      state: read.state,
+      action: read.action,
+      state_reason: read.reason,
+      state_pending: read.pending,
+      event_warnings: eventWarnings,
     };
     p.ticket = ticket;
   }

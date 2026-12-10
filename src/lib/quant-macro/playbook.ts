@@ -1,0 +1,140 @@
+// ─── Calendar playbooks ─────────────────────────────────────────────────────
+//
+// For every calendar event, answer two questions before the print:
+//   What does a number above the forecast mean for that currency?
+//   What does a number below the forecast mean?
+//
+// The rule is a keyword table, not a model:
+//   - A higher number is good for the currency for most releases
+//     (inflation, growth, jobs added, sales, PMI, confidence).
+//   - A higher number is bad for unemployment, jobless claims and the
+//     unemployment rate.
+//   - Events with no match get "Mixed" and say so. We do not invent a side.
+//
+// A pair ticket is blocked (told to wait) when a high-impact event for its base
+// or quote currency is due within the guard window.
+
+import type { CalendarEvent } from "./types";
+
+export interface CalendarPlaybook {
+  id: string;
+  date: string;
+  time: string;
+  currency: string;
+  event: string;
+  impact: string;
+  forecast: string;
+  previous: string;
+  /** What a print above the forecast means for the currency. */
+  above: "good" | "bad" | "mixed";
+  above_means: string;
+  below_means: string;
+}
+
+const GOOD_WHEN_HIGH = [
+  "cpi",
+  "inflation",
+  "ppi",
+  "gdp",
+  "pmi",
+  "retail sales",
+  "industrial production",
+  "manufacturing",
+  "services",
+  "employment change",
+  "payroll",
+  "non-farm",
+  "nonfarm",
+  "average earnings",
+  "wage",
+  "consumer confidence",
+  "business confidence",
+  "consumer sentiment",
+  "durable goods",
+  "factory orders",
+  "housing starts",
+  "building permits",
+  "trade balance",
+  "current account",
+  "rate decision",
+  "interest rate",
+  "cash rate",
+  "retail sales",
+  "michigan",
+  "zEW".toLowerCase(),
+];
+
+const BAD_WHEN_HIGH = ["unemployment", "jobless", "claims"];
+
+function sideFor(event: string): "good" | "bad" | "mixed" {
+  const e = event.toLowerCase();
+  if (BAD_WHEN_HIGH.some((k) => e.includes(k))) return "bad";
+  if (GOOD_WHEN_HIGH.some((k) => e.includes(k))) return "good";
+  return "mixed";
+}
+
+/** Build one playbook per event. */
+export function buildPlaybooks(events: CalendarEvent[]): CalendarPlaybook[] {
+  return events.map((ev, i) => {
+    // The engine's calendar rows carry `importance`; some carry `impact`.
+    const raw = ev as unknown as { time?: string; impact?: string; importance?: string };
+    const currency = String(ev.currency ?? "").toUpperCase();
+    const side = sideFor(String(ev.event ?? ""));
+    const above =
+      side === "good"
+        ? `Above forecast is good for ${currency}.`
+        : side === "bad"
+          ? `Above forecast is bad for ${currency}.`
+          : `No rule for this event. Read the number against ${currency} risk appetite.`;
+    const below =
+      side === "good"
+        ? `Below forecast is bad for ${currency}.`
+        : side === "bad"
+          ? `Below forecast is good for ${currency}.`
+          : `No rule for this event. Watch the price reaction instead.`;
+    return {
+      id: `${ev.date}-${raw.time ?? ""}-${currency}-${i}`,
+      date: ev.date,
+      time: String(raw.time ?? ""),
+      currency,
+      event: String(ev.event ?? ""),
+      impact: String(raw.impact ?? raw.importance ?? "low"),
+      forecast: String(ev.forecast ?? ""),
+      previous: String(ev.previous ?? ""),
+      above: side,
+      above_means: above,
+      below_means: below,
+    };
+  });
+}
+
+/**
+ * High-impact events due within `windowMinutes` from now, per currency.
+ * Returns a map: currency → short line, e.g.
+ *   "USD CPI due 13:30 — no new entry within 15 minutes."
+ */
+export function eventGuards(
+  playbooks: CalendarPlaybook[],
+  now: Date = new Date(),
+  windowMinutes = 60
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const iso = now.toISOString().slice(0, 10);
+
+  for (const pb of playbooks) {
+    if (pb.impact !== "high") continue;
+    if (pb.date !== iso) continue;
+    const [hh, mm] = pb.time.split(":").map((x) => Number(x));
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
+    const due = new Date(now);
+    due.setHours(hh, mm, 0, 0);
+    const minsAway = (due.getTime() - now.getTime()) / 60000;
+    if (minsAway < -15 || minsAway > windowMinutes) continue;
+    const line =
+      minsAway <= 15
+        ? `${pb.currency} ${pb.event} at ${pb.time} — no new entry within 15 minutes of a release.`
+        : `${pb.currency} ${pb.event} at ${pb.time} — high impact, ${Math.round(minsAway)} minutes away.`;
+    if (!out[pb.currency]) out[pb.currency] = line;
+  }
+  return out;
+}

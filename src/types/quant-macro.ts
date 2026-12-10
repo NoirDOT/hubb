@@ -19,6 +19,15 @@ export interface MacroData {
   pillar_attribution?: PillarAttribution[];
   attribution?: Record<string, unknown>;
   data_quality?: MacroDataQuality;
+  /** One plan per calendar event: what above and below the forecast mean. */
+  calendar_playbooks?: CalendarPlaybook[];
+  /** The two cross-market factors every pair flow score reads. */
+  flow_factors?: FlowFactors;
+  /** Published state per pair, plus the state waiting to confirm. */
+  pair_states?: Record<
+    string,
+    { state: 'Continuation' | 'Ranging' | 'Reversal Risk'; pending?: { state: string; count: number } }
+  >;
   _source?: string;
   _generatedAt?: string; // ISO timestamp of when the DB row was last written
   _empty?: boolean;
@@ -100,6 +109,48 @@ export interface PairTicket {
   price_time: string;
   source: 'yahoo';
   warnings: string[];
+  /** Cross-market flow, −99 to +99. Under ±5 reads as Mixed. */
+  flow_score: number;
+  flow_label: 'Bullish flows' | 'Bearish flows' | 'Mixed flows';
+  /** One line per linked market: did it push with the trade this week? */
+  flow_legs: FlowLeg[];
+  /** Continuation / Ranging / Reversal Risk — held for 3 runs before it flips. */
+  state: 'Continuation' | 'Ranging' | 'Reversal Risk';
+  /** Trade / Half size / Wait. */
+  action: 'Trade' | 'Half size' | 'Wait';
+  state_reason: string;
+  /** The state waiting to confirm, and how many runs it has shown. */
+  state_pending: { state: 'Continuation' | 'Ranging' | 'Reversal Risk'; count: number };
+  /** High-impact releases due now that block a new entry. */
+  event_warnings: string[];
+}
+
+export interface FlowLeg {
+  name: string;
+  ticker: string;
+  change_5d_pct: number;
+  pushes: 'with' | 'against' | 'neutral';
+}
+
+export interface FlowFactors {
+  usd: number;
+  risk: number;
+  legs: FlowLeg[];
+  as_of: string;
+}
+
+export interface CalendarPlaybook {
+  id: string;
+  date: string;
+  time: string;
+  currency: string;
+  event: string;
+  impact: string;
+  forecast: string;
+  previous: string;
+  above: 'good' | 'bad' | 'mixed';
+  above_means: string;
+  below_means: string;
 }
 
 export interface Regime {

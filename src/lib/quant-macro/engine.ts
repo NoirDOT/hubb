@@ -39,6 +39,10 @@ import {
 import { buildCentralBanks } from "./central-banks";
 import { computeBestPairs, computePairAnalysis } from "./pair-analysis";
 import { attachPairTickets } from "./pair-ticket";
+import { computeFlowFactors } from "./flow-score";
+import { buildPlaybooks, eventGuards } from "./playbook";
+import type { PairStateLabel, PendingState } from "./pair-state";
+import { db } from "@/lib/db";
 import { computeIntermarket } from "./intermarket";
 import {
   computeFearGreed,
@@ -163,8 +167,25 @@ export async function runMacroPipeline(): Promise<{
     console.log("\n[10] Computing pair analysis...");
     const pairAnalysis = computePairAnalysis(composite, centralBanks, cotDetails);
 
+    // 10b-0. Calendar + playbooks. Needed before the tickets: a high-impact
+    // release blocks a new entry, so the ticket must know about it.
+    console.log("\n[10b] Fetching calendar + playbooks (ForexFactory)...");
+    const calendar = await fetchCalendar();
+    calendarEvents = calendar.length;
+    const playbooks = buildPlaybooks(calendar);
+    const guards = eventGuards(playbooks);
+    console.log(`  [CAL] ${calendar.length} events, ${playbooks.length} playbooks, ${Object.keys(guards).length} live guard(s)`);
+
+    // 10b-1. Cross-market flows (one Yahoo call, 8 linked markets).
+    console.log("\n[10c] Reading cross-market flows...");
+    const flowFactors = await computeFlowFactors();
+    console.log(
+      `  [FLOW] usd ${flowFactors.usd} | risk ${flowFactors.risk} | ${flowFactors.legs.length}/8 markets read`
+    );
+    const previousStates = await loadPreviousPairStates();
+
     // 11b. Trade tickets (price-based entry / stop / target / size)
-    console.log("\n[10b] Building trade tickets (Yahoo 120d prices + ATR)...");
+    console.log("\n[10d] Building trade tickets (Yahoo 120d prices + ATR)...");
     const liveRates: Record<string, number | null> = {};
     for (const ccy of CURRENCIES) {
       liveRates[ccy] =
@@ -177,9 +198,23 @@ export async function runMacroPipeline(): Promise<{
       composite,
       rates: liveRates,
       cotDetails,
+      flowFactors,
+      guards,
+      previousStates,
     });
     const ticketCount = ticketedPairs.filter((p) => p.ticket).length;
     console.log(`  [TICKET] ${ticketCount}/${ticketedPairs.length} pairs have a ticket`);
+
+    // 10e. Publish the state per pair, so the next run can confirm a change.
+    const pairStates: Record<
+      string,
+      { state: PairStateLabel; pending?: PendingState }
+    > = {};
+    for (const p of ticketedPairs) {
+      const t = p.ticket;
+      if (!t) continue;
+      pairStates[t.pair] = { state: t.state, pending: t.state_pending };
+    }
 
     // 12. Intermarket
     console.log("\n[11] Computing intermarket (Yahoo 35d)...");
@@ -205,10 +240,7 @@ export async function runMacroPipeline(): Promise<{
     const news = await fetchNews();
     newsItemsFetched = news.length;
 
-    // 17. Calendar
-    console.log("\n[14] Fetching calendar (ForexFactory)...");
-    const calendar = await fetchCalendar();
-    calendarEvents = calendar.length;
+    // 17. Calendar — already fetched in step 10b (the tickets need it).
 
     // 18. Build economic_data per currency
     console.log("\n[15] Building economic_data per currency...");
@@ -271,6 +303,9 @@ export async function runMacroPipeline(): Promise<{
       intermarket,
       best_pairs: ticketedPairs,
       pair_analysis: pairAnalysis as any,
+      calendar_playbooks: playbooks,
+      flow_factors: flowFactors,
+      pair_states: pairStates,
       _cotSource: cotSource,
       data_quality: {
         fred_key_present: fredApiKeyPresent,
@@ -311,6 +346,9 @@ export async function runMacroPipeline(): Promise<{
       if (t) {
         console.log(
           `     Ticket: entry ${t.entry} stop ${t.stop} target ${t.target} ${t.lots} lots (risk $${t.risk_usd})`
+        );
+        console.log(
+          `     Read: ${t.state} / ${t.action} | flows ${t.flow_score} (${t.flow_label})`
         );
       }
     }
@@ -378,5 +416,28 @@ export async function runMacroPipeline(): Promise<{
       finishedAt: new Date(),
     });
     throw e;
+  }
+}
+
+/**
+ * Reads the states published by the last run, so a new state must confirm on
+ * 3 runs before it replaces the old one. Never throws: an empty map just means
+ * every pair starts fresh.
+ */
+async function loadPreviousPairStates(): Promise<
+  Record<string, { state: PairStateLabel; pending?: PendingState }>
+> {
+  try {
+    const row = await db.qmMacroSnapshot.findUnique({ where: { id: "current" } });
+    if (!row) return {};
+    const payload = JSON.parse(row.payload) as {
+      pair_states?: Record<string, { state: PairStateLabel; pending?: PendingState }>;
+    };
+    return payload.pair_states ?? {};
+  } catch (e: unknown) {
+    console.warn(
+      `  [STATE] previous states not loaded: ${e instanceof Error ? e.message : String(e)}`
+    );
+    return {};
   }
 }

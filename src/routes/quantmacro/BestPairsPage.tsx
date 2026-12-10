@@ -13,6 +13,18 @@ const confidenceBorder: Record<string, string> = {
 
 const MAX_BAR = 60;
 
+const stateBorder: Record<string, string> = {
+  Continuation: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
+  Ranging: "border-border text-muted-foreground",
+  "Reversal Risk": "border-red-500/60 text-red-700 dark:text-red-400",
+};
+
+const actionBorder: Record<string, string> = {
+  Trade: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
+  "Half size": "border-amber-500/60 text-amber-600 dark:text-amber-400",
+  Wait: "border-border text-muted-foreground",
+};
+
 function parsePair(pair: string): {
   direction: string;
   pairCode: string;
@@ -194,6 +206,45 @@ export function BestPairsPage() {
                 </span>
               </div>
 
+              {/* State, action, flows */}
+              {p.ticket && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={cn(
+                        "text-[10px] uppercase tracking-wider px-1.5 py-0.5 border",
+                        stateBorder[p.ticket.state] ?? "border-border text-muted-foreground",
+                      )}
+                    >
+                      {p.ticket.state}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[10px] uppercase tracking-wider px-1.5 py-0.5 border",
+                        actionBorder[p.ticket.action] ?? "border-border text-muted-foreground",
+                      )}
+                    >
+                      {p.ticket.action}
+                    </span>
+                    <span className="text-[10px] font-tabular text-muted-foreground">
+                      flows {p.ticket.flow_score > 0 ? "+" : ""}
+                      {p.ticket.flow_score} · {p.ticket.flow_label}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground leading-relaxed">
+                    {p.ticket.state_reason}
+                  </p>
+                  {p.ticket.event_warnings?.map((w, wi) => (
+                    <p
+                      key={wi}
+                      className="text-[10px] text-amber-600 dark:text-amber-400 leading-relaxed"
+                    >
+                      {w}
+                    </p>
+                  ))}
+                </div>
+              )}
+
               {/* Trade ticket */}
               {p.ticket ? (
                 <div className="border-t border-border pt-3 flex flex-col gap-2">
@@ -265,6 +316,49 @@ export function BestPairsPage() {
                         <li key={di}>{d}</li>
                       ))}
                     </ul>
+                  )}
+
+                  {/* Linked markets as sized bars. Biggest push first. */}
+                  {(p.ticket.flow_legs ?? []).length > 0 && (
+                    <details className="border-t border-border pt-2">
+                      <summary className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer select-none">
+                        What pushes it · 5-day move
+                      </summary>
+                      <div className="flex flex-col gap-1 mt-2">
+                        {[...(p.ticket.flow_legs ?? [])]
+                          .sort(
+                            (a, b) =>
+                              Math.abs(b.change_5d_pct) -
+                              Math.abs(a.change_5d_pct),
+                          )
+                          .map((l) => (
+                            <div key={l.ticker} className="flex items-center gap-2">
+                              <span className="w-20 text-[10px] text-muted-foreground truncate">
+                                {l.name}
+                              </span>
+                              <span className="flex-1 h-2 bg-muted/40">
+                                <span
+                                  className={cn(
+                                    "block h-2",
+                                    l.pushes === "with"
+                                      ? "bg-emerald-500/70"
+                                      : l.pushes === "against"
+                                        ? "bg-red-500/70"
+                                        : "bg-muted-foreground/40",
+                                  )}
+                                  style={{
+                                    width: `${Math.min(100, (Math.abs(l.change_5d_pct) / 1.5) * 100)}%`,
+                                  }}
+                                />
+                              </span>
+                              <span className="w-14 text-right text-[10px] font-tabular text-muted-foreground">
+                                {l.change_5d_pct > 0 ? "+" : ""}
+                                {l.change_5d_pct}%
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    </details>
                   )}
                 </div>
               ) : (

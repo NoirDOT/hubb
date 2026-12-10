@@ -89,6 +89,16 @@ export function CalendarPage() {
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [filtered]);
 
+  // Playbook per event: what a print above and below the forecast means.
+  const playbooks = data?.calendar_playbooks ?? [];
+  const pbMap = useMemo(() => {
+    const m = new Map<string, (typeof playbooks)[number]>();
+    for (const pb of playbooks) {
+      m.set(`${pb.date}|${pb.time}|${pb.currency}|${pb.event}`, pb);
+    }
+    return m;
+  }, [playbooks]);
+
   const highCount = events.filter((e) => e.importance === "high").length;
   const medCount = events.filter((e) => e.importance === "medium").length;
 
@@ -250,9 +260,23 @@ export function CalendarPage() {
                 >
                   {e.currency}
                 </span>
-                <span className="text-sm text-foreground truncate min-w-0">
-                  {e.event}
-                </span>
+                <div className="min-w-0">
+                  <p className="text-sm text-foreground truncate">{e.event}</p>
+                  {(() => {
+                    const pb = pbMap.get(
+                      `${e.date}|${e.time}|${e.currency}|${e.event}`,
+                    );
+                    if (!pb || pb.above === "mixed") return null;
+                    const good = pb.above === "good";
+                    return (
+                      <p className="text-[10px] text-muted-foreground truncate">
+                        Above {e.forecast || "forecast"} is{" "}
+                        {good ? "good" : "bad"} for {e.currency} · below is{" "}
+                        {good ? "bad" : "good"}
+                      </p>
+                    );
+                  })()}
+                </div>
                 <span className="font-tabular text-xs text-muted-foreground text-right">
                   {e.forecast || "—"}
                 </span>
