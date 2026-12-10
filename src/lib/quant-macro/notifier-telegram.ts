@@ -342,8 +342,14 @@ function sectionSetups(data: NormalizedData): string {
         safeFloat(base?.policy_rate, 0) - safeFloat(quote?.policy_rate, 0);
       carryStr = `Carry: \`${carry >= 0 ? "+" : ""}${carry.toFixed(2)}%\``;
     }
+    const tk = p.ticket;
+    const ticketLine = tk
+      ? `\n└ ${tk.state} / ${tk.action} · flows ${tk.flow_score >= 0 ? "+" : ""}${tk.flow_score}` +
+        `\n└ Entry \`${tk.entry}\` Stop \`${tk.stop}\` Target \`${tk.target}\`` +
+        ` · ${tk.lots >= 0.01 ? `${tk.lots.toFixed(2)} lots` : `${tk.units} units`} · $${tk.risk_usd.toFixed(0)} risk`
+      : "";
     lines.push(
-      `${icon} *${ps}* \\[${conf}\\] Δ\`${diff}\` ${carryStr}\n└ _${note}_`
+      `${icon} *${ps}* \\[${conf}\\] Δ\`${diff}\` ${carryStr}\n└ _${note}_${ticketLine}`
     );
   }
   return lines.join("\n\n");

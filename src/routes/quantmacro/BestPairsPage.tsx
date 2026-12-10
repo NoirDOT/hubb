@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { BestPair, MacroData } from "@/types/quant-macro";
 import { cn } from "@/lib/utils";
+import backtest from "@/data/state_flow_backtest.json";
 
 const confidenceBorder: Record<string, string> = {
   High: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
@@ -46,6 +47,40 @@ function scoreColor(v: number): string {
   return "text-foreground";
 }
 
+interface BacktestRow {
+  trades: number;
+  win_rate: number;
+  avg_r: number;
+  profit_factor: number;
+  p_value: number;
+}
+
+interface BacktestMode {
+  trades: number;
+  avg_r: number;
+  win_rate: number;
+  profit_factor: number;
+  significance: { p_value: number };
+  window: { start: string; end: string };
+  variants: Record<string, BacktestRow>;
+}
+
+const BT = backtest as unknown as Record<string, BacktestMode>;
+
+/** Every filter variant from both entry modes, flattened for the proof table. */
+function proofRows(): Array<BacktestRow & { label: string }> {
+  const out: Array<BacktestRow & { label: string }> = [];
+  for (const mode of ["market", "pullback"]) {
+    const m = BT[mode];
+    if (!m?.variants) continue;
+    for (const [k, v] of Object.entries(m.variants)) {
+      if (k === "all") continue;
+      out.push({ ...v, label: `${mode === "market" ? "Market" : "Pullback"} · ${k}` });
+    }
+  }
+  return out;
+}
+
 function fmtPrice(v: number | undefined, pairCode: string): string {
   if (v == null || !Number.isFinite(v)) return "—";
   return v.toFixed(pairCode.endsWith("/JPY") ? 3 : 5);
@@ -55,7 +90,44 @@ export function BestPairsPage() {
   const [data, setData] = useState<MacroData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "sample">("sample");
+  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">(
+    "sample",
+  );
+  const [logState, setLogState] = useState<Record<string, "busy" | "done" | "error">>({});
+
+  /** Send one ticket to the trade journal (EdgeLog). */
+  async function logTrade(p: BestPair) {
+    const t = p.ticket;
+    if (!t) return;
+    const m = (p.pair ?? "").match(/^(Long|Short)\s+(.+)$/);
+    if (!m) return;
+    const [base, quote] = m[2].split("/");
+    const key = p.pair ?? "";
+    setLogState((s) => ({ ...s, [key]: "busy" }));
+    try {
+      const res = await fetch("/api/edgelog/trades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: `${base}${quote}`,
+          direction: m[1] === "Long" ? "buy" : "sell",
+          lots: t.action === "Half size" ? t.lots / 2 : t.lots,
+          entry: t.entry,
+          sl: t.stop,
+          tp: t.target,
+          status: "open",
+          openTime: new Date().toISOString(),
+          setup: "Quant Macro",
+          tradeType: "live",
+          tags: ["quant-macro"],
+          notes: `${m[1]} ${m[2]} \u00b7 score diff ${(p.score_diff ?? 0).toFixed(1)} \u00b7 ${t.state} / ${t.action} \u00b7 flows ${t.flow_score > 0 ? "+" : ""}${t.flow_score} (${t.flow_label}) \u00b7 ${t.state_reason}`,
+        }),
+      });
+      setLogState((s) => ({ ...s, [key]: res.ok ? "done" : "error" }));
+    } catch {
+      setLogState((s) => ({ ...s, [key]: "error" }));
+    }
+  }
 
   async function loadData() {
     setLoading(true);
@@ -65,7 +137,13 @@ export function BestPairsPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json as MacroData);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(
+        json._source === "live"
+          ? "live"
+          : json._source === "snapshot"
+            ? "snapshot"
+            : "sample",
+      );
     } catch {
       setError(true);
     } finally {
@@ -123,6 +201,12 @@ export function BestPairsPage() {
   }
 
   const pairs = data.best_pairs ?? [];
+  const counts = { Trade: 0, "Half size": 0, Wait: 0, blocked: 0 };
+  for (const p of pairs) {
+    if (!p.ticket) continue;
+    counts[p.ticket.action] += 1;
+    if ((p.ticket.event_warnings ?? []).length > 0) counts.blocked += 1;
+  }
 
   return (
     <div className="p-6 max-w-5xl">
@@ -138,6 +222,10 @@ export function BestPairsPage() {
             <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
               Live data
             </span>
+          ) : dataSource === "snapshot" ? (
+            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-sky-500/40 text-sky-600 dark:text-sky-400">
+              Saved run · {data.timestamp}
+            </span>
           ) : (
             <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
               Sample data
@@ -146,10 +234,95 @@ export function BestPairsPage() {
         </div>
       </div>
 
-      <p className="text-sm text-muted-foreground mb-5">
+      <p className="text-sm text-muted-foreground mb-4">
         Top FX setups ranked by composite score differential. Regime-aware
         filtering applied.
       </p>
+
+      <details className="border border-border bg-card mb-5">
+        <summary className="px-4 py-3 text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer select-none">
+          Proof · how the rule did on 3 years of history
+        </summary>
+        <div className="px-4 pb-4 flex flex-col gap-3">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                <th className="py-1 font-normal">Filter</th>
+                <th className="py-1 font-normal text-right">Trades</th>
+                <th className="py-1 font-normal text-right">Win</th>
+                <th className="py-1 font-normal text-right">Avg R</th>
+                <th className="py-1 font-normal text-right">PF</th>
+                <th className="py-1 font-normal text-right">p</th>
+              </tr>
+            </thead>
+            <tbody className="font-tabular">
+              {proofRows().map((r) => (
+                <tr key={r.label} className="border-t border-border/60">
+                  <td className="py-1 text-muted-foreground">{r.label}</td>
+                  <td className="py-1 text-right">{r.trades}</td>
+                  <td className="py-1 text-right">
+                    {(r.win_rate * 100).toFixed(0)}%
+                  </td>
+                  <td
+                    className={cn(
+                      "py-1 text-right",
+                      Math.abs(r.avg_r) < 0.005
+                        ? "text-muted-foreground"
+                        : r.avg_r > 0
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-red-700 dark:text-red-400",
+                    )}
+                  >
+                    {Math.abs(r.avg_r) < 0.005
+                      ? "0.00"
+                      : `${r.avg_r > 0 ? "+" : ""}${r.avg_r.toFixed(2)}`}
+                  </td>
+                  <td className="py-1 text-right">{r.profit_factor.toFixed(2)}</td>
+                  <td className="py-1 text-right text-muted-foreground">
+                    {r.p_value.toFixed(2)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            One position at a time. Costs charged. A p value under 0.05 means
+            the result is unlikely to be luck. No row reaches that level, so no
+            filter is proven. Treat these trades as a guide, not a guarantee.
+            The test runs every 5 trading days, so a state takes 3 runs (about 15
+            days) to confirm — slower than the daily live engine.
+          </p>
+        </div>
+      </details>
+
+      <div className="border border-border bg-card px-4 py-3 mb-5 flex flex-wrap gap-x-6 gap-y-1 text-xs">
+        <span>
+          <span className="font-tabular font-medium text-emerald-700 dark:text-emerald-400">
+            {counts.Trade}
+          </span>{" "}
+          <span className="text-muted-foreground">to trade</span>
+        </span>
+        <span>
+          <span className="font-tabular font-medium text-amber-600 dark:text-amber-400">
+            {counts["Half size"]}
+          </span>{" "}
+          <span className="text-muted-foreground">at half size</span>
+        </span>
+        <span>
+          <span className="font-tabular font-medium text-foreground">
+            {counts.Wait}
+          </span>{" "}
+          <span className="text-muted-foreground">to wait on</span>
+        </span>
+        {counts.blocked > 0 && (
+          <span>
+            <span className="font-tabular font-medium text-amber-600 dark:text-amber-400">
+              {counts.blocked}
+            </span>{" "}
+            <span className="text-muted-foreground">blocked by news</span>
+          </span>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {pairs.map((p, idx) => {
@@ -317,6 +490,37 @@ export function BestPairsPage() {
                       ))}
                     </ul>
                   )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => logTrade(p)}
+                      disabled={
+                        logState[p.pair ?? ""] === "busy" ||
+                        logState[p.pair ?? ""] === "done"
+                      }
+                      className={cn(
+                        "text-[10px] uppercase tracking-wider border px-2 py-1 transition-colors",
+                        logState[p.pair ?? ""] === "done"
+                          ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400"
+                          : logState[p.pair ?? ""] === "error"
+                            ? "border-red-500/40 text-red-700 dark:text-red-400"
+                            : "border-border text-muted-foreground hover:text-foreground hover:border-foreground",
+                      )}
+                    >
+                      {logState[p.pair ?? ""] === "busy"
+                        ? "Saving..."
+                        : logState[p.pair ?? ""] === "done"
+                          ? "In journal"
+                          : logState[p.pair ?? ""] === "error"
+                            ? "Not saved \u00b7 retry"
+                            : "Log this trade"}
+                    </button>
+                    {logState[p.pair ?? ""] === "error" && (
+                      <span className="text-[10px] text-muted-foreground">
+                        Sign in as admin to save.
+                      </span>
+                    )}
+                  </div>
 
                   {/* Linked markets as sized bars. Biggest push first. */}
                   {(p.ticket.flow_legs ?? []).length > 0 && (

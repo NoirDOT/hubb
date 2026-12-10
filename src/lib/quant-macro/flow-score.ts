@@ -182,6 +182,52 @@ export async function computeFlowFactors(): Promise<FlowFactors> {
   };
 }
 
+/** The linked markets, for callers that need the same table (backtest). */
+export const FLOW_MARKETS = MARKETS;
+
+/**
+ * Same factors as computeFlowFactors(), but from candles already in memory.
+ * Used by the backtest, where the price history is read once for the whole
+ * window and each date is scored on its own.
+ *
+ * `idxByTicker` is the last candle index usable on that date. -1 = no data.
+ */
+export function flowFactorsAt(
+  candlesByTicker: Record<string, MarketCandle[]>,
+  idxByTicker: Record<string, number>
+): { usd: number; risk: number; legs: FlowLeg[]; as_of: string } {
+  let usd = 0;
+  let risk = 0;
+  let asOf = "";
+  const legs: FlowLeg[] = [];
+
+  for (const m of MARKETS) {
+    const candles = candlesByTicker[m.ticker] ?? [];
+    const idx = idxByTicker[m.ticker] ?? -1;
+    if (idx < LOOKBACK_5D || idx >= candles.length) continue;
+    const z = normalizedMove(candles.slice(0, idx + 1));
+    if (z == null) continue;
+    const push = z * m.sign * m.weight;
+    if (m.factor === "usd") usd += push;
+    else risk += push;
+
+    if (!asOf) {
+      asOf = new Date(candles[idx].timestamp * 1000).toISOString().slice(0, 10);
+    }
+    legs.push({
+      name: m.name,
+      ticker: m.ticker,
+      change_5d_pct: round(
+        (candles[idx].close / candles[idx - LOOKBACK_5D].close - 1) * 100,
+        2
+      ),
+      pushes: "neutral",
+    });
+  }
+
+  return { usd: round(clamp(usd), 3), risk: round(clamp(risk), 3), legs, as_of: asOf };
+}
+
 /** One currency's push from the two factors, in [−1, +1]. */
 function strength(ccy: string, factors: FlowFactors): number {
   const u = USD_BETA[ccy] ?? 0;

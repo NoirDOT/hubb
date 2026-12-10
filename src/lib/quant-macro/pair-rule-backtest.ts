@@ -38,6 +38,9 @@ import {
 } from "./constants";
 import { ATR_PERIOD, EST_COST_PIPS_CROSS, EST_COST_PIPS_USD_QUOTED, STOP_ATR, TARGET_ATR } from "./pair-ticket";
 import { mean, std, tTestOneSample } from "./backtest-helpers";
+import { FLOW_MARKETS, flowFactorsAt, pairFlow } from "./flow-score";
+import { readPairState } from "./pair-state";
+import type { PairStateLabel, PendingState } from "./pair-state";
 
 const FRED_BASE = "https://api.stlouisfed.org/fred/series/observations";
 const HISTORY_DAYS = 3 * 365;
@@ -96,6 +99,23 @@ export interface PairRuleTrade {
   hold_days: number;
   /** Limit price for a pullback entry; null for a market entry. */
   entry_limit: number | null;
+  /** State read on the signal day (same rule as the live engine). */
+  state: PairStateLabel;
+  action: "Trade" | "Half size" | "Wait";
+  flow_score: number;
+  flow_label: string;
+  trend_20d_pct: number;
+}
+
+/** Simple trade statistics for one rule variant. */
+export interface VariantStats {
+  trades: number;
+  win_rate: number;
+  avg_r: number;
+  total_r: number;
+  profit_factor: number;
+  p_value: number;
+  note: string;
 }
 
 export interface PairRuleBacktest {
@@ -134,6 +154,10 @@ export interface PairRuleBacktest {
   cost_pips_cross: number;
   by_pair: Record<string, { trades: number; wins: number; avg_r: number }>;
   by_year: Record<string, { trades: number; avg_r: number }>;
+  /** Same trades, split by the state / action rule. */
+  by_state: Record<string, VariantStats>;
+  /** Filters tested on the same trade list. */
+  variants: Record<string, VariantStats>;
   /** Is the average R different from 0, or is it noise? */
   significance: {
     t_stat: number;
@@ -311,6 +335,46 @@ export async function runPairRuleBacktest(
   const start = dates[0];
   const end = dates[dates.length - 1];
 
+  // ── cross-market history for the flow score ──────────────────────────────
+  // Same 8 markets as the live engine. Read once for the whole window, then
+  // each signal date is scored with candles up to that date only.
+  let flowMap: Record<string, MarketCandle[]> = {};
+  try {
+    flowMap = await fetchYahooMulti(
+      FLOW_MARKETS.map((m) => m.ticker),
+      { period1, period2, interval: "1d" }
+    );
+  } catch (e: unknown) {
+    warnings.push(
+      `Cross-market prices failed (${e instanceof Error ? e.message : String(e)}) — flow score is 0 for all trades.`
+    );
+  }
+  const flowLegsLoaded = FLOW_MARKETS.filter(
+    (m) => (flowMap[m.ticker] ?? []).length > 60
+  ).length;
+  if (flowLegsLoaded < FLOW_MARKETS.length) {
+    warnings.push(
+      `Only ${flowLegsLoaded}/${FLOW_MARKETS.length} linked markets have price history — flow score is weaker than live.`
+    );
+  }
+
+  /** Last candle index whose date is at or before `date`. -1 when none. */
+  function lastIdxAtOrBefore(candles: MarketCandle[], date: string): number {
+    let lo = 0;
+    let hi = candles.length - 1;
+    let best = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (dayStr(candles[mid].timestamp) <= date) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
+
   // ── policy rates from FRED (no Prisma, no cache) ────────────────────────
   const rateObs: Record<string, Obs[]> = {};
   await Promise.all(
@@ -443,6 +507,9 @@ export async function runPairRuleBacktest(
 
   // ── simulate ─────────────────────────────────────────────────────────────
   const trades: PairRuleTrade[] = [];
+  // Last published state per pair side, so a change must confirm on 3 runs.
+  // The test runs every 5 trading days, so a confirmation takes 3 runs.
+  const prevStates: Record<string, { state: PairStateLabel; pending?: PendingState }> = {};
   const signalThreshold = PAIR_CONF_MEDIUM_DIFF;
   let signals = 0;
   let i = SIGNAL_WARMUP;
@@ -484,6 +551,36 @@ export async function runPairRuleBacktest(
       continue;
     }
     signals++;
+
+    // ── flow + state read on the signal day ─────────────────────────────
+    // No look-ahead: only candles dated at or before the signal day are used.
+    const idxNow: Record<string, number> = {};
+    for (const m of FLOW_MARKETS) {
+      idxNow[m.ticker] = lastIdxAtOrBefore(flowMap[m.ticker] ?? [], signalDate);
+    }
+    const factors = flowFactorsAt(flowMap, idxNow);
+    const direction: "Long" | "Short" = bestLong ? "Long" : "Short";
+    const flow = pairFlow(bestPair.base, bestPair.quote, direction, {
+      ...factors,
+      as_of: signalDate,
+    });
+    const close20 = sigIdx >= 20 ? bestPair.candles[sigIdx - 20].close : NaN;
+    const trend20 =
+      Number.isFinite(close20) && close20 > 0
+        ? (bestPair.candles[sigIdx].close / close20 - 1) * 100
+        : 0;
+    const stateKey = `${bestPair.base}/${bestPair.quote}/${direction}`;
+    const stateRead = readPairState({
+      direction,
+      gapPoints: bestDiff,
+      trend20dPct: trend20,
+      flowScore: flow.score,
+      previous: prevStates[stateKey],
+    });
+    prevStates[stateKey] = {
+      state: stateRead.state,
+      pending: stateRead.pending,
+    };
 
     // ── entry fill ───────────────────────────────────────────────────────
     // Market: next day's open. Pullback: a limit 0.5 ATR back from the signal
@@ -586,6 +683,11 @@ export async function runPairRuleBacktest(
       diff_points: round(Math.abs(bestDiff), 1),
       hold_days: exitIdx - fillIdx,
       entry_limit: entryLimit == null ? null : round(entryLimit, 5),
+      state: stateRead.state,
+      action: stateRead.action,
+      flow_score: flow.score,
+      flow_label: flow.label,
+      trend_20d_pct: round(trend20, 1),
     });
 
     // Jump past the exit so trades never overlap.
@@ -673,6 +775,61 @@ export async function runPairRuleBacktest(
           : `Average ${round(meanR, 3)}R is not distinguishable from 0 at 5% — treat as no proven edge.`,
   };
 
+  // ── does the state / action filter make the rule better? ─────────────────
+  // Same trades, different filters. A filter that keeps only some trades is
+  // honest here: the rule already takes one trade at a time, so removing a
+  // trade never moves another trade's entry or exit.
+  function variantStats(subset: PairRuleTrade[]): VariantStats {
+    if (subset.length === 0) {
+      return {
+        trades: 0,
+        win_rate: 0,
+        avg_r: 0,
+        total_r: 0,
+        profit_factor: 0,
+        p_value: 1,
+        note: "No trades passed this filter.",
+      };
+    }
+    const wr = subset.filter((x) => x.r > 0);
+    const gw = wr.reduce((s, x) => s + x.r, 0);
+    const gl = subset.filter((x) => x.r <= 0).reduce((s, x) => s + x.r, 0);
+    const avg = subset.reduce((s, x) => s + x.r, 0) / subset.length;
+    const tt = tTestOneSample(subset.map((x) => x.r), 0);
+    return {
+      trades: subset.length,
+      win_rate: round(wr.length / subset.length, 3),
+      avg_r: round(avg, 3),
+      total_r: round(subset.reduce((s, x) => s + x.r, 0), 2),
+      profit_factor: gl < 0 ? round(gw / Math.abs(gl), 2) : gw > 0 ? 99 : 0,
+      p_value: round(tt.pValue, 4),
+      note:
+        subset.length < 20
+          ? `Only ${subset.length} trades — too few to call an edge.`
+          : tt.pValue < 0.05
+            ? `Average ${round(avg, 3)}R is different from 0 at 5%.`
+            : `Average ${round(avg, 3)}R is not distinguishable from 0 at 5%.`,
+    };
+  }
+
+  const byState: Record<string, VariantStats> = {};
+  for (const s of Array.from(new Set(trades.map((x) => x.state)))) {
+    byState[s] = variantStats(trades.filter((x) => x.state === s));
+  }
+  for (const a of Array.from(new Set(trades.map((x) => x.action)))) {
+    byState[`${a} (action)`] = variantStats(trades.filter((x) => x.action === a));
+  }
+
+  const variants: Record<string, VariantStats> = {
+    all: variantStats(trades),
+    "no Wait": variantStats(trades.filter((x) => x.action !== "Wait")),
+    "Trade only": variantStats(trades.filter((x) => x.action === "Trade")),
+    "Continuation": variantStats(trades.filter((x) => x.state === "Continuation")),
+    "flow >= +10": variantStats(trades.filter((x) => x.flow_score >= 10)),
+    "flow <= -10": variantStats(trades.filter((x) => x.flow_score <= -10)),
+    "Reversal Risk": variantStats(trades.filter((x) => x.state === "Reversal Risk")),
+  };
+
   return {
     generated_at: new Date().toISOString(),
     window: { start, end, trading_days: dates.length },
@@ -716,6 +873,8 @@ export async function runPairRuleBacktest(
     cost_pips_cross: EST_COST_PIPS_CROSS,
     by_pair: byPair,
     by_year: byYear,
+    by_state: byState,
+    variants,
     significance,
     assumptions: [
       cotUsed
@@ -738,6 +897,10 @@ export async function runPairRuleBacktest(
       opts.invertDirection
         ? `DIAGNOSTIC RUN: direction is flipped on purpose, to test whether the ranking is inverted.`
         : `Direction follows the sign of the composite gap.`,
+      `State and flow use the same fixed rules as the live engine: 20-day trend vs the gap, and the 8-market flow score.`,
+      `A state change must confirm on 3 runs. The test reads a run every ${REBALANCE_DAYS} trading days, so a confirmation takes about ${REBALANCE_DAYS * 3} trading days. The live engine runs daily and confirms in 3 days.`,
+      `The state is only recorded on days that produced a trade, so the test reads fewer runs than the live engine does.`,
+      `A flow score of ${flowLegsLoaded < FLOW_MARKETS.length ? `only ${flowLegsLoaded}/8 markets` : "8/8 markets"} is used on the signal day, never later data.`,
       `Yahoo FX daily candles are indicative mid prices, not a broker feed.`,
     ],
     warnings,

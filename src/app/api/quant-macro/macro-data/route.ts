@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getMacroSnapshot, saveMacroSnapshot } from "@/lib/quant-macro/persist";
 import { sampleMacroPayload } from "./sample";
+import bundledSnapshot from "@/data/macro_last_live.json";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,19 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     let snapshot = await getMacroSnapshot();
+
+    // A fresh deploy has no DB row. If a real pipeline run was committed as
+    // `src/data/macro_last_live.json`, serve that instead of made-up sample
+    // data. It is labelled "snapshot", never "live", because the date is older.
+    const bundled = bundledSnapshot as { timestamp?: string } | null;
+    if (!snapshot && bundled && typeof bundled.timestamp === "string") {
+      return NextResponse.json({
+        ...bundled,
+        _source: "snapshot",
+        _generatedAt: bundled.timestamp,
+      });
+    }
+
     if (!snapshot) {
       // No snapshot — seed sample data, then read it back.
       await saveMacroSnapshot(sampleMacroPayload(), "sample");

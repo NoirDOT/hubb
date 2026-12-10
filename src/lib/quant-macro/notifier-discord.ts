@@ -468,11 +468,20 @@ function buildSetups(data: NormalizedData): DiscordEmbed {
           : extractRate(cbs, quote) - extractRate(cbs, base);
     }
     const icon = pairStr.includes("Long") ? "🟢" : "🔴";
+    // Ticket: entry / stop / target / size, plus the state and flow read, so
+    // the alert can be acted on without opening the app.
+    const tk = p.ticket;
+    const ticketLine = tk
+      ? `\n└ ${tk.state} / ${tk.action} · flows ${tk.flow_score >= 0 ? "+" : ""}${tk.flow_score}` +
+        `\n└ Entry \`${tk.entry}\` Stop \`${tk.stop}\` Target \`${tk.target}\`` +
+        ` · ${tk.lots >= 0.01 ? `${tk.lots.toFixed(2)} lots` : `${tk.units} units`} · $${tk.risk_usd.toFixed(0)} risk`
+      : "";
     lines.push(
       `${icon} **${pairStr} \`[H4/H1 Execution]\`** | ${p.confidence || "Medium"} Confidence\n` +
         `└ Score Δ: \`+${p.score_diff ?? 0}\` | Carry Δ: \`${carry >= 0 ? "+" : ""}${carry.toFixed(
           2
-        )}%\``
+        )}%\`` +
+        ticketLine
     );
   }
   return {
