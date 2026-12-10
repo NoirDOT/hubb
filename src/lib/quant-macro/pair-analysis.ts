@@ -18,7 +18,13 @@
 //   bias: diff > 0.15 → Buy, diff < -0.15 → Sell, else Hold.
 //   note: rate-gap + CB bias + COT crowding note.
 
-import { MAJOR_PAIRS } from "./constants";
+import {
+  BIAS_THRESHOLD,
+  MAJOR_PAIRS,
+  PAIR_CONF_HIGH_DIFF,
+  PAIR_CONF_MEDIUM_DIFF,
+  PAIR_STRONG_DIFF,
+} from "./constants";
 import type {
   BestPair,
   CentralBank,
@@ -66,8 +72,8 @@ export function computeBestPairs(
     const baseCrow = cotDetails[base]?.crowded ?? false;
 
     let conf: BestPair["confidence"];
-    if (Math.abs(diff) >= 20 && cotDiff * diff > 0) conf = "High";
-    else if (Math.abs(diff) >= 10) conf = "Medium";
+    if (Math.abs(diff) >= PAIR_CONF_HIGH_DIFF && cotDiff * diff > 0) conf = "High";
+    else if (Math.abs(diff) >= PAIR_CONF_MEDIUM_DIFF) conf = "Medium";
     else conf = "Low";
 
     if (baseCrow) conf = "Low"; // crowded positioning reduces confidence
@@ -76,7 +82,7 @@ export function computeBestPairs(
     const pair = `${base}/${quote}`;
 
     let note = "Monitor for confirmation";
-    if (Math.abs(diff) >= 25) {
+    if (Math.abs(diff) >= PAIR_STRONG_DIFF) {
       note = "Strong signal — await price confirmation";
     } else if (baseCrow) {
       note = `Watch ${base} COT crowding — contrarian risk`;
@@ -127,8 +133,8 @@ export function computePairAnalysis(
     else label = "Bearish";
 
     let bias: PairAnalysis["bias"];
-    if (diff > 0.15) bias = "Buy";
-    else if (diff < -0.15) bias = "Sell";
+    if (diff > BIAS_THRESHOLD) bias = "Buy";
+    else if (diff < -BIAS_THRESHOLD) bias = "Sell";
     else bias = "Hold";
 
     const bc = cbMap[base];

@@ -14,6 +14,7 @@ import type {
   MacroData,
   NewsItem,
   PairAnalysis,
+  PairTicket,
   PillarAttribution,
   Regime,
   RiskSentiment,
@@ -34,6 +35,7 @@ export type {
   MacroData as MacroDataPayload,
   NewsItem,
   PairAnalysis,
+  PairTicket,
   PillarAttribution,
   Regime,
   RiskSentiment,
@@ -100,6 +102,19 @@ export interface CurrencyDetails {
   yield10y: number;
 }
 
+/**
+ * Where one fundamentals field came from.
+ *   - "fred"     live or cached FRED observation
+ *   - "fallback" hardcoded KNOWN_RATES / LAST_MOVE value (stale — never trade on it)
+ *   - "missing"  no value at all
+ */
+export type CurrencyFieldSource = "fred" | "fallback" | "missing";
+
+/** Field provenance for one currency. */
+export type CurrencyFieldSources = Partial<
+  Record<keyof CurrencyDetails, CurrencyFieldSource>
+>;
+
 export type DetailsMap = Record<string, Partial<CurrencyDetails>>;
 
 /** Output of `computeRegime()`. */
@@ -134,8 +149,11 @@ export interface MacroFundamentalsResult {
   monetary_sc: Record<string, number>;
   inflation_sc: Record<string, number>;
   growth_sc: Record<string, number>;
-  liquidity_sc: Record<string, number>;
   details: DetailsMap;
+  /** Per-currency, per-field provenance so callers can label stale data. */
+  sources: Record<string, CurrencyFieldSources>;
+  /** Plain-text warnings about stale or missing inputs. Empty when all live. */
+  warnings: string[];
 }
 
 /** Bias labels used in pair_analysis notes. */

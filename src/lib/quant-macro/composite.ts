@@ -1,31 +1,27 @@
-// ─── Composite score + macro fundamentals (5-pillar model) ─────────────────
+// ─── Composite score + macro fundamentals (4-pillar model) ─────────────────
 //
 // Faithful port of:
 //   - `compute_macro_fundamentals()` (Python lines 631-681)
 //   - `build_composite()`            (Python lines 686-702)
 //   - `compute_momentum_scores()`    (Python lines 388-413)
-//   - `compute_commodity_scores()`    (Python lines 415-437)
+//   - `compute_commodity_scores()`   (Python lines 415-437)
 //
-// 5-pillar weights:
-//   monetary: 0.28, inflation: 0.22, growth: 0.20, liquidity: 0.15, sentiment: 0.15
+// Pillar weights (sum = 1.0):
+//   monetary: 0.28/0.85, inflation: 0.22/0.85, growth: 0.20/0.85,
+//   sentiment: 0.15/0.85
+//
+// The old "liquidity" pillar (weight 0.15) is gone: it was always 0.0 because
+// there is no live liquidity series for all 8 currencies. See constants.ts.
 //
 // Per-currency composite = weighted sum of:
-//   c_m = monetary  * 0.28
-//   c_i = inflation * 0.22
-//   c_g = growth    * 0.20
-//   c_l = liquidity * 0.15   (always 0.0 — no live liquidity data source; see
-//                             COMPOSITE_EFFECTIVE_MAX below)
-//   c_s = (cot*0.5 + mom*0.5) * 0.15
+//   c_m = monetary  * w.monetary
+//   c_i = inflation * w.inflation
+//   c_g = growth    * w.growth
+//   c_s = (cot*0.5 + mom*0.5) * w.sentiment
 //
-// Because liquidity never contributes, the composite's real ceiling is
-// 1 - 0.15 = 0.85, not 1.0 — two currencies that differ only in liquidity
-// conditions are indistinguishable to this engine. COMPOSITE_EFFECTIVE_MAX
-// makes that explicit instead of leaving it to be rediscovered by reading
-// this comment; it does NOT rescale composite scores (several thresholds
-// elsewhere assume the current 0-to-0.85 range, and silently changing that
-// range would shift what "bullish" means without those thresholds moving
-// with it) — it's exposed for callers that want to normalize for display.
-export const COMPOSITE_EFFECTIVE_MAX = 1 - PILLAR_WEIGHTS.liquidity;
+// Composite range is now -1 to +1 with a real ceiling of 1.0.
+
+export const COMPOSITE_EFFECTIVE_MAX = 1.0;
 
 import {
   CURRENCIES,
@@ -40,12 +36,24 @@ import { fetchYahooMulti } from "./yahoo-fetch";
 import type {
   CompositeResult,
   CurrencyDetails,
+  CurrencyFieldSources,
   DetailsMap,
   FredDataMap,
   FredObservation,
   FredSeries,
   MacroFundamentalsResult,
 } from "./types";
+
+/** Every fundamentals field we track provenance for. */
+const DETAIL_FIELDS: Array<keyof CurrencyDetails> = [
+  "current_rate",
+  "policy_path_3m",
+  "cpi_yoy",
+  "unemp",
+  "unemp_chg_6m",
+  "gdp_yoy",
+  "yield10y",
+];
 
 // ─── helpers ──────────────────────────────────────────────────────────────
 
@@ -106,20 +114,24 @@ function findClosestIndex(
 // ─── computeMacroFundamentals (port of Python lines 631-681) ────────────
 //
 // Per currency: extract current_rate, policy_path_3m, cpi_yoy, unemp,
-// unemp_chg_6m, gdp_yoy, yield10y from FRED. Fallback to KNOWN_RATES and
-// LAST_MOVE * 0.25 when FRED data is empty.
+// unemp_chg_6m, gdp_yoy, yield10y from FRED. When FRED data is empty the
+// hardcoded KNOWN_RATES / LAST_MOVE values are still filled in for display,
+// but they are tagged as "fallback" in `sources`, listed in `warnings`, and
+// give a monetary score of 0 — they never count as live data.
 export async function computeMacroFundamentals(
   fredData: FredDataMap
 ): Promise<MacroFundamentalsResult> {
   const monetarySc: Record<string, number> = {};
   const inflationSc: Record<string, number> = {};
   const growthSc: Record<string, number> = {};
-  const liquiditySc: Record<string, number> = {};
   const details: DetailsMap = {};
+  const sources: Record<string, CurrencyFieldSources> = {};
+  const warnings: string[] = [];
 
   for (const ccy of CURRENCIES) {
     const d = fredData[ccy] || {};
     const det: Partial<CurrencyDetails> = {};
+    const src: CurrencyFieldSources = {};
 
     // ── policy path / current rate (BUG 3 fix: from official CB rate series) ──
     const rateSeries = d.rate;
@@ -127,11 +139,13 @@ export async function computeMacroFundamentals(
       const lastVal = safeLastValue(rateSeries);
       if (lastVal != null) {
         det.current_rate = round(lastVal, 2);
+        src.current_rate = "fred";
       } else {
         det.current_rate = KNOWN_RATES[ccy] ?? 0;
+        src.current_rate = "fallback";
       }
 
-      // policy_path_3m = current - (closest value to 3 months ago)
+      // policy_path_3m = current - (closest value to 3 months ago) in percentage points
       const lastObs = rateSeries[rateSeries.length - 1];
       const lastMs = new Date(lastObs.date).getTime();
       const threeMonthsAgoMs = lastMs - 3 * 30 * 24 * 60 * 60 * 1000; // ~3 months
@@ -139,12 +153,16 @@ export async function computeMacroFundamentals(
       if (idx >= 0) {
         const back = rateSeries[idx].value;
         det.policy_path_3m = round(lastVal! - back, 3);
+        src.policy_path_3m = "fred";
       } else {
         det.policy_path_3m = (LAST_MOVE[ccy] ?? 0) * 0.25;
+        src.policy_path_3m = "fallback";
       }
     } else {
       det.current_rate = KNOWN_RATES[ccy] ?? 0;
       det.policy_path_3m = (LAST_MOVE[ccy] ?? 0) * 0.25;
+      src.current_rate = "fallback";
+      src.policy_path_3m = "fallback";
     }
 
     // ── CPI YoY (BUG 2 fix: 1y lookback for both quarterly & monthly) ──
@@ -202,21 +220,50 @@ export async function computeMacroFundamentals(
       }
     }
 
+    // ── Provenance for the remaining fields ──
+    // Nothing below writes a substitute value: a field is either a FRED
+    // observation or it stays undefined ("missing"). The loop only records
+    // which of the two happened, and keeps the fallback flags set above.
+    for (const f of DETAIL_FIELDS) {
+      if (!src[f]) src[f] = det[f] != null ? "fred" : "missing";
+    }
+
     details[ccy] = det;
+    sources[ccy] = src;
 
     // ── Scores ──
-    monetarySc[ccy] = clamp((det.policy_path_3m ?? 0) / 0.5);
+    // A hardcoded rate is not a live rate. Scoring the KNOWN_RATES fallback
+    // would put stale numbers into the composite and into every pair ranked
+    // from it, so a non-live rate contributes nothing here and is reported
+    // in `warnings` instead.
+    const rateIsLive =
+      src.current_rate === "fred" && src.policy_path_3m === "fred";
+    monetarySc[ccy] = rateIsLive
+      ? clamp((det.policy_path_3m ?? 0) / 0.5)
+      : 0;
+    if (!rateIsLive) {
+      warnings.push(
+        `${ccy}: policy rate is not live FRED data (${src.current_rate}/${src.policy_path_3m}). ` +
+          `Monetary pillar set to 0 for ${ccy}.`
+      );
+    }
     inflationSc[ccy] = clamp(((det.cpi_yoy ?? 2.0) - 2.0) / 4.0);
+    if (src.cpi_yoy === "missing") {
+      warnings.push(`${ccy}: CPI YoY missing. Inflation pillar treated as neutral.`);
+    }
     growthSc[ccy] = clamp((det.gdp_yoy ?? 0) / 3.0);
-    liquiditySc[ccy] = 0.0; // always 0 — no live liquidity signal
+    if (src.gdp_yoy === "missing") {
+      warnings.push(`${ccy}: GDP YoY missing. Growth pillar treated as neutral.`);
+    }
   }
 
   return {
     monetary_sc: monetarySc,
     inflation_sc: inflationSc,
     growth_sc: growthSc,
-    liquidity_sc: liquiditySc,
     details,
+    sources,
+    warnings,
   };
 }
 
@@ -225,7 +272,6 @@ export function buildComposite(
   monetarySc: Record<string, number>,
   inflationSc: Record<string, number>,
   growthSc: Record<string, number>,
-  liquiditySc: Record<string, number>,
   cotScores: Record<string, number>,
   momScores: Record<string, number>
 ): CompositeResult {
@@ -236,17 +282,15 @@ export function buildComposite(
     const cM = (monetarySc[ccy] ?? 0) * PILLAR_WEIGHTS.monetary;
     const cI = (inflationSc[ccy] ?? 0) * PILLAR_WEIGHTS.inflation;
     const cG = (growthSc[ccy] ?? 0) * PILLAR_WEIGHTS.growth;
-    const cL = (liquiditySc[ccy] ?? 0) * PILLAR_WEIGHTS.liquidity;
     const cS =
       ((cotScores[ccy] ?? 0) * 0.5 + (momScores[ccy] ?? 0) * 0.5) *
       PILLAR_WEIGHTS.sentiment;
 
-    composite[ccy] = round(cM + cI + cG + cL + cS, 3);
+    composite[ccy] = round(cM + cI + cG + cS, 3);
     attribution[ccy] = {
       Monetary: round(cM, 3),
       Inflation: round(cI, 3),
       Growth: round(cG, 3),
-      Liquidity: round(cL, 3),
       Sentiment: round(cS, 3),
     };
   }

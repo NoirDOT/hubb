@@ -23,6 +23,7 @@ const CalendarPage = d(() => import("@/routes/quantmacro").then(m => ({ default:
 const EconomicDataPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.EconomicDataPage })));
 const CentralBanksPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CentralBanksPage })));
 const PairAnalysisPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.PairAnalysisPage })));
+const BestPairsPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.BestPairsPage })));
 const FeatureEdgePage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.FeatureEdgePage })));
 const BriefingsPage = d(() => import("@/routes/quantmacro/BriefingsPage").then(m => ({ default: m.BriefingsPage })));
 const FractalInvestmentPage = d(() => import("@/routes/quantmacro/FractalInvestmentPage").then(m => ({ default: m.FractalInvestmentPage })));
@@ -41,6 +42,7 @@ const SECTION_LABELS: Record<string, string> = {
   calendar: "Economic Calendar",
   "economic-data": "Economic Data",
   "central-banks": "Central Banks",
+  "best-pairs": "Best Pair Setups",
   "pair-analysis": "Pair Analysis",
   "feature-backtests": "Feature Backtests",
   "fractal-investment": "Fractal Investment",
@@ -99,6 +101,8 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <EconomicDataPage />;
       case "central-banks":
         return <CentralBanksPage />;
+      case "best-pairs":
+        return <BestPairsPage />;
       case "pair-analysis":
         return <PairAnalysisPage />;
       case "feature-backtests":

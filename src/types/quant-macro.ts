@@ -18,9 +18,23 @@ export interface MacroData {
   pair_analysis?: PairAnalysis[];
   pillar_attribution?: PillarAttribution[];
   attribution?: Record<string, unknown>;
+  data_quality?: MacroDataQuality;
   _source?: string;
   _generatedAt?: string; // ISO timestamp of when the DB row was last written
   _empty?: boolean;
+}
+
+export interface MacroDataQuality {
+  /** True when FRED_API_KEY reached the pipeline. */
+  fred_key_present: boolean;
+  /** How many of the 8 currencies had at least one live FRED field. */
+  fred_currencies_live: number;
+  /** Per currency, per field: "fred" | "fallback" | "missing". */
+  field_sources?: Record<string, Record<string, string>>;
+  /** Which pillars the composite uses. */
+  pillars?: string;
+  /** Plain-text warnings about stale or missing inputs. */
+  warnings?: string[];
 }
 
 export interface RiskSentiment {
@@ -56,6 +70,36 @@ export interface BestPair {
   base_score?: number;
   quote_score?: number;
   note?: string;
+  /** Order details: entry, stop, target, size. Absent when no price data. */
+  ticket?: PairTicket;
+}
+
+/** A tradeable order built from one ranked macro pair. */
+export interface PairTicket {
+  pair: string;
+  direction: 'Long' | 'Short';
+  entry: number;
+  entry_type: 'market';
+  stop: number;
+  target: number;
+  atr14: number;
+  atr_pips: number;
+  stop_pips: number;
+  target_pips: number;
+  risk_reward: number;
+  lots: number;
+  units: number;
+  notional_usd: number;
+  risk_usd: number;
+  account_equity: number;
+  risk_pct: number;
+  est_cost_pips: number;
+  drivers: string[];
+  invalidation: string;
+  expires: string;
+  price_time: string;
+  source: 'yahoo';
+  warnings: string[];
 }
 
 export interface Regime {

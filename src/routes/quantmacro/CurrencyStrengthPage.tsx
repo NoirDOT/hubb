@@ -5,14 +5,15 @@ import { Loader2 } from "lucide-react";
 import type { MacroData, PillarAttribution } from "@/types/quant-macro";
 
 // ─── Pillar colors (chart series tokens) ─────────────────────────────────
-const PILLARS = ["Monetary", "Inflation", "Growth", "Liquidity", "Sentiment"] as const;
+// Liquidity is not modelled: no live liquidity series exists for all 8
+// currencies, so the pillar was always 0 and has been removed.
+const PILLARS = ["Monetary", "Inflation", "Growth", "Sentiment"] as const;
 type Pillar = (typeof PILLARS)[number];
 
 const PILLAR_BG: Record<Pillar, string> = {
   Monetary: "bg-chart-1",
   Inflation: "bg-chart-2",
   Growth: "bg-chart-3",
-  Liquidity: "bg-chart-4",
   Sentiment: "bg-chart-5",
 };
 
@@ -20,7 +21,6 @@ const PILLAR_SWATCH: Record<Pillar, string> = {
   Monetary: "bg-chart-1",
   Inflation: "bg-chart-2",
   Growth: "bg-chart-3",
-  Liquidity: "bg-chart-4",
   Sentiment: "bg-chart-5",
 };
 
@@ -334,8 +334,8 @@ export function CurrencyStrengthPage() {
       </div>
 
       <p className="text-xs text-muted-foreground mt-3">
-        Composite = 0.28·Monetary + 0.22·Inflation + 0.20·Growth + 0.15·Liquidity +
-        0.15·Sentiment (tanh-normalized to ±1). Last updated:{" "}
+        Composite = 0.33·Monetary + 0.26·Inflation + 0.24·Growth + 0.18·Sentiment
+        (no liquidity pillar — no live source). Last updated:{" "}
         <span className="font-tabular">{data.timestamp}</span>
       </p>
     </div>

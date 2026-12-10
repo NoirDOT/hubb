@@ -27,9 +27,11 @@ export const CURRENCY_META: Record<
 
 export const CURRENCIES: string[] = Object.keys(CURRENCY_META);
 
-// ─── Known policy rates — fallback when FRED data is stale ────────────────
+// ─── Known policy rates — display fallback only, never scored ─────────────
 //  Update these manually once per quarter if needed.
-//  Without FRED_API_KEY, the pipeline uses these hardcoded values.
+//  Without FRED_API_KEY, the pipeline shows these hardcoded values and tags
+//  them as "fallback" in `data_quality.field_sources`. They do NOT enter the
+//  monetary pillar or any pair score (see computeMacroFundamentals).
 //  UPDATE QUARTERLY.
 export const KNOWN_RATES: Record<string, number> = {
   USD: 7.0,
@@ -224,17 +226,39 @@ export const INTERMARKET_MAP: Array<{
   { asset_ticker: "GC=F", ccy: "CHF", corr_sign: 1, note: "CHF historically backed by gold reserve narrative" },
 ];
 
-// ─── 5-pillar weights ──────────────────────────────────────────────────────
+// ─── Pillar weights — four pillars, no liquidity ───────────────────────────
+//
+//  The old fifth pillar ("liquidity", weight 0.15) was always 0.0: FRED has
+//  central-bank balance sheets for USD, EUR and JPY only, so there is no live
+//  liquidity number for all 8 currencies. A pillar that is always zero is not
+//  a signal. It only capped the composite at 0.85 and made the weights claim
+//  more than the model used. It is removed.
+//
+//  The four remaining weights are rescaled so they sum to 1.0. That raises
+//  every composite and every score difference by 1 / 0.85 = 1.176. To keep
+//  every decision the same, all thresholds that compare against a composite
+//  or a score difference use THRESHOLD_SCALE below. Never hard-code 0.15 or
+//  20 again — use BIAS_THRESHOLD / PAIR_*_DIFF.
+export const LEGACY_WEIGHT_SUM = 0.85; // 0.28 + 0.22 + 0.20 + 0.15
+export const THRESHOLD_SCALE = 1 / LEGACY_WEIGHT_SUM; // 1.1765
+
 export const PILLAR_WEIGHTS: Record<
-  "monetary" | "inflation" | "growth" | "liquidity" | "sentiment",
+  "monetary" | "inflation" | "growth" | "sentiment",
   number
 > = {
-  monetary: 0.28,
-  inflation: 0.22,
-  growth: 0.2,
-  liquidity: 0.15,
-  sentiment: 0.15,
+  monetary: 0.28 / LEGACY_WEIGHT_SUM,
+  inflation: 0.22 / LEGACY_WEIGHT_SUM,
+  growth: 0.2 / LEGACY_WEIGHT_SUM,
+  sentiment: 0.15 / LEGACY_WEIGHT_SUM,
 };
+
+/** |composite| above this = Bullish / Bearish bias. */
+export const BIAS_THRESHOLD = 0.15 * THRESHOLD_SCALE;
+
+/** Pair score-difference thresholds, in points (score_diff units). */
+export const PAIR_CONF_HIGH_DIFF = 20 * THRESHOLD_SCALE;
+export const PAIR_CONF_MEDIUM_DIFF = 10 * THRESHOLD_SCALE;
+export const PAIR_STRONG_DIFF = 25 * THRESHOLD_SCALE;
 
 // ─── RSS feeds ──────────────────────────────────────────────────────────────
 //  Expanded from the original 4 free feeds (FXStreet + MarketWatch + ForexLive

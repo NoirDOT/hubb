@@ -20,8 +20,9 @@ export async function GET() {
       snapshot = await getMacroSnapshot();
     }
     if (!snapshot) {
+      // No data and the seed failed. Say so — do not call this "live".
       return NextResponse.json(
-        { error: "Could not load or seed macro data.", _source: "live", _empty: true },
+        { error: "Could not load or seed macro data.", _source: "error", _empty: true },
         { status: 500 }
       );
     }
@@ -30,7 +31,7 @@ export async function GET() {
     return NextResponse.json(
       {
         error: e instanceof Error ? e.message : String(e),
-        _source: "live",
+        _source: "error",
         _empty: true,
       },
       { status: 500 }

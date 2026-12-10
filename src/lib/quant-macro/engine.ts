@@ -8,10 +8,11 @@
 //   5.  computeMomentumScores()    — 8 FX ETFs via Yahoo (120d)
 //   6.  computeCommodityScores()   — 5 commodity tickers via Yahoo (60d)
 //   7.  computeMacroFundamentals()  — extract per-currency fundamentals from FRED
-//   8.  buildComposite()            — 5-pillar weighted sum
+//   8.  buildComposite()            — 4-pillar weighted sum
 //   9.  buildCentralBanks()         — derive bias + narrative from policy_path_3m
 //   10. computeBestPairs()           — top 8 pairs by score diff
 //   11. computePairAnalysis()        — 8 display pairs with score/label/bias/note
+//   11b. attachPairTickets()         — entry / stop / target / size per pair
 //   12. computeIntermarket()         — 9 Yahoo correlations (35d)
 //   13. computeRegime()              — VIX/SPX/Gold via Yahoo + HY OAS from FRED
 //   14. computeFearGreed()
@@ -26,9 +27,7 @@
 //
 // Wrap each external fetch in try/catch — never throw, always degrade.
 
-import {
-  CURRENCIES,
-} from "./constants";
+import { BIAS_THRESHOLD, CURRENCIES } from "./constants";
 import { loadCotWithSource, computeCotScores, type CotSource } from "./cot";
 import { loadFredData } from "./fred";
 import {
@@ -39,6 +38,7 @@ import {
 } from "./composite";
 import { buildCentralBanks } from "./central-banks";
 import { computeBestPairs, computePairAnalysis } from "./pair-analysis";
+import { attachPairTickets } from "./pair-ticket";
 import { computeIntermarket } from "./intermarket";
 import {
   computeFearGreed,
@@ -132,8 +132,14 @@ export async function runMacroPipeline(): Promise<{
 
     // 7. Macro fundamentals
     console.log("\n[6] Computing macro fundamentals from FRED...");
-    const { monetary_sc, inflation_sc, growth_sc, liquidity_sc, details } =
-      await computeMacroFundamentals(fredData);
+    const {
+      monetary_sc,
+      inflation_sc,
+      growth_sc,
+      details,
+      sources: fieldSources,
+      warnings: dataWarnings,
+    } = await computeMacroFundamentals(fredData);
 
     // 8. Composite
     console.log("\n[7] Building composite scores (5-pillar weighted)...");
@@ -141,7 +147,6 @@ export async function runMacroPipeline(): Promise<{
       monetary_sc,
       inflation_sc,
       growth_sc,
-      liquidity_sc,
       cotScores,
       momScores
     );
@@ -157,6 +162,24 @@ export async function runMacroPipeline(): Promise<{
     // 11. Pair analysis
     console.log("\n[10] Computing pair analysis...");
     const pairAnalysis = computePairAnalysis(composite, centralBanks, cotDetails);
+
+    // 11b. Trade tickets (price-based entry / stop / target / size)
+    console.log("\n[10b] Building trade tickets (Yahoo 120d prices + ATR)...");
+    const liveRates: Record<string, number | null> = {};
+    for (const ccy of CURRENCIES) {
+      liveRates[ccy] =
+        fieldSources[ccy]?.current_rate === "fred"
+          ? details[ccy]?.current_rate ?? null
+          : null;
+    }
+    const ticketedPairs = await attachPairTickets(bestPairs, {
+      attribution: attribution as unknown as Record<string, Record<string, number>>,
+      composite,
+      rates: liveRates,
+      cotDetails,
+    });
+    const ticketCount = ticketedPairs.filter((p) => p.ticket).length;
+    console.log(`  [TICKET] ${ticketCount}/${ticketedPairs.length} pairs have a ticket`);
 
     // 12. Intermarket
     console.log("\n[11] Computing intermarket (Yahoo 35d)...");
@@ -194,7 +217,11 @@ export async function runMacroPipeline(): Promise<{
       const d = details[ccy] || {};
       const comp = composite[ccy] ?? 0;
       const bias: EconomicDataCcy["bias"] =
-        comp > 0.15 ? "Bullish" : comp < -0.15 ? "Bearish" : "Neutral";
+        comp > BIAS_THRESHOLD
+          ? "Bullish"
+          : comp < -BIAS_THRESHOLD
+            ? "Bearish"
+            : "Neutral";
       economicData[ccy] = {
         bias,
         composite: Math.round(comp * 1000) / 1000,
@@ -202,7 +229,6 @@ export async function runMacroPipeline(): Promise<{
           Monetary: 0,
           Inflation: 0,
           Growth: 0,
-          Liquidity: 0,
           Sentiment: 0,
         },
         indicators: {
@@ -243,9 +269,18 @@ export async function runMacroPipeline(): Promise<{
       news,
       calendar,
       intermarket,
-      best_pairs: bestPairs,
+      best_pairs: ticketedPairs,
       pair_analysis: pairAnalysis as any,
       _cotSource: cotSource,
+      data_quality: {
+        fred_key_present: fredApiKeyPresent,
+        fred_currencies_live: CURRENCIES.filter((c) =>
+          Object.values(fieldSources[c] ?? {}).includes("fred")
+        ).length,
+        field_sources: fieldSources,
+        pillars: "monetary, inflation, growth, sentiment (liquidity removed — no live source)",
+        warnings: dataWarnings,
+      },
     } as unknown as MacroDataPayload;
 
     // 20. Save snapshot
@@ -268,10 +303,16 @@ export async function runMacroPipeline(): Promise<{
     console.log(`     Regime: ${regime.regime_label} | VIX ${regime.vix}`);
     console.log(`     News: ${newsItemsFetched} | Calendar: ${calendarEvents}`);
     console.log(`     COT records: ${cotRowsFetched}`);
-    if (bestPairs[0]) {
+    if (ticketedPairs[0]) {
+      const t = ticketedPairs[0].ticket;
       console.log(
-        `     Top setup: ${bestPairs[0].pair} (diff ${bestPairs[0].score_diff}, ${bestPairs[0].confidence})`
+        `     Top setup: ${ticketedPairs[0].pair} (diff ${ticketedPairs[0].score_diff}, ${ticketedPairs[0].confidence})`
       );
+      if (t) {
+        console.log(
+          `     Ticket: entry ${t.entry} stop ${t.stop} target ${t.target} ${t.lots} lots (risk $${t.risk_usd})`
+        );
+      }
     }
     console.log("=".repeat(60) + "\n");
 

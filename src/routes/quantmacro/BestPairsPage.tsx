@@ -34,6 +34,11 @@ function scoreColor(v: number): string {
   return "text-foreground";
 }
 
+function fmtPrice(v: number | undefined, pairCode: string): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  return v.toFixed(pairCode.endsWith("/JPY") ? 3 : 5);
+}
+
 export function BestPairsPage() {
   const [data, setData] = useState<MacroData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -188,6 +193,85 @@ export function BestPairsPage() {
                   {p.confidence} confidence
                 </span>
               </div>
+
+              {/* Trade ticket */}
+              {p.ticket ? (
+                <div className="border-t border-border pt-3 flex flex-col gap-2">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Ticket · market order
+                    </span>
+                    <span className="text-[10px] font-tabular text-muted-foreground">
+                      valid to {p.ticket.expires}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Entry
+                      </p>
+                      <p className="font-tabular text-sm font-medium text-foreground">
+                        {fmtPrice(p.ticket.entry, pairCode)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Stop
+                      </p>
+                      <p className="font-tabular text-sm font-medium text-red-700 dark:text-red-400">
+                        {fmtPrice(p.ticket.stop, pairCode)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Target
+                      </p>
+                      <p className="font-tabular text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                        {fmtPrice(p.ticket.target, pairCode)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Size
+                      </p>
+                      <p className="font-tabular text-xs text-foreground">
+                        {p.ticket.lots >= 0.01
+                          ? `${p.ticket.lots.toFixed(2)} lots`
+                          : `${p.ticket.units} units`}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Risk
+                      </p>
+                      <p className="font-tabular text-xs text-foreground">
+                        ${p.ticket.risk_usd.toFixed(0)} / {p.ticket.risk_pct}%
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        R:R
+                      </p>
+                      <p className="font-tabular text-xs text-foreground">
+                        {p.ticket.risk_reward.toFixed(1)} · {p.ticket.stop_pips.toFixed(0)}p stop
+                      </p>
+                    </div>
+                  </div>
+                  {p.ticket.drivers.length > 0 && (
+                    <ul className="text-[10px] text-muted-foreground leading-relaxed list-disc pl-3">
+                      {p.ticket.drivers.slice(0, 3).map((d, di) => (
+                        <li key={di}>{d}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[10px] text-amber-600 dark:text-amber-400 border-t border-border pt-3">
+                  No ticket — no usable price history for this pair.
+                </p>
+              )}
 
               {/* Base / Quote scores */}
               <div className="grid grid-cols-2 gap-2 border-t border-border pt-3">

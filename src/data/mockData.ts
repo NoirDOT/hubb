@@ -55,6 +55,7 @@ export const projectNav: ProjectNav[] = [
       { id: "calendar", label: "Economic Calendar", icon: "Calendar" },
       { id: "economic-data", label: "Economic Data", icon: "Database" },
       { id: "central-banks", label: "Central Banks", icon: "Building2" },
+      { id: "best-pairs", label: "Best Pair Setups", icon: "Target" },
       { id: "pair-analysis", label: "Pair Analysis", icon: "TrendingUp" },
       { id: "feature-backtests", label: "Feature Backtests", icon: "FlaskConical" },
       { id: "fractal-investment", label: "Fractal Investment", icon: "Layers", group: "INVEST" },
