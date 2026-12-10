@@ -1,0 +1,206 @@
+{
+ "generated_at": "2026-12-10T11:54:11.561Z",
+ "window": {
+  "start": "2010-12-14",
+  "end": "2026-12-10",
+  "trading_days": 4168
+ },
+ "pairs": 20,
+ "cost_pips_round_turn": 3,
+ "composite": "monetary (90-day rate change) + 0.5×COT + 0.5×momentum, weights rescaled for 4 pillars",
+ "horizons": [
+  {
+   "horizon_days": 1,
+   "observations": 81860,
+   "days": 4097,
+   "all_net_pct": -0.0307,
+   "all_t": -14.97,
+   "all_p": 0,
+   "buckets": [
+    {
+     "gap_from": 0,
+     "gap_to": 20,
+     "n": 58759,
+     "mean_net_pct": -0.0307,
+     "hit_rate": 0.471,
+     "t_stat": -13.39,
+     "p_value": 0
+    },
+    {
+     "gap_from": 20,
+     "gap_to": 40,
+     "n": 18917,
+     "mean_net_pct": -0.028,
+     "hit_rate": 0.475,
+     "t_stat": -6.28,
+     "p_value": 0
+    },
+    {
+     "gap_from": 40,
+     "gap_to": 60,
+     "n": 3879,
+     "mean_net_pct": -0.0357,
+     "hit_rate": 0.486,
+     "t_stat": -2.79,
+     "p_value": 0.0052
+    },
+    {
+     "gap_from": 60,
+     "gap_to": 80,
+     "n": 305,
+     "mean_net_pct": -0.1234,
+     "hit_rate": 0.475,
+     "t_stat": -1.87,
+     "p_value": 0.0619
+    },
+    {
+     "gap_from": 80,
+     "gap_to": 999,
+     "n": 0,
+     "mean_net_pct": 0,
+     "hit_rate": 0,
+     "t_stat": 0,
+     "p_value": 1
+    }
+   ],
+   "rank_ic": -0.0031,
+   "rank_ic_t": -0.45,
+   "rank_ic_p": 0.6521,
+   "spread_pct": -0.0113,
+   "spread_t": 0.11,
+   "spread_p": 0.91
+  },
+  {
+   "horizon_days": 5,
+   "observations": 16349,
+   "days": 819,
+   "all_net_pct": -0.0417,
+   "all_t": -4.19,
+   "all_p": 0,
+   "buckets": [
+    {
+     "gap_from": 0,
+     "gap_to": 20,
+     "n": 11705,
+     "mean_net_pct": -0.0445,
+     "hit_rate": 0.481,
+     "t_stat": -3.99,
+     "p_value": 0.0001
+    },
+    {
+     "gap_from": 20,
+     "gap_to": 40,
+     "n": 3798,
+     "mean_net_pct": -0.0153,
+     "hit_rate": 0.489,
+     "t_stat": -0.68,
+     "p_value": 0.4975
+    },
+    {
+     "gap_from": 40,
+     "gap_to": 60,
+     "n": 781,
+     "mean_net_pct": -0.0946,
+     "hit_rate": 0.49,
+     "t_stat": -1.79,
+     "p_value": 0.0735
+    },
+    {
+     "gap_from": 60,
+     "gap_to": 80,
+     "n": 65,
+     "mean_net_pct": -0.4352,
+     "hit_rate": 0.446,
+     "t_stat": -1.67,
+     "p_value": 0.0945
+    },
+    {
+     "gap_from": 80,
+     "gap_to": 999,
+     "n": 0,
+     "mean_net_pct": 0,
+     "hit_rate": 0,
+     "t_stat": 0,
+     "p_value": 1
+    }
+   ],
+   "rank_ic": -0.0132,
+   "rank_ic_t": -0.87,
+   "rank_ic_p": 0.3834,
+   "spread_pct": -0.0763,
+   "spread_t": -0.71,
+   "spread_p": 0.4761
+  },
+  {
+   "horizon_days": 20,
+   "observations": 4080,
+   "days": 204,
+   "all_net_pct": -0.0749,
+   "all_t": -1.93,
+   "all_p": 0.0531,
+   "buckets": [
+    {
+     "gap_from": 0,
+     "gap_to": 20,
+     "n": 2915,
+     "mean_net_pct": -0.0543,
+     "hit_rate": 0.484,
+     "t_stat": -1.2,
+     "p_value": 0.2283
+    },
+    {
+     "gap_from": 20,
+     "gap_to": 40,
+     "n": 952,
+     "mean_net_pct": -0.1242,
+     "hit_rate": 0.489,
+     "t_stat": -1.51,
+     "p_value": 0.1314
+    },
+    {
+     "gap_from": 40,
+     "gap_to": 60,
+     "n": 196,
+     "mean_net_pct": -0.1701,
+     "hit_rate": 0.485,
+     "t_stat": -0.87,
+     "p_value": 0.3858
+    },
+    {
+     "gap_from": 60,
+     "gap_to": 80,
+     "n": 17,
+     "mean_net_pct": 0.239,
+     "hit_rate": 0.529,
+     "t_stat": 0.36,
+     "p_value": 0.7191
+    },
+    {
+     "gap_from": 80,
+     "gap_to": 999,
+     "n": 0,
+     "mean_net_pct": 0,
+     "hit_rate": 0,
+     "t_stat": 0,
+     "p_value": 1
+    }
+   ],
+   "rank_ic": -0.0216,
+   "rank_ic_t": -0.72,
+   "rank_ic_p": 0.4699,
+   "spread_pct": -0.0832,
+   "spread_t": -1.23,
+   "spread_p": 0.2182
+  }
+ ],
+ "warnings": [],
+ "notes": [
+  "Every pair is scored, not just the top one, so the sample is in thousands.",
+  "Signal days step by the horizon, so windows do not overlap and the t-test is honest.",
+  "The gap is base score minus quote score, times 100. The side is the sign of the gap.",
+  "Return is measured in the side the gap implies, net of 3 pips round turn.",
+  "Rank IC is the daily rank correlation between gap and forward return, t-tested across days. Positive = higher gap means a better move.",
+  "Spread is the 80+ gap bucket minus the 0-20 bucket, t-tested across days.",
+  "Inflation and growth pillars are not in the composite here — the same limit as the trade test."
+ ]
+}

@@ -216,6 +216,23 @@ export async function runMacroPipeline(): Promise<{
       pairStates[t.pair] = { state: t.state, pending: t.state_pending };
     }
 
+    // 10f. Data health. Every free source can fail and return nothing without
+    // an error. A dead feed looks like a calm market, so name the breaks here
+    // and carry them into data_quality.warnings for the page to show.
+    const healthBreaks: string[] = [];
+    if (cotRowsFetched < 400) healthBreaks.push(`COT rows low: ${cotRowsFetched} (expected 1000+)`);
+    if (calendarEvents < 20) healthBreaks.push(`Calendar events low: ${calendarEvents}`);
+    if (newsItemsFetched < 5) healthBreaks.push(`News items low: ${newsItemsFetched}`);
+    if (flowFactors.legs.length < 6) healthBreaks.push(`Flow markets read: ${flowFactors.legs.length}/8`);
+    if (ticketCount < ticketedPairs.length / 2) {
+      healthBreaks.push(`Tickets built: ${ticketCount}/${ticketedPairs.length}`);
+    }
+    if (Math.abs(cotScores["USD"] ?? 0) < 1e-9) {
+      healthBreaks.push("USD COT is 0: CFTC stopped reporting the dollar index after Feb 2022");
+    }
+    for (const h of healthBreaks) console.warn(`  [HEALTH] ${h}`);
+    dataWarnings.push(...healthBreaks.map((h) => `Data break: ${h}`));
+
     // 12. Intermarket
     console.log("\n[11] Computing intermarket (Yahoo 35d)...");
     const intermarket = await computeIntermarket();

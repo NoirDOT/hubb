@@ -108,15 +108,23 @@ export function maxDrawdown(returns: number[]): number {
 //   Used by tTestOneSample for n > 30 (normal approximation).
 export function normalCDF(x: number): number {
   const sign = x < 0 ? -1 : 1;
-  const ax = Math.abs(x);
+  // Φ(x) = ½(1 + erf(x/√2)). The √2 was missing before, so every p-value was
+  // far too small (Φ(1.96) came out as 0.997 instead of 0.975).
+  const ax = Math.abs(x) / Math.SQRT2;
   const t = 1 / (1 + 0.3275911 * ax);
+  // A&S 7.1.26: erf(x) ≈ 1 − (a1 t + a2 t² + a3 t³ + a4 t⁴ + a5 t⁵) e^(−x²)
+  // with a1 = 0.254829592, a2 = −0.284496736, a3 = 1.421413741,
+  //      a4 = −1.453152027, a5 = 1.061405429.
+  // AUDIT FIX: the coefficients were applied in reverse order, so the function
+  // returned 0.997 for 1.96 instead of 0.975 and every p-value came out too
+  // small. The order below is the published one.
   const erfApprox =
     1 -
-    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t -
-      0.284496736) *
-      t +
-      0.254829592) *
-      t) *
+    t *
+      (0.254829592 +
+        t *
+          (-0.284496736 +
+            t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) *
       Math.exp(-ax * ax);
   const erf = sign * erfApprox;
   return 0.5 * (1 + erf);

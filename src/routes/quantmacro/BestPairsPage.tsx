@@ -5,6 +5,8 @@ import { Loader2 } from "lucide-react";
 import type { BestPair, MacroData } from "@/types/quant-macro";
 import { cn } from "@/lib/utils";
 import backtest from "@/data/state_flow_backtest.json";
+import signalStudy from "@/data/signal_study_results.json";
+import newsStudy from "@/data/news_study_results.json";
 
 const confidenceBorder: Record<string, string> = {
   High: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
@@ -67,6 +69,33 @@ interface BacktestMode {
 
 const BT = backtest as unknown as Record<string, BacktestMode>;
 
+interface SignalHorizon {
+  horizon_days: number;
+  observations: number;
+  all_net_pct: number;
+  rank_ic: number;
+  rank_ic_p: number;
+  spread_pct: number;
+  spread_p: number;
+}
+
+interface NewsBucketRow {
+  label: string;
+  n: number;
+  mean_1d_pct: number;
+  hit_1d: number;
+  p_1d: number;
+}
+
+interface NewsEventRow {
+  event: string;
+  events: number;
+  buckets: NewsBucketRow[];
+}
+
+const SIGNAL = (signalStudy as unknown as { horizons: SignalHorizon[] }).horizons ?? [];
+const NEWS = (newsStudy as unknown as { events: NewsEventRow[] }).events ?? [];
+
 /** Every filter variant from both entry modes, flattened for the proof table. */
 function proofRows(): Array<BacktestRow & { label: string }> {
   const out: Array<BacktestRow & { label: string }> = [];
@@ -79,6 +108,13 @@ function proofRows(): Array<BacktestRow & { label: string }> {
     }
   }
   return out;
+}
+
+/** Source failures the engine reported for this run. */
+function BROKEN_SOURCES(data: MacroData): string[] {
+  const warnings = (data as { data_quality?: { warnings?: string[] } }).data_quality
+    ?.warnings;
+  return (warnings ?? []).filter((w) => w.startsWith("Data break: "));
 }
 
 function fmtPrice(v: number | undefined, pairCode: string): string {
@@ -287,13 +323,132 @@ export function BestPairsPage() {
           </table>
           <p className="text-[10px] text-muted-foreground leading-relaxed">
             One position at a time. Costs charged. A p value under 0.05 means
-            the result is unlikely to be luck. No row reaches that level, so no
-            filter is proven. Treat these trades as a guide, not a guarantee.
-            The test runs every 5 trading days, so a state takes 3 runs (about 15
-            days) to confirm — slower than the daily live engine.
+            the result is unlikely to be luck. No filter here reaches that
+            level, so no filter is proven. Treat these trades as a guide, not a
+            guarantee. The test runs every 5 trading days, so a state takes 3
+            runs (about 15 days) to confirm — slower than the daily live engine.
+          </p>
+
+          {/* Test 2: does a wider score gap pick a better move? */}
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground pt-2">
+            Test 2 · does a wider score gap pick a better move?
+          </p>
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                <th className="py-1 px-1 font-normal">Hold</th>
+                <th className="py-1 px-1 font-normal text-right">Rows</th>
+                <th className="py-1 px-1 font-normal text-right">Net</th>
+                <th className="py-1 px-1 font-normal text-right">Rank IC</th>
+                <th className="py-1 px-1 font-normal text-right">p</th>
+                <th className="py-1 px-1 font-normal text-right">Wide − thin</th>
+                <th className="py-1 px-1 font-normal text-right">p</th>
+              </tr>
+            </thead>
+            <tbody className="font-tabular">
+              {SIGNAL.map((h) => (
+                <tr key={h.horizon_days} className="border-t border-border/60 whitespace-nowrap">
+                  <td className="py-1 px-1 text-muted-foreground">{h.horizon_days}d</td>
+                  <td className="py-1 px-1 text-right">{h.observations.toLocaleString()}</td>
+                  <td className="py-1 px-1 text-right">{h.all_net_pct.toFixed(3)}%</td>
+                  <td className="py-1 px-1 text-right">{h.rank_ic.toFixed(3)}</td>
+                  <td className="py-1 px-1 text-right text-muted-foreground">
+                    {h.rank_ic_p.toFixed(2)}
+                  </td>
+                  <td className="py-1 px-1 text-right">{h.spread_pct.toFixed(3)}%</td>
+                  <td className="py-1 px-1 text-right text-muted-foreground">
+                    {h.spread_p.toFixed(2)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            Every pair on every day, 15 years, cost included. A rank
+            correlation near zero means the gap does not sort winners from
+            losers. The last two columns compare the widest gaps with the
+            thinnest ones.
+          </p>
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            A monthly test of the classic factors (momentum, carry, COT,
+            value) on the same 15 years found no working factor either: every
+            one lost money, from −0.20 to −0.54 Sharpe, with p between 0.06 and
+            0.48. The file is in the repo as factor_edge_results.json.
+          </p>
+
+          {/* Test 3: does a release move the dollar the way the playbook says? */}
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground pt-2">
+            Test 3 · does a release move the dollar the way the playbook says?
+          </p>
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                <th className="py-1 px-1 font-normal">Release</th>
+                <th className="py-1 px-1 font-normal">Surprise</th>
+                <th className="py-1 px-1 font-normal text-right">n</th>
+                <th className="py-1 px-1 font-normal text-right">$ 1d</th>
+                <th className="py-1 px-1 font-normal text-right">Hit</th>
+                <th className="py-1 px-1 font-normal text-right">p</th>
+              </tr>
+            </thead>
+            <tbody className="font-tabular">
+              {NEWS.map((e) =>
+                e.buckets.map((b, bi) => (
+                  <tr key={e.event + b.label} className="border-t border-border/60 whitespace-nowrap">
+                    <td className="py-1 px-1 text-muted-foreground">
+                      {bi === 0 ? e.event : ""}
+                    </td>
+                    <td className="py-1 px-1 text-muted-foreground">
+                      {b.label.replace(/: z.*$/, "")}
+                    </td>
+                    <td className="py-1 px-1 text-right">{b.n}</td>
+                    <td className="py-1 px-1 text-right">
+                      {b.mean_1d_pct > 0 ? "+" : ""}
+                      {b.mean_1d_pct.toFixed(2)}%
+                    </td>
+                    <td className="py-1 px-1 text-right">{(b.hit_1d * 100).toFixed(0)}%</td>
+                    <td className="py-1 px-1 text-right text-muted-foreground">
+                      {b.p_1d.toFixed(2)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            Two US inflation results agree: a hot CPI lifts the dollar by 0.24%
+            the same day (29 events, p=0.03), and the PCE surprise tracks the
+            dollar move across all 204 events (correlation 0.19, p=0.007). Both
+            point the same way: hotter US inflation, stronger dollar. The euro
+            area and payrolls showed nothing. Five events were tested, so one
+            false positive is expected by chance — two agreeing results are a
+            hint, not proof. Free consensus forecasts do not exist, so the
+            surprise here is the change from the last reading, not a beat of
+            expectations.
+          </p>
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            The older feature tests were re-run with the fixed p-value. Their
+            edge flag is not stable: 4 edges in July, 41 today. The top rows are
+            all "Seasonality", with a Sharpe near 2.5 but a 45% win rate and
+            0.4% a year. Those numbers cannot all be true — the Sharpe is
+            inflated by the many days when that rule holds no position. Do not
+            trade on that flag until it is fixed.
           </p>
         </div>
       </details>
+
+      {BROKEN_SOURCES(data).length > 0 && (
+        <div className="border border-amber-500/40 bg-amber-500/5 px-4 py-2 mb-5">
+          <p className="text-[10px] uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1">
+            Data breaks in this run
+          </p>
+          <ul className="text-[10px] text-muted-foreground leading-relaxed list-disc pl-4">
+            {BROKEN_SOURCES(data).map((w) => (
+              <li key={w}>{w.replace(/^Data break: /, "")}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="border border-border bg-card px-4 py-3 mb-5 flex flex-wrap gap-x-6 gap-y-1 text-xs">
         <span>

@@ -1,7 +1,7 @@
 {
- "generated_at": "2026-12-10T11:14:37.908Z",
+ "generated_at": "2026-12-10T11:41:43.724Z",
  "market": {
-  "generated_at": "2026-12-10T11:14:28.112Z",
+  "generated_at": "2026-12-10T11:41:41.993Z",
   "window": {
    "start": "2023-12-11",
    "end": "2026-12-10",
@@ -12,8 +12,8 @@
   "win_rate": 0.4,
   "avg_r": -0.047,
   "expectancy_r": -0.047,
-  "profit_factor": 0.91,
-  "total_r": -2.61,
+  "profit_factor": 0.92,
+  "total_r": -2.59,
   "max_drawdown_r": -14.95,
   "avg_hold_days": 10.9,
   "avg_stop_pips": 154.2,
@@ -130,7 +130,7 @@
    "NZD/USD": {
     "trades": 1,
     "wins": 0,
-    "avg_r": -0.303
+    "avg_r": -0.283
    }
   },
   "by_year": {
@@ -144,18 +144,18 @@
    },
    "2026": {
     "trades": 17,
-    "avg_r": 0.307
+    "avg_r": 0.308
    }
   },
   "by_state": {
    "Continuation": {
     "trades": 40,
     "win_rate": 0.425,
-    "avg_r": -0.043,
-    "total_r": -1.71,
-    "profit_factor": 0.92,
-    "p_value": 0.7539,
-    "note": "Average -0.043R is not distinguishable from 0 at 5%."
+    "avg_r": -0.042,
+    "total_r": -1.69,
+    "profit_factor": 0.93,
+    "p_value": 0.8266,
+    "note": "Average -0.042R is not distinguishable from 0 at 5%."
    },
    "Reversal Risk": {
     "trades": 15,
@@ -163,7 +163,7 @@
     "avg_r": -0.06,
     "total_r": -0.9,
     "profit_factor": 0.89,
-    "p_value": 0.7762,
+    "p_value": 0.8407,
     "note": "Only 15 trades — too few to call an edge."
    },
    "Half size (action)": {
@@ -172,16 +172,16 @@
     "avg_r": 0.002,
     "total_r": 0.08,
     "profit_factor": 1,
-    "p_value": 0.9877,
+    "p_value": 0.9913,
     "note": "Average 0.002R is not distinguishable from 0 at 5%."
    },
    "Trade (action)": {
     "trades": 11,
     "win_rate": 0.455,
-    "avg_r": -0.014,
-    "total_r": -0.16,
+    "avg_r": -0.013,
+    "total_r": -0.14,
     "profit_factor": 0.97,
-    "p_value": 0.9502,
+    "p_value": 0.9692,
     "note": "Only 11 trades — too few to call an edge."
    },
    "Wait (action)": {
@@ -190,7 +190,7 @@
     "avg_r": -0.23,
     "total_r": -2.53,
     "profit_factor": 0.62,
-    "p_value": 0.3305,
+    "p_value": 0.4914,
     "note": "Only 11 trades — too few to call an edge."
    }
   },
@@ -199,45 +199,45 @@
     "trades": 55,
     "win_rate": 0.4,
     "avg_r": -0.047,
-    "total_r": -2.61,
-    "profit_factor": 0.91,
-    "p_value": 0.6761,
+    "total_r": -2.59,
+    "profit_factor": 0.92,
+    "p_value": 0.7694,
     "note": "Average -0.047R is not distinguishable from 0 at 5%."
    },
    "no Wait": {
     "trades": 44,
     "win_rate": 0.432,
-    "avg_r": -0.002,
-    "total_r": -0.08,
+    "avg_r": -0.001,
+    "total_r": -0.06,
     "profit_factor": 1,
-    "p_value": 0.989,
-    "note": "Average -0.002R is not distinguishable from 0 at 5%."
+    "p_value": 0.9942,
+    "note": "Average -0.001R is not distinguishable from 0 at 5%."
    },
    "Trade only": {
     "trades": 11,
     "win_rate": 0.455,
-    "avg_r": -0.014,
-    "total_r": -0.16,
+    "avg_r": -0.013,
+    "total_r": -0.14,
     "profit_factor": 0.97,
-    "p_value": 0.9502,
+    "p_value": 0.9692,
     "note": "Only 11 trades — too few to call an edge."
    },
    "Continuation": {
     "trades": 40,
     "win_rate": 0.425,
-    "avg_r": -0.043,
-    "total_r": -1.71,
-    "profit_factor": 0.92,
-    "p_value": 0.7539,
-    "note": "Average -0.043R is not distinguishable from 0 at 5%."
+    "avg_r": -0.042,
+    "total_r": -1.69,
+    "profit_factor": 0.93,
+    "p_value": 0.8266,
+    "note": "Average -0.042R is not distinguishable from 0 at 5%."
    },
    "flow >= +10": {
     "trades": 15,
     "win_rate": 0.467,
-    "avg_r": 0.098,
-    "total_r": 1.47,
+    "avg_r": 0.099,
+    "total_r": 1.49,
     "profit_factor": 1.22,
-    "p_value": 0.633,
+    "p_value": 0.7321,
     "note": "Only 15 trades — too few to call an edge."
    },
    "flow <= -10": {
@@ -246,7 +246,7 @@
     "avg_r": -0.245,
     "total_r": -2.94,
     "profit_factor": 0.59,
-    "p_value": 0.2929,
+    "p_value": 0.457,
     "note": "Only 12 trades — too few to call an edge."
    },
    "Reversal Risk": {
@@ -255,13 +255,13 @@
     "avg_r": -0.06,
     "total_r": -0.9,
     "profit_factor": 0.89,
-    "p_value": 0.7762,
+    "p_value": 0.8407,
     "note": "Only 15 trades — too few to call an edge."
    }
   },
   "significance": {
-   "t_stat": -0.295,
-   "p_value": 0.6761,
+   "t_stat": -0.293,
+   "p_value": 0.7694,
    "ci95_low_r": -0.353,
    "ci95_high_r": 0.276,
    "note": "Average -0.047R is not distinguishable from 0 at 5% — treat as no proven edge."
@@ -494,11 +494,11 @@
     "entry_date": "2026-12-08",
     "exit_date": "2026-12-10",
     "entry": 0.53998,
-    "exit": 0.54168,
+    "exit": 0.54157,
     "stop": 0.54604,
     "target": 0.52785,
     "stop_pips": 60.6,
-    "r": -0.303,
+    "r": -0.283,
     "exit_reason": "time",
     "diff_points": 39,
     "hold_days": 2,
@@ -512,7 +512,7 @@
   ]
  },
  "pullback": {
-  "generated_at": "2026-12-10T11:14:37.907Z",
+  "generated_at": "2026-12-10T11:41:43.724Z",
   "window": {
    "start": "2023-12-11",
    "end": "2026-12-10",
@@ -645,7 +645,7 @@
     "avg_r": -0.009,
     "total_r": -0.26,
     "profit_factor": 0.98,
-    "p_value": 0.9566,
+    "p_value": 0.9693,
     "note": "Average -0.009R is not distinguishable from 0 at 5%."
    },
    "Reversal Risk": {
@@ -654,7 +654,7 @@
     "avg_r": -0.494,
     "total_r": -4.94,
     "profit_factor": 0.31,
-    "p_value": 0.0162,
+    "p_value": 0.0891,
     "note": "Only 10 trades — too few to call an edge."
    },
    "Ranging": {
@@ -672,7 +672,7 @@
     "avg_r": 0.204,
     "total_r": 2.86,
     "profit_factor": 1.39,
-    "p_value": 0.4331,
+    "p_value": 0.5794,
     "note": "Only 14 trades — too few to call an edge."
    },
    "Half size (action)": {
@@ -681,7 +681,7 @@
     "avg_r": -0.302,
     "total_r": -5.14,
     "profit_factor": 0.54,
-    "p_value": 0.1059,
+    "p_value": 0.2529,
     "note": "Only 17 trades — too few to call an edge."
    },
    "Wait (action)": {
@@ -690,7 +690,7 @@
     "avg_r": -0.437,
     "total_r": -3.93,
     "profit_factor": 0.37,
-    "p_value": 0.0524,
+    "p_value": 0.1702,
     "note": "Only 9 trades — too few to call an edge."
    }
   },
@@ -701,7 +701,7 @@
     "avg_r": -0.155,
     "total_r": -6.21,
     "profit_factor": 0.75,
-    "p_value": 0.2377,
+    "p_value": 0.4038,
     "note": "Average -0.155R is not distinguishable from 0 at 5%."
    },
    "no Wait": {
@@ -710,7 +710,7 @@
     "avg_r": -0.073,
     "total_r": -2.28,
     "profit_factor": 0.88,
-    "p_value": 0.6392,
+    "p_value": 0.7403,
     "note": "Average -0.073R is not distinguishable from 0 at 5%."
    },
    "Trade only": {
@@ -719,7 +719,7 @@
     "avg_r": 0.204,
     "total_r": 2.86,
     "profit_factor": 1.39,
-    "p_value": 0.4331,
+    "p_value": 0.5794,
     "note": "Only 14 trades — too few to call an edge."
    },
    "Continuation": {
@@ -728,7 +728,7 @@
     "avg_r": -0.009,
     "total_r": -0.26,
     "profit_factor": 0.98,
-    "p_value": 0.9566,
+    "p_value": 0.9693,
     "note": "Average -0.009R is not distinguishable from 0 at 5%."
    },
    "flow >= +10": {
@@ -737,7 +737,7 @@
     "avg_r": -0.01,
     "total_r": -0.17,
     "profit_factor": 0.98,
-    "p_value": 0.9651,
+    "p_value": 0.9753,
     "note": "Only 17 trades — too few to call an edge."
    },
    "flow <= -10": {
@@ -746,7 +746,7 @@
     "avg_r": 0.11,
     "total_r": 0.66,
     "profit_factor": 1.22,
-    "p_value": 0.7684,
+    "p_value": 0.8351,
     "note": "Only 6 trades — too few to call an edge."
    },
    "Reversal Risk": {
@@ -755,13 +755,13 @@
     "avg_r": -0.494,
     "total_r": -4.94,
     "profit_factor": 0.31,
-    "p_value": 0.0162,
+    "p_value": 0.0891,
     "note": "Only 10 trades — too few to call an edge."
    }
   },
   "significance": {
    "t_stat": -0.835,
-   "p_value": 0.2377,
+   "p_value": 0.4038,
    "ci95_low_r": -0.504,
    "ci95_high_r": 0.223,
    "note": "Average -0.155R is not distinguishable from 0 at 5% — treat as no proven edge."

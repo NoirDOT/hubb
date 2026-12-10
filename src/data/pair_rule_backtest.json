@@ -1,673 +1,1014 @@
 {
-  "generated_at": "2026-12-10T10:22:58.800Z",
-  "market": {
-    "generated_at": "2026-12-10T10:22:53.005Z",
-    "window": {
-      "start": "2023-12-11",
-      "end": "2026-12-10",
-      "trading_days": 779
-    },
-    "pairs_tested": 20,
+ "generated_at": "2026-12-10T11:41:43.724Z",
+ "market": {
+  "generated_at": "2026-12-10T11:41:41.993Z",
+  "window": {
+   "start": "2023-12-11",
+   "end": "2026-12-10",
+   "trading_days": 779
+  },
+  "pairs_tested": 20,
+  "trades": 55,
+  "win_rate": 0.4,
+  "avg_r": -0.047,
+  "expectancy_r": -0.047,
+  "profit_factor": 0.92,
+  "total_r": -2.59,
+  "max_drawdown_r": -14.95,
+  "avg_hold_days": 10.9,
+  "avg_stop_pips": 154.2,
+  "stop_atr": 1.5,
+  "target_atr": 3,
+  "hold_limit_days": 20,
+  "rebalance_days": 5,
+  "entry_mode": "market",
+  "pullback_atr": null,
+  "pullback_window_days": null,
+  "signals": 55,
+  "fill_rate": 1,
+  "cot": {
+   "used": true,
+   "contracts_fetched": 8,
+   "rows": 2856,
+   "lookback_weeks": 260,
+   "publish_lag_days": 3
+  },
+  "signal_threshold_points": 11.76,
+  "cost_pips_usd_quoted": 1.3,
+  "cost_pips_cross": 1.8,
+  "by_pair": {
+   "GBP/CHF": {
+    "trades": 3,
+    "wins": 2,
+    "avg_r": 0.981
+   },
+   "USD/CHF": {
+    "trades": 2,
+    "wins": 1,
+    "avg_r": -0.388
+   },
+   "NZD/CAD": {
+    "trades": 2,
+    "wins": 0,
+    "avg_r": -1.022
+   },
+   "GBP/CAD": {
+    "trades": 2,
+    "wins": 0,
+    "avg_r": -1.011
+   },
+   "CAD/JPY": {
+    "trades": 10,
+    "wins": 2,
+    "avg_r": -0.475
+   },
+   "AUD/CAD": {
+    "trades": 7,
+    "wins": 3,
+    "avg_r": 0.082
+   },
+   "EUR/JPY": {
+    "trades": 5,
+    "wins": 0,
+    "avg_r": -1.008
+   },
+   "NZD/JPY": {
+    "trades": 4,
+    "wins": 3,
+    "avg_r": 0.124
+   },
+   "CHF/JPY": {
+    "trades": 2,
+    "wins": 2,
+    "avg_r": 1.993
+   },
+   "AUD/JPY": {
+    "trades": 3,
+    "wins": 1,
+    "avg_r": -0.389
+   },
+   "EUR/USD": {
+    "trades": 2,
+    "wins": 1,
+    "avg_r": 0.488
+   },
+   "GBP/USD": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.008
+   },
+   "AUD/USD": {
+    "trades": 4,
+    "wins": 3,
+    "avg_r": 0.977
+   },
+   "EUR/GBP": {
+    "trades": 2,
+    "wins": 2,
+    "avg_r": 1.251
+   },
+   "USD/JPY": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.011
+   },
+   "GBP/AUD": {
+    "trades": 2,
+    "wins": 1,
+    "avg_r": 0.208
+   },
+   "AUD/NZD": {
+    "trades": 1,
+    "wins": 1,
+    "avg_r": 0.733
+   },
+   "GBP/JPY": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.009
+   },
+   "NZD/USD": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -0.283
+   }
+  },
+  "by_year": {
+   "2024": {
+    "trades": 18,
+    "avg_r": -0.383
+   },
+   "2025": {
+    "trades": 20,
+    "avg_r": -0.047
+   },
+   "2026": {
+    "trades": 17,
+    "avg_r": 0.308
+   }
+  },
+  "by_state": {
+   "Continuation": {
+    "trades": 40,
+    "win_rate": 0.425,
+    "avg_r": -0.042,
+    "total_r": -1.69,
+    "profit_factor": 0.93,
+    "p_value": 0.8266,
+    "note": "Average -0.042R is not distinguishable from 0 at 5%."
+   },
+   "Reversal Risk": {
+    "trades": 15,
+    "win_rate": 0.333,
+    "avg_r": -0.06,
+    "total_r": -0.9,
+    "profit_factor": 0.89,
+    "p_value": 0.8407,
+    "note": "Only 15 trades — too few to call an edge."
+   },
+   "Half size (action)": {
+    "trades": 33,
+    "win_rate": 0.424,
+    "avg_r": 0.002,
+    "total_r": 0.08,
+    "profit_factor": 1,
+    "p_value": 0.9913,
+    "note": "Average 0.002R is not distinguishable from 0 at 5%."
+   },
+   "Trade (action)": {
+    "trades": 11,
+    "win_rate": 0.455,
+    "avg_r": -0.013,
+    "total_r": -0.14,
+    "profit_factor": 0.97,
+    "p_value": 0.9692,
+    "note": "Only 11 trades — too few to call an edge."
+   },
+   "Wait (action)": {
+    "trades": 11,
+    "win_rate": 0.273,
+    "avg_r": -0.23,
+    "total_r": -2.53,
+    "profit_factor": 0.62,
+    "p_value": 0.4914,
+    "note": "Only 11 trades — too few to call an edge."
+   }
+  },
+  "variants": {
+   "all": {
     "trades": 55,
     "win_rate": 0.4,
-    "avg_r": -0.048,
-    "expectancy_r": -0.048,
-    "profit_factor": 0.91,
-    "total_r": -2.65,
-    "max_drawdown_r": -14.95,
-    "avg_hold_days": 10.9,
-    "avg_stop_pips": 154.2,
-    "stop_atr": 1.5,
-    "target_atr": 3,
-    "hold_limit_days": 20,
-    "rebalance_days": 5,
-    "entry_mode": "market",
-    "pullback_atr": null,
-    "pullback_window_days": null,
-    "signals": 55,
-    "fill_rate": 1,
-    "cot": {
-      "used": true,
-      "contracts_fetched": 8,
-      "rows": 2856,
-      "lookback_weeks": 260,
-      "publish_lag_days": 3
-    },
-    "signal_threshold_points": 11.76,
-    "cost_pips_usd_quoted": 1.3,
-    "cost_pips_cross": 1.8,
-    "by_pair": {
-      "GBP/CHF": {
-        "trades": 3,
-        "wins": 2,
-        "avg_r": 0.981
-      },
-      "USD/CHF": {
-        "trades": 2,
-        "wins": 1,
-        "avg_r": -0.388
-      },
-      "NZD/CAD": {
-        "trades": 2,
-        "wins": 0,
-        "avg_r": -1.022
-      },
-      "GBP/CAD": {
-        "trades": 2,
-        "wins": 0,
-        "avg_r": -1.011
-      },
-      "CAD/JPY": {
-        "trades": 10,
-        "wins": 2,
-        "avg_r": -0.475
-      },
-      "AUD/CAD": {
-        "trades": 7,
-        "wins": 3,
-        "avg_r": 0.082
-      },
-      "EUR/JPY": {
-        "trades": 5,
-        "wins": 0,
-        "avg_r": -1.008
-      },
-      "NZD/JPY": {
-        "trades": 4,
-        "wins": 3,
-        "avg_r": 0.124
-      },
-      "CHF/JPY": {
-        "trades": 2,
-        "wins": 2,
-        "avg_r": 1.993
-      },
-      "AUD/JPY": {
-        "trades": 3,
-        "wins": 1,
-        "avg_r": -0.389
-      },
-      "EUR/USD": {
-        "trades": 2,
-        "wins": 1,
-        "avg_r": 0.488
-      },
-      "GBP/USD": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.008
-      },
-      "AUD/USD": {
-        "trades": 4,
-        "wins": 3,
-        "avg_r": 0.977
-      },
-      "EUR/GBP": {
-        "trades": 2,
-        "wins": 2,
-        "avg_r": 1.251
-      },
-      "USD/JPY": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.011
-      },
-      "GBP/AUD": {
-        "trades": 2,
-        "wins": 1,
-        "avg_r": 0.208
-      },
-      "AUD/NZD": {
-        "trades": 1,
-        "wins": 1,
-        "avg_r": 0.733
-      },
-      "GBP/JPY": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.009
-      },
-      "NZD/USD": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -0.341
-      }
-    },
-    "by_year": {
-      "2024": {
-        "trades": 18,
-        "avg_r": -0.383
-      },
-      "2025": {
-        "trades": 20,
-        "avg_r": -0.047
-      },
-      "2026": {
-        "trades": 17,
-        "avg_r": 0.304
-      }
-    },
-    "significance": {
-      "t_stat": -0.3,
-      "p_value": 0.6717,
-      "ci95_low_r": -0.354,
-      "ci95_high_r": 0.276,
-      "note": "Average -0.048R is not distinguishable from 0 at 5% — treat as no proven edge."
-    },
-    "assumptions": [
-      "Sentiment pillar = 0.5 × COT + 0.5 × momentum. COT is CFTC weekly net non-commercial positioning (2856 rows), read with a 3-day publication lag and scored against a 260-week window.",
-      "Inflation and growth pillars are 0 in this backtest (they need long FRED history and move slowly), so this is a 2-pillar proxy of the live 4-pillar composite.",
-      "Composite weights are rescaled by 1.1765 (no liquidity pillar).",
-      "Signal is read at the close; entry is the next day's open.",
-      "Stop and target are measured from the fill price, not the signal close.",
-      "If one candle hits both stop and target, the stop is assumed first.",
-      "COT net position is percent of open interest. One market per report date (largest open interest) is used.",
-      "USD uses the U.S. Dollar Index contract; if CFTC has no row for it, USD COT is 0.",
-      "COT history starts in 1999, so the first signals use a partial 5-year window.",
-      "Cost is charged once, at the exit, as a round turn.",
-      "Stop 1.5×ATR(14), target 3×ATR(14), time stop 20 trading days.",
-      "Cost: 1.3 pips round turn for USD-quoted pairs, 1.8 for crosses.",
-      "One position at a time; no overlapping trades.",
-      "Direction follows the sign of the composite gap.",
-      "Yahoo FX daily candles are indicative mid prices, not a broker feed."
-    ],
-    "warnings": [],
-    "sample_trades": [
-      {
-        "pair": "AUD/JPY",
-        "direction": "Long",
-        "signal_date": "2026-04-30",
-        "entry_date": "2026-05-03",
-        "exit_date": "2026-05-31",
-        "entry": 113.103,
-        "exit": 114.418,
-        "stop": 111.59548,
-        "target": 116.11803,
-        "stop_pips": 150.8,
-        "r": 0.86,
-        "exit_reason": "time",
-        "diff_points": 54.2,
-        "hold_days": 20,
-        "entry_limit": null
-      },
-      {
-        "pair": "AUD/CAD",
-        "direction": "Long",
-        "signal_date": "2026-06-01",
-        "entry_date": "2026-06-02",
-        "exit_date": "2026-06-07",
-        "entry": 0.99302,
-        "exit": 0.98269,
-        "stop": 0.98269,
-        "target": 1.01367,
-        "stop_pips": 103.3,
-        "r": -1.017,
-        "exit_reason": "stop",
-        "diff_points": 42.1,
-        "hold_days": 3,
-        "entry_limit": null
-      },
-      {
-        "pair": "AUD/NZD",
-        "direction": "Long",
-        "signal_date": "2026-06-08",
-        "entry_date": "2026-06-09",
-        "exit_date": "2026-07-07",
-        "entry": 1.20917,
-        "exit": 1.21947,
-        "stop": 1.19537,
-        "target": 1.23677,
-        "stop_pips": 138,
-        "r": 0.733,
-        "exit_reason": "time",
-        "diff_points": 35.4,
-        "hold_days": 20,
-        "entry_limit": null
-      },
-      {
-        "pair": "AUD/CAD",
-        "direction": "Long",
-        "signal_date": "2026-07-08",
-        "entry_date": "2026-07-09",
-        "exit_date": "2026-08-06",
-        "entry": 0.98371,
-        "exit": 0.98553,
-        "stop": 0.97469,
-        "target": 1.00174,
-        "stop_pips": 90.2,
-        "r": 0.182,
-        "exit_reason": "time",
-        "diff_points": 23.6,
-        "hold_days": 20,
-        "entry_limit": null
-      },
-      {
-        "pair": "CHF/JPY",
-        "direction": "Short",
-        "signal_date": "2026-08-09",
-        "entry_date": "2026-08-10",
-        "exit_date": "2026-09-06",
-        "entry": 196.51657,
-        "exit": 191.13796,
-        "stop": 199.20588,
-        "target": 191.13796,
-        "stop_pips": 268.9,
-        "r": 1.993,
-        "exit_reason": "target",
-        "diff_points": 29.1,
-        "hold_days": 19,
-        "entry_limit": null
-      },
-      {
-        "pair": "NZD/JPY",
-        "direction": "Short",
-        "signal_date": "2026-09-07",
-        "entry_date": "2026-09-08",
-        "exit_date": "2026-10-06",
-        "entry": 89.895,
-        "exit": 88.99,
-        "stop": 91.59418,
-        "target": 86.49664,
-        "stop_pips": 169.9,
-        "r": 0.522,
-        "exit_reason": "time",
-        "diff_points": 27.4,
-        "hold_days": 20,
-        "entry_limit": null
-      },
-      {
-        "pair": "NZD/JPY",
-        "direction": "Short",
-        "signal_date": "2026-10-07",
-        "entry_date": "2026-10-08",
-        "exit_date": "2026-10-18",
-        "entry": 88.578,
-        "exit": 89.67375,
-        "stop": 89.67375,
-        "target": 86.3865,
-        "stop_pips": 109.6,
-        "r": -1.016,
-        "exit_reason": "stop",
-        "diff_points": 38.7,
-        "hold_days": 6,
-        "entry_limit": null
-      },
-      {
-        "pair": "GBP/JPY",
-        "direction": "Short",
-        "signal_date": "2026-10-19",
-        "entry_date": "2026-10-20",
-        "exit_date": "2026-11-04",
-        "entry": 211.65401,
-        "exit": 213.72282,
-        "stop": 213.72282,
-        "target": 207.51637,
-        "stop_pips": 206.9,
-        "r": -1.009,
-        "exit_reason": "stop",
-        "diff_points": 32.4,
-        "hold_days": 10,
-        "entry_limit": null
-      },
-      {
-        "pair": "NZD/JPY",
-        "direction": "Short",
-        "signal_date": "2026-11-05",
-        "entry_date": "2026-11-06",
-        "exit_date": "2026-12-04",
-        "entry": 88.05,
-        "exit": 86.713,
-        "stop": 89.42872,
-        "target": 85.29257,
-        "stop_pips": 137.9,
-        "r": 0.957,
-        "exit_reason": "time",
-        "diff_points": 31.3,
-        "hold_days": 20,
-        "entry_limit": null
-      },
-      {
-        "pair": "NZD/USD",
-        "direction": "Short",
-        "signal_date": "2026-12-07",
-        "entry_date": "2026-12-08",
-        "exit_date": "2026-12-10",
-        "entry": 0.53998,
-        "exit": 0.54192,
-        "stop": 0.54604,
-        "target": 0.52785,
-        "stop_pips": 60.6,
-        "r": -0.341,
-        "exit_reason": "time",
-        "diff_points": 39,
-        "hold_days": 2,
-        "entry_limit": null
-      }
-    ]
+    "avg_r": -0.047,
+    "total_r": -2.59,
+    "profit_factor": 0.92,
+    "p_value": 0.7694,
+    "note": "Average -0.047R is not distinguishable from 0 at 5%."
+   },
+   "no Wait": {
+    "trades": 44,
+    "win_rate": 0.432,
+    "avg_r": -0.001,
+    "total_r": -0.06,
+    "profit_factor": 1,
+    "p_value": 0.9942,
+    "note": "Average -0.001R is not distinguishable from 0 at 5%."
+   },
+   "Trade only": {
+    "trades": 11,
+    "win_rate": 0.455,
+    "avg_r": -0.013,
+    "total_r": -0.14,
+    "profit_factor": 0.97,
+    "p_value": 0.9692,
+    "note": "Only 11 trades — too few to call an edge."
+   },
+   "Continuation": {
+    "trades": 40,
+    "win_rate": 0.425,
+    "avg_r": -0.042,
+    "total_r": -1.69,
+    "profit_factor": 0.93,
+    "p_value": 0.8266,
+    "note": "Average -0.042R is not distinguishable from 0 at 5%."
+   },
+   "flow >= +10": {
+    "trades": 15,
+    "win_rate": 0.467,
+    "avg_r": 0.099,
+    "total_r": 1.49,
+    "profit_factor": 1.22,
+    "p_value": 0.7321,
+    "note": "Only 15 trades — too few to call an edge."
+   },
+   "flow <= -10": {
+    "trades": 12,
+    "win_rate": 0.333,
+    "avg_r": -0.245,
+    "total_r": -2.94,
+    "profit_factor": 0.59,
+    "p_value": 0.457,
+    "note": "Only 12 trades — too few to call an edge."
+   },
+   "Reversal Risk": {
+    "trades": 15,
+    "win_rate": 0.333,
+    "avg_r": -0.06,
+    "total_r": -0.9,
+    "profit_factor": 0.89,
+    "p_value": 0.8407,
+    "note": "Only 15 trades — too few to call an edge."
+   }
   },
-  "pullback": {
-    "generated_at": "2026-12-10T10:22:58.798Z",
-    "window": {
-      "start": "2023-12-11",
-      "end": "2026-12-10",
-      "trading_days": 779
-    },
-    "pairs_tested": 20,
+  "significance": {
+   "t_stat": -0.293,
+   "p_value": 0.7694,
+   "ci95_low_r": -0.353,
+   "ci95_high_r": 0.276,
+   "note": "Average -0.047R is not distinguishable from 0 at 5% — treat as no proven edge."
+  },
+  "assumptions": [
+   "Sentiment pillar = 0.5 × COT + 0.5 × momentum. COT is CFTC weekly net non-commercial positioning (2856 rows), read with a 3-day publication lag and scored against a 260-week window.",
+   "Inflation and growth pillars are 0 in this backtest (they need long FRED history and move slowly), so this is a 2-pillar proxy of the live 4-pillar composite.",
+   "Composite weights are rescaled by 1.1765 (no liquidity pillar).",
+   "Signal is read at the close; entry is the next day's open.",
+   "Stop and target are measured from the fill price, not the signal close.",
+   "If one candle hits both stop and target, the stop is assumed first.",
+   "COT net position is percent of open interest. One market per report date (largest open interest) is used.",
+   "USD uses the U.S. Dollar Index contract; if CFTC has no row for it, USD COT is 0.",
+   "COT history starts in 1999, so the first signals use a partial 5-year window.",
+   "Cost is charged once, at the exit, as a round turn.",
+   "Stop 1.5×ATR(14), target 3×ATR(14), time stop 20 trading days.",
+   "Cost: 1.3 pips round turn for USD-quoted pairs, 1.8 for crosses.",
+   "One position at a time; no overlapping trades.",
+   "Direction follows the sign of the composite gap.",
+   "State and flow use the same fixed rules as the live engine: 20-day trend vs the gap, and the 8-market flow score.",
+   "A state change must confirm on 3 runs. The test reads a run every 5 trading days, so a confirmation takes about 15 trading days. The live engine runs daily and confirms in 3 days.",
+   "The state is only recorded on days that produced a trade, so the test reads fewer runs than the live engine does.",
+   "A flow score of 8/8 markets is used on the signal day, never later data.",
+   "Yahoo FX daily candles are indicative mid prices, not a broker feed."
+  ],
+  "warnings": [],
+  "sample_trades": [
+   {
+    "pair": "AUD/JPY",
+    "direction": "Long",
+    "signal_date": "2026-04-30",
+    "entry_date": "2026-05-03",
+    "exit_date": "2026-05-31",
+    "entry": 113.103,
+    "exit": 114.418,
+    "stop": 111.59548,
+    "target": 116.11803,
+    "stop_pips": 150.8,
+    "r": 0.86,
+    "exit_reason": "time",
+    "diff_points": 54.2,
+    "hold_days": 20,
+    "entry_limit": null,
+    "state": "Continuation",
+    "action": "Trade",
+    "flow_score": 13,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": 2.6
+   },
+   {
+    "pair": "AUD/CAD",
+    "direction": "Long",
+    "signal_date": "2026-06-01",
+    "entry_date": "2026-06-02",
+    "exit_date": "2026-06-07",
+    "entry": 0.99302,
+    "exit": 0.98269,
+    "stop": 0.98269,
+    "target": 1.01367,
+    "stop_pips": 103.3,
+    "r": -1.017,
+    "exit_reason": "stop",
+    "diff_points": 42.1,
+    "hold_days": 3,
+    "entry_limit": null,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": 2,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": 1.6
+   },
+   {
+    "pair": "AUD/NZD",
+    "direction": "Long",
+    "signal_date": "2026-06-08",
+    "entry_date": "2026-06-09",
+    "exit_date": "2026-07-07",
+    "entry": 1.20917,
+    "exit": 1.21947,
+    "stop": 1.19537,
+    "target": 1.23677,
+    "stop_pips": 138,
+    "r": 0.733,
+    "exit_reason": "time",
+    "diff_points": 35.4,
+    "hold_days": 20,
+    "entry_limit": null,
+    "state": "Reversal Risk",
+    "action": "Wait",
+    "flow_score": 0,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": -0.1
+   },
+   {
+    "pair": "AUD/CAD",
+    "direction": "Long",
+    "signal_date": "2026-07-08",
+    "entry_date": "2026-07-09",
+    "exit_date": "2026-08-06",
+    "entry": 0.98371,
+    "exit": 0.98553,
+    "stop": 0.97469,
+    "target": 1.00174,
+    "stop_pips": 90.2,
+    "r": 0.182,
+    "exit_reason": "time",
+    "diff_points": 23.6,
+    "hold_days": 20,
+    "entry_limit": null,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": -1,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": 0.8
+   },
+   {
+    "pair": "CHF/JPY",
+    "direction": "Short",
+    "signal_date": "2026-08-09",
+    "entry_date": "2026-08-10",
+    "exit_date": "2026-09-06",
+    "entry": 196.51657,
+    "exit": 191.13796,
+    "stop": 199.20588,
+    "target": 191.13796,
+    "stop_pips": 268.9,
+    "r": 1.993,
+    "exit_reason": "target",
+    "diff_points": 29.1,
+    "hold_days": 19,
+    "entry_limit": null,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": 2,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": -2.3
+   },
+   {
+    "pair": "NZD/JPY",
+    "direction": "Short",
+    "signal_date": "2026-09-07",
+    "entry_date": "2026-09-08",
+    "exit_date": "2026-10-06",
+    "entry": 89.895,
+    "exit": 88.99,
+    "stop": 91.59418,
+    "target": 86.49664,
+    "stop_pips": 169.9,
+    "r": 0.522,
+    "exit_reason": "time",
+    "diff_points": 27.4,
+    "hold_days": 20,
+    "entry_limit": null,
+    "state": "Continuation",
+    "action": "Trade",
+    "flow_score": 10,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": -3.4
+   },
+   {
+    "pair": "NZD/JPY",
+    "direction": "Short",
+    "signal_date": "2026-10-07",
+    "entry_date": "2026-10-08",
+    "exit_date": "2026-10-18",
+    "entry": 88.578,
+    "exit": 89.67375,
+    "stop": 89.67375,
+    "target": 86.3865,
+    "stop_pips": 109.6,
+    "r": -1.016,
+    "exit_reason": "stop",
+    "diff_points": 38.7,
+    "hold_days": 6,
+    "entry_limit": null,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": -20,
+    "flow_label": "Bearish flows",
+    "trend_20d_pct": -1.4
+   },
+   {
+    "pair": "GBP/JPY",
+    "direction": "Short",
+    "signal_date": "2026-10-19",
+    "entry_date": "2026-10-20",
+    "exit_date": "2026-11-04",
+    "entry": 211.65401,
+    "exit": 213.72282,
+    "stop": 213.72282,
+    "target": 207.51637,
+    "stop_pips": 206.9,
+    "r": -1.009,
+    "exit_reason": "stop",
+    "diff_points": 32.4,
+    "hold_days": 10,
+    "entry_limit": null,
+    "state": "Reversal Risk",
+    "action": "Half size",
+    "flow_score": 14,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": 0.3
+   },
+   {
+    "pair": "NZD/JPY",
+    "direction": "Short",
+    "signal_date": "2026-11-05",
+    "entry_date": "2026-11-06",
+    "exit_date": "2026-12-04",
+    "entry": 88.05,
+    "exit": 86.713,
+    "stop": 89.42872,
+    "target": 85.29257,
+    "stop_pips": 137.9,
+    "r": 0.957,
+    "exit_reason": "time",
+    "diff_points": 31.3,
+    "hold_days": 20,
+    "entry_limit": null,
+    "state": "Reversal Risk",
+    "action": "Half size",
+    "flow_score": 23,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": 0.6
+   },
+   {
+    "pair": "NZD/USD",
+    "direction": "Short",
+    "signal_date": "2026-12-07",
+    "entry_date": "2026-12-08",
+    "exit_date": "2026-12-10",
+    "entry": 0.53998,
+    "exit": 0.54157,
+    "stop": 0.54604,
+    "target": 0.52785,
+    "stop_pips": 60.6,
+    "r": -0.283,
+    "exit_reason": "time",
+    "diff_points": 39,
+    "hold_days": 2,
+    "entry_limit": null,
+    "state": "Continuation",
+    "action": "Trade",
+    "flow_score": 32,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": -3.2
+   }
+  ]
+ },
+ "pullback": {
+  "generated_at": "2026-12-10T11:41:43.724Z",
+  "window": {
+   "start": "2023-12-11",
+   "end": "2026-12-10",
+   "trading_days": 779
+  },
+  "pairs_tested": 20,
+  "trades": 40,
+  "win_rate": 0.35,
+  "avg_r": -0.155,
+  "expectancy_r": -0.155,
+  "profit_factor": 0.75,
+  "total_r": -6.21,
+  "max_drawdown_r": -17.56,
+  "avg_hold_days": 10.7,
+  "avg_stop_pips": 153.9,
+  "stop_atr": 1.5,
+  "target_atr": 3,
+  "hold_limit_days": 20,
+  "rebalance_days": 5,
+  "entry_mode": "pullback",
+  "pullback_atr": 0.5,
+  "pullback_window_days": 3,
+  "signals": 78,
+  "fill_rate": 0.513,
+  "cot": {
+   "used": true,
+   "contracts_fetched": 8,
+   "rows": 2856,
+   "lookback_weeks": 260,
+   "publish_lag_days": 3
+  },
+  "signal_threshold_points": 11.76,
+  "cost_pips_usd_quoted": 1.3,
+  "cost_pips_cross": 1.8,
+  "by_pair": {
+   "GBP/CHF": {
+    "trades": 2,
+    "wins": 2,
+    "avg_r": 1.979
+   },
+   "USD/CHF": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.019
+   },
+   "NZD/JPY": {
+    "trades": 4,
+    "wins": 4,
+    "avg_r": 1.308
+   },
+   "NZD/CAD": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.022
+   },
+   "GBP/CAD": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.013
+   },
+   "CAD/JPY": {
+    "trades": 9,
+    "wins": 0,
+    "avg_r": -0.919
+   },
+   "AUD/CAD": {
+    "trades": 6,
+    "wins": 1,
+    "avg_r": -0.614
+   },
+   "EUR/JPY": {
+    "trades": 4,
+    "wins": 0,
+    "avg_r": -1.009
+   },
+   "CHF/JPY": {
+    "trades": 2,
+    "wins": 2,
+    "avg_r": 1.13
+   },
+   "EUR/USD": {
+    "trades": 2,
+    "wins": 1,
+    "avg_r": -0.119
+   },
+   "GBP/USD": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.008
+   },
+   "AUD/USD": {
+    "trades": 3,
+    "wins": 2,
+    "avg_r": 0.64
+   },
+   "GBP/AUD": {
+    "trades": 2,
+    "wins": 1,
+    "avg_r": 0.243
+   },
+   "AUD/JPY": {
+    "trades": 1,
+    "wins": 1,
+    "avg_r": 1.243
+   },
+   "AUD/NZD": {
+    "trades": 1,
+    "wins": 0,
+    "avg_r": -1.021
+   }
+  },
+  "by_year": {
+   "2024": {
+    "trades": 14,
+    "avg_r": -0.109
+   },
+   "2025": {
+    "trades": 15,
+    "avg_r": -0.608
+   },
+   "2026": {
+    "trades": 11,
+    "avg_r": 0.404
+   }
+  },
+  "by_state": {
+   "Continuation": {
+    "trades": 29,
+    "win_rate": 0.414,
+    "avg_r": -0.009,
+    "total_r": -0.26,
+    "profit_factor": 0.98,
+    "p_value": 0.9693,
+    "note": "Average -0.009R is not distinguishable from 0 at 5%."
+   },
+   "Reversal Risk": {
+    "trades": 10,
+    "win_rate": 0.2,
+    "avg_r": -0.494,
+    "total_r": -4.94,
+    "profit_factor": 0.31,
+    "p_value": 0.0891,
+    "note": "Only 10 trades — too few to call an edge."
+   },
+   "Ranging": {
+    "trades": 1,
+    "win_rate": 0,
+    "avg_r": -1.011,
+    "total_r": -1.01,
+    "profit_factor": 0,
+    "p_value": 1,
+    "note": "Only 1 trades — too few to call an edge."
+   },
+   "Trade (action)": {
+    "trades": 14,
+    "win_rate": 0.429,
+    "avg_r": 0.204,
+    "total_r": 2.86,
+    "profit_factor": 1.39,
+    "p_value": 0.5794,
+    "note": "Only 14 trades — too few to call an edge."
+   },
+   "Half size (action)": {
+    "trades": 17,
+    "win_rate": 0.353,
+    "avg_r": -0.302,
+    "total_r": -5.14,
+    "profit_factor": 0.54,
+    "p_value": 0.2529,
+    "note": "Only 17 trades — too few to call an edge."
+   },
+   "Wait (action)": {
+    "trades": 9,
+    "win_rate": 0.222,
+    "avg_r": -0.437,
+    "total_r": -3.93,
+    "profit_factor": 0.37,
+    "p_value": 0.1702,
+    "note": "Only 9 trades — too few to call an edge."
+   }
+  },
+  "variants": {
+   "all": {
     "trades": 40,
     "win_rate": 0.35,
     "avg_r": -0.155,
-    "expectancy_r": -0.155,
-    "profit_factor": 0.75,
     "total_r": -6.21,
-    "max_drawdown_r": -17.56,
-    "avg_hold_days": 10.7,
-    "avg_stop_pips": 153.9,
-    "stop_atr": 1.5,
-    "target_atr": 3,
-    "hold_limit_days": 20,
-    "rebalance_days": 5,
-    "entry_mode": "pullback",
-    "pullback_atr": 0.5,
-    "pullback_window_days": 3,
-    "signals": 78,
-    "fill_rate": 0.513,
-    "cot": {
-      "used": true,
-      "contracts_fetched": 8,
-      "rows": 2856,
-      "lookback_weeks": 260,
-      "publish_lag_days": 3
-    },
-    "signal_threshold_points": 11.76,
-    "cost_pips_usd_quoted": 1.3,
-    "cost_pips_cross": 1.8,
-    "by_pair": {
-      "GBP/CHF": {
-        "trades": 2,
-        "wins": 2,
-        "avg_r": 1.979
-      },
-      "USD/CHF": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.019
-      },
-      "NZD/JPY": {
-        "trades": 4,
-        "wins": 4,
-        "avg_r": 1.308
-      },
-      "NZD/CAD": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.022
-      },
-      "GBP/CAD": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.013
-      },
-      "CAD/JPY": {
-        "trades": 9,
-        "wins": 0,
-        "avg_r": -0.919
-      },
-      "AUD/CAD": {
-        "trades": 6,
-        "wins": 1,
-        "avg_r": -0.614
-      },
-      "EUR/JPY": {
-        "trades": 4,
-        "wins": 0,
-        "avg_r": -1.009
-      },
-      "CHF/JPY": {
-        "trades": 2,
-        "wins": 2,
-        "avg_r": 1.13
-      },
-      "EUR/USD": {
-        "trades": 2,
-        "wins": 1,
-        "avg_r": -0.119
-      },
-      "GBP/USD": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.008
-      },
-      "AUD/USD": {
-        "trades": 3,
-        "wins": 2,
-        "avg_r": 0.64
-      },
-      "GBP/AUD": {
-        "trades": 2,
-        "wins": 1,
-        "avg_r": 0.243
-      },
-      "AUD/JPY": {
-        "trades": 1,
-        "wins": 1,
-        "avg_r": 1.243
-      },
-      "AUD/NZD": {
-        "trades": 1,
-        "wins": 0,
-        "avg_r": -1.021
-      }
-    },
-    "by_year": {
-      "2024": {
-        "trades": 14,
-        "avg_r": -0.109
-      },
-      "2025": {
-        "trades": 15,
-        "avg_r": -0.608
-      },
-      "2026": {
-        "trades": 11,
-        "avg_r": 0.404
-      }
-    },
-    "significance": {
-      "t_stat": -0.835,
-      "p_value": 0.2377,
-      "ci95_low_r": -0.504,
-      "ci95_high_r": 0.223,
-      "note": "Average -0.155R is not distinguishable from 0 at 5% — treat as no proven edge."
-    },
-    "assumptions": [
-      "Sentiment pillar = 0.5 × COT + 0.5 × momentum. COT is CFTC weekly net non-commercial positioning (2856 rows), read with a 3-day publication lag and scored against a 260-week window.",
-      "Inflation and growth pillars are 0 in this backtest (they need long FRED history and move slowly), so this is a 2-pillar proxy of the live 4-pillar composite.",
-      "Composite weights are rescaled by 1.1765 (no liquidity pillar).",
-      "Entry is a limit 0.5×ATR(14) back from the signal close, good for 3 trading days. No fill = no trade.",
-      "Stop and target are measured from the fill price, not the signal close.",
-      "If one candle hits both stop and target, the stop is assumed first.",
-      "COT net position is percent of open interest. One market per report date (largest open interest) is used.",
-      "USD uses the U.S. Dollar Index contract; if CFTC has no row for it, USD COT is 0.",
-      "COT history starts in 1999, so the first signals use a partial 5-year window.",
-      "Cost is charged once, at the exit, as a round turn.",
-      "Stop 1.5×ATR(14), target 3×ATR(14), time stop 20 trading days.",
-      "Cost: 1.3 pips round turn for USD-quoted pairs, 1.8 for crosses.",
-      "One position at a time; no overlapping trades.",
-      "Direction follows the sign of the composite gap.",
-      "Yahoo FX daily candles are indicative mid prices, not a broker feed."
-    ],
-    "warnings": [],
-    "sample_trades": [
-      {
-        "pair": "GBP/AUD",
-        "direction": "Short",
-        "signal_date": "2026-03-03",
-        "entry_date": "2026-03-04",
-        "exit_date": "2026-03-24",
-        "entry": 1.89685,
-        "exit": 1.9194,
-        "stop": 1.9194,
-        "target": 1.85176,
-        "stop_pips": 225.5,
-        "r": -1.008,
-        "exit_reason": "stop",
-        "diff_points": 66.8,
-        "hold_days": 14,
-        "entry_limit": 1.89452
-      },
-      {
-        "pair": "GBP/AUD",
-        "direction": "Short",
-        "signal_date": "2026-03-25",
-        "entry_date": "2026-03-26",
-        "exit_date": "2026-04-22",
-        "entry": 1.92621,
-        "exit": 1.88587,
-        "stop": 1.95309,
-        "target": 1.87245,
-        "stop_pips": 268.8,
-        "r": 1.494,
-        "exit_reason": "time",
-        "diff_points": 46,
-        "hold_days": 20,
-        "entry_limit": 1.92621
-      },
-      {
-        "pair": "AUD/JPY",
-        "direction": "Long",
-        "signal_date": "2026-04-30",
-        "entry_date": "2026-05-03",
-        "exit_date": "2026-05-31",
-        "entry": 112.52649,
-        "exit": 114.418,
-        "stop": 111.01898,
-        "target": 115.54152,
-        "stop_pips": 150.8,
-        "r": 1.243,
-        "exit_reason": "time",
-        "diff_points": 54.2,
-        "hold_days": 20,
-        "entry_limit": 112.52649
-      },
-      {
-        "pair": "AUD/CAD",
-        "direction": "Long",
-        "signal_date": "2026-06-01",
-        "entry_date": "2026-06-04",
-        "exit_date": "2026-06-09",
-        "entry": 0.98817,
-        "exit": 0.97784,
-        "stop": 0.97784,
-        "target": 1.00882,
-        "stop_pips": 103.3,
-        "r": -1.017,
-        "exit_reason": "stop",
-        "diff_points": 42.1,
-        "hold_days": 3,
-        "entry_limit": 0.98817
-      },
-      {
-        "pair": "AUD/CAD",
-        "direction": "Long",
-        "signal_date": "2026-06-17",
-        "entry_date": "2026-06-22",
-        "exit_date": "2026-06-25",
-        "entry": 0.98664,
-        "exit": 0.9776,
-        "stop": 0.9776,
-        "target": 1.00471,
-        "stop_pips": 90.3,
-        "r": -1.02,
-        "exit_reason": "stop",
-        "diff_points": 39.1,
-        "hold_days": 3,
-        "entry_limit": 0.98664
-      },
-      {
-        "pair": "AUD/NZD",
-        "direction": "Long",
-        "signal_date": "2026-06-28",
-        "entry_date": "2026-06-29",
-        "exit_date": "2026-07-08",
-        "entry": 1.21752,
-        "exit": 1.20894,
-        "stop": 1.20894,
-        "target": 1.23468,
-        "stop_pips": 85.8,
-        "r": -1.021,
-        "exit_reason": "stop",
-        "diff_points": 35.1,
-        "hold_days": 7,
-        "entry_limit": 1.21968
-      },
-      {
-        "pair": "AUD/CAD",
-        "direction": "Long",
-        "signal_date": "2026-07-09",
-        "entry_date": "2026-07-12",
-        "exit_date": "2026-08-09",
-        "entry": 0.98063,
-        "exit": 0.98537,
-        "stop": 0.97172,
-        "target": 0.99845,
-        "stop_pips": 89.1,
-        "r": 0.512,
-        "exit_reason": "time",
-        "diff_points": 23.1,
-        "hold_days": 20,
-        "entry_limit": 0.98063
-      },
-      {
-        "pair": "CHF/JPY",
-        "direction": "Short",
-        "signal_date": "2026-08-17",
-        "entry_date": "2026-08-18",
-        "exit_date": "2026-09-03",
-        "entry": 197.48962,
-        "exit": 191.73192,
-        "stop": 200.36846,
-        "target": 191.73192,
-        "stop_pips": 287.9,
-        "r": 1.994,
-        "exit_reason": "target",
-        "diff_points": 28.2,
-        "hold_days": 12,
-        "entry_limit": 197.48962
-      },
-      {
-        "pair": "NZD/JPY",
-        "direction": "Short",
-        "signal_date": "2026-09-20",
-        "entry_date": "2026-09-21",
-        "exit_date": "2026-10-19",
-        "entry": 90.40878,
-        "exit": 89.81,
-        "stop": 92.15714,
-        "target": 86.91207,
-        "stop_pips": 174.8,
-        "r": 0.332,
-        "exit_reason": "time",
-        "diff_points": 35,
-        "hold_days": 20,
-        "entry_limit": 90.40878
-      },
-      {
-        "pair": "NZD/JPY",
-        "direction": "Short",
-        "signal_date": "2026-10-20",
-        "entry_date": "2026-10-21",
-        "exit_date": "2026-10-28",
-        "entry": 90.19,
-        "exit": 88.36365,
-        "stop": 91.10318,
-        "target": 88.36365,
-        "stop_pips": 91.3,
-        "r": 1.98,
-        "exit_reason": "target",
-        "diff_points": 33.1,
-        "hold_days": 4,
-        "entry_limit": 90.15439
-      }
-    ]
-  }
+    "profit_factor": 0.75,
+    "p_value": 0.4038,
+    "note": "Average -0.155R is not distinguishable from 0 at 5%."
+   },
+   "no Wait": {
+    "trades": 31,
+    "win_rate": 0.387,
+    "avg_r": -0.073,
+    "total_r": -2.28,
+    "profit_factor": 0.88,
+    "p_value": 0.7403,
+    "note": "Average -0.073R is not distinguishable from 0 at 5%."
+   },
+   "Trade only": {
+    "trades": 14,
+    "win_rate": 0.429,
+    "avg_r": 0.204,
+    "total_r": 2.86,
+    "profit_factor": 1.39,
+    "p_value": 0.5794,
+    "note": "Only 14 trades — too few to call an edge."
+   },
+   "Continuation": {
+    "trades": 29,
+    "win_rate": 0.414,
+    "avg_r": -0.009,
+    "total_r": -0.26,
+    "profit_factor": 0.98,
+    "p_value": 0.9693,
+    "note": "Average -0.009R is not distinguishable from 0 at 5%."
+   },
+   "flow >= +10": {
+    "trades": 17,
+    "win_rate": 0.353,
+    "avg_r": -0.01,
+    "total_r": -0.17,
+    "profit_factor": 0.98,
+    "p_value": 0.9753,
+    "note": "Only 17 trades — too few to call an edge."
+   },
+   "flow <= -10": {
+    "trades": 6,
+    "win_rate": 0.5,
+    "avg_r": 0.11,
+    "total_r": 0.66,
+    "profit_factor": 1.22,
+    "p_value": 0.8351,
+    "note": "Only 6 trades — too few to call an edge."
+   },
+   "Reversal Risk": {
+    "trades": 10,
+    "win_rate": 0.2,
+    "avg_r": -0.494,
+    "total_r": -4.94,
+    "profit_factor": 0.31,
+    "p_value": 0.0891,
+    "note": "Only 10 trades — too few to call an edge."
+   }
+  },
+  "significance": {
+   "t_stat": -0.835,
+   "p_value": 0.4038,
+   "ci95_low_r": -0.504,
+   "ci95_high_r": 0.223,
+   "note": "Average -0.155R is not distinguishable from 0 at 5% — treat as no proven edge."
+  },
+  "assumptions": [
+   "Sentiment pillar = 0.5 × COT + 0.5 × momentum. COT is CFTC weekly net non-commercial positioning (2856 rows), read with a 3-day publication lag and scored against a 260-week window.",
+   "Inflation and growth pillars are 0 in this backtest (they need long FRED history and move slowly), so this is a 2-pillar proxy of the live 4-pillar composite.",
+   "Composite weights are rescaled by 1.1765 (no liquidity pillar).",
+   "Entry is a limit 0.5×ATR(14) back from the signal close, good for 3 trading days. No fill = no trade.",
+   "Stop and target are measured from the fill price, not the signal close.",
+   "If one candle hits both stop and target, the stop is assumed first.",
+   "COT net position is percent of open interest. One market per report date (largest open interest) is used.",
+   "USD uses the U.S. Dollar Index contract; if CFTC has no row for it, USD COT is 0.",
+   "COT history starts in 1999, so the first signals use a partial 5-year window.",
+   "Cost is charged once, at the exit, as a round turn.",
+   "Stop 1.5×ATR(14), target 3×ATR(14), time stop 20 trading days.",
+   "Cost: 1.3 pips round turn for USD-quoted pairs, 1.8 for crosses.",
+   "One position at a time; no overlapping trades.",
+   "Direction follows the sign of the composite gap.",
+   "State and flow use the same fixed rules as the live engine: 20-day trend vs the gap, and the 8-market flow score.",
+   "A state change must confirm on 3 runs. The test reads a run every 5 trading days, so a confirmation takes about 15 trading days. The live engine runs daily and confirms in 3 days.",
+   "The state is only recorded on days that produced a trade, so the test reads fewer runs than the live engine does.",
+   "A flow score of 8/8 markets is used on the signal day, never later data.",
+   "Yahoo FX daily candles are indicative mid prices, not a broker feed."
+  ],
+  "warnings": [],
+  "sample_trades": [
+   {
+    "pair": "GBP/AUD",
+    "direction": "Short",
+    "signal_date": "2026-03-03",
+    "entry_date": "2026-03-04",
+    "exit_date": "2026-03-24",
+    "entry": 1.89685,
+    "exit": 1.9194,
+    "stop": 1.9194,
+    "target": 1.85176,
+    "stop_pips": 225.5,
+    "r": -1.008,
+    "exit_reason": "stop",
+    "diff_points": 66.8,
+    "hold_days": 14,
+    "entry_limit": 1.89452,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": -10,
+    "flow_label": "Bearish flows",
+    "trend_20d_pct": -4
+   },
+   {
+    "pair": "GBP/AUD",
+    "direction": "Short",
+    "signal_date": "2026-03-25",
+    "entry_date": "2026-03-26",
+    "exit_date": "2026-04-22",
+    "entry": 1.92621,
+    "exit": 1.88587,
+    "stop": 1.95309,
+    "target": 1.87245,
+    "stop_pips": 268.8,
+    "r": 1.494,
+    "exit_reason": "time",
+    "diff_points": 46,
+    "hold_days": 20,
+    "entry_limit": 1.92621,
+    "state": "Reversal Risk",
+    "action": "Wait",
+    "flow_score": 7,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": 0.3
+   },
+   {
+    "pair": "AUD/JPY",
+    "direction": "Long",
+    "signal_date": "2026-04-30",
+    "entry_date": "2026-05-03",
+    "exit_date": "2026-05-31",
+    "entry": 112.52649,
+    "exit": 114.418,
+    "stop": 111.01898,
+    "target": 115.54152,
+    "stop_pips": 150.8,
+    "r": 1.243,
+    "exit_reason": "time",
+    "diff_points": 54.2,
+    "hold_days": 20,
+    "entry_limit": 112.52649,
+    "state": "Continuation",
+    "action": "Trade",
+    "flow_score": 13,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": 2.6
+   },
+   {
+    "pair": "AUD/CAD",
+    "direction": "Long",
+    "signal_date": "2026-06-01",
+    "entry_date": "2026-06-04",
+    "exit_date": "2026-06-09",
+    "entry": 0.98817,
+    "exit": 0.97784,
+    "stop": 0.97784,
+    "target": 1.00882,
+    "stop_pips": 103.3,
+    "r": -1.017,
+    "exit_reason": "stop",
+    "diff_points": 42.1,
+    "hold_days": 3,
+    "entry_limit": 0.98817,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": 2,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": 1.6
+   },
+   {
+    "pair": "AUD/CAD",
+    "direction": "Long",
+    "signal_date": "2026-06-17",
+    "entry_date": "2026-06-22",
+    "exit_date": "2026-06-25",
+    "entry": 0.98664,
+    "exit": 0.9776,
+    "stop": 0.9776,
+    "target": 1.00471,
+    "stop_pips": 90.3,
+    "r": -1.02,
+    "exit_reason": "stop",
+    "diff_points": 39.1,
+    "hold_days": 3,
+    "entry_limit": 0.98664,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": 1,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": 0.7
+   },
+   {
+    "pair": "AUD/NZD",
+    "direction": "Long",
+    "signal_date": "2026-06-28",
+    "entry_date": "2026-06-29",
+    "exit_date": "2026-07-08",
+    "entry": 1.21752,
+    "exit": 1.20894,
+    "stop": 1.20894,
+    "target": 1.23468,
+    "stop_pips": 85.8,
+    "r": -1.021,
+    "exit_reason": "stop",
+    "diff_points": 35.1,
+    "hold_days": 7,
+    "entry_limit": 1.21968,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": 1,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": 1.8
+   },
+   {
+    "pair": "AUD/CAD",
+    "direction": "Long",
+    "signal_date": "2026-07-09",
+    "entry_date": "2026-07-12",
+    "exit_date": "2026-08-09",
+    "entry": 0.98063,
+    "exit": 0.98537,
+    "stop": 0.97172,
+    "target": 0.99845,
+    "stop_pips": 89.1,
+    "r": 0.512,
+    "exit_reason": "time",
+    "diff_points": 23.1,
+    "hold_days": 20,
+    "entry_limit": 0.98063,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": 0,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": -0.1
+   },
+   {
+    "pair": "CHF/JPY",
+    "direction": "Short",
+    "signal_date": "2026-08-17",
+    "entry_date": "2026-08-18",
+    "exit_date": "2026-09-03",
+    "entry": 197.48962,
+    "exit": 191.73192,
+    "stop": 200.36846,
+    "target": 191.73192,
+    "stop_pips": 287.9,
+    "r": 1.994,
+    "exit_reason": "target",
+    "diff_points": 28.2,
+    "hold_days": 12,
+    "entry_limit": 197.48962,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": 0,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": -2
+   },
+   {
+    "pair": "NZD/JPY",
+    "direction": "Short",
+    "signal_date": "2026-09-20",
+    "entry_date": "2026-09-21",
+    "exit_date": "2026-10-19",
+    "entry": 90.40878,
+    "exit": 89.81,
+    "stop": 92.15714,
+    "target": 86.91207,
+    "stop_pips": 174.8,
+    "r": 0.332,
+    "exit_reason": "time",
+    "diff_points": 35,
+    "hold_days": 20,
+    "entry_limit": 90.40878,
+    "state": "Continuation",
+    "action": "Half size",
+    "flow_score": -3,
+    "flow_label": "Mixed flows",
+    "trend_20d_pct": -5.4
+   },
+   {
+    "pair": "NZD/JPY",
+    "direction": "Short",
+    "signal_date": "2026-10-20",
+    "entry_date": "2026-10-21",
+    "exit_date": "2026-10-28",
+    "entry": 90.19,
+    "exit": 88.36365,
+    "stop": 91.10318,
+    "target": 88.36365,
+    "stop_pips": 91.3,
+    "r": 1.98,
+    "exit_reason": "target",
+    "diff_points": 33.1,
+    "hold_days": 4,
+    "entry_limit": 90.15439,
+    "state": "Continuation",
+    "action": "Trade",
+    "flow_score": 18,
+    "flow_label": "Bullish flows",
+    "trend_20d_pct": -0.3
+   }
+  ]
+ }
 }
