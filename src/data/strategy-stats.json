@@ -1,0 +1,83 @@
+{
+  "source": "SmartMoney 687-chart workbook and performance-stats read (no paid feed)",
+  "asOf": "2026-12-11",
+  "account": {
+    "firm": "Equity Edge Instant",
+    "size": 2500,
+    "currency": "USD",
+    "riskPerTradePct": 0.5,
+    "riskPerTradeUsd": 12.5
+  },
+  "headline": {
+    "charts": 687,
+    "scoredCharts": 593,
+    "winRatePct": 68.3,
+    "expectancyR": 2.49,
+    "totalR": 1478.7,
+    "rPerMonth": 16.6,
+    "maxLossStreak": 5,
+    "trades": 106,
+    "unscored": 94
+  },
+  "instruments": [
+    { "pair": "EURUSD", "charts": 173, "winRatePct": 86.1, "netR": 603.3, "avgR": 3.49, "maxLossStreak": 4, "code": "CORE" },
+    { "pair": "JP225", "charts": 80, "winRatePct": 68.8, "netR": 260.0, "avgR": 3.25, "maxLossStreak": 5, "code": "SEPARATE" },
+    { "pair": "AUDCHF", "charts": 158, "winRatePct": 63.9, "netR": 227.9, "avgR": 1.6, "maxLossStreak": 5, "code": "STANDARD" },
+    { "pair": "NZDCHF", "charts": 114, "winRatePct": 62.0, "netR": 165.3, "avgR": 1.45, "maxLossStreak": 4, "code": "TRACK-SWEEPS" },
+    { "pair": "GBPCAD", "charts": 133, "winRatePct": 56.6, "netR": 132.3, "avgR": 1.29, "maxLossStreak": 4, "code": "STRICT-FILTER" },
+    { "pair": "GBPUSD", "charts": 20, "winRatePct": 70.0, "netR": 72.7, "avgR": 3.64, "maxLossStreak": 1, "code": "SMALL-SAMPLE", "note": "20 charts only. Do not size up on this row." }
+  ],
+  "segments": {
+    "shortSetupWinRatePct": 76.8,
+    "asiaSessionWinRatePct": 80.0,
+    "fourHourEntryAvgR": 3.3,
+    "winnerRoomMfeR": 5.68
+  },
+  "timing": {
+    "bestWeekday": "Monday",
+    "bestWeekdayAvgR": 2.09,
+    "targetsR": [
+      { "r": 3, "sharePct": 28 },
+      { "r": 2.5, "sharePct": 26 },
+      { "r": 2, "sharePct": 26 },
+      { "r": 1.5, "sharePct": 20 }
+    ],
+    "winnerHoldDaysMedian": 6,
+    "profitableMonthsPct": 8,
+    "bestMonthR": 444,
+    "worstMonthR": -0.87,
+    "tradesPerMonth": 106
+  },
+  "honestyLedger": [
+    { "issue": "Hindsight bias", "size": "systemic", "handling": "Charts had real future candles visible. Fixed 2.5R and 3R targets are optimistic ceilings, not live forecasts." },
+    { "issue": "Calibration gap", "size": "72 pts", "handling": "Chart read shows 85.5%; the journal logged 68.3%. Forecast with 68.3%, not 85.5%." },
+    { "issue": "Undated trades", "size": "181 rows", "handling": "181 of 593 rows have no end date. Counted in totals only; kept out of the monthly table." },
+    { "issue": "Cost model", "size": "estimated", "handling": "Spread and slippage are set per pair. The live cost will differ. Re-check with a broker statement." }
+  ],
+  "accountRules": {
+    "dailyLossPct": 3,
+    "dailyLossUsd": 75,
+    "maxLossTrailingPct": 5,
+    "maxLossTrailingUsd": 125,
+    "perTradeCapPct": 1,
+    "perTradeCapUsd": 25,
+    "profitSplitPct": 90,
+    "consistencyCapPct": 15,
+    "safetyBufferPct": 3,
+    "minTradeDays": 5,
+    "minAvgHoldHours": 2,
+    "newsBlackoutMinutes": 8,
+    "weekendFlat": true
+  },
+  "riskMath": {
+    "at1pct": { "riskUsd": 25, "fiveLossStreakR": -5, "fiveLossStreakUsd": -125, "twoLossDayUsd": -50, "twoLossDayOfDailyPct": 67, "biggestLossR": -1.4, "biggestLossUsd": -35 },
+    "at05pct": { "riskUsd": 12.5, "fiveLossStreakR": -2.5, "fiveLossStreakUsd": -62.5, "twoLossDayUsd": -25, "twoLossDayOfDailyPct": 33, "biggestLossR": -1.4, "biggestLossUsd": -17.5 }
+  },
+  "weeklyRhythm": [
+    "Sunday: prep. Read the week, write high-impact news, mark levels, carry a written bias before Monday.",
+    "Monday: prime. Backtested as the best day (+2.09R). Front-load A+ setups. Keep to the 0.5% standard.",
+    "Two losing trades: stop for the day. Lock the platform after two losses.",
+    "Friday: flatten. Close before the weekend. A Friday print can trigger the 15% consistency rule.",
+    "Day 14: review. Check the consistency rule and the 2x duration average. Request a test payout at +$200 profit with a clean ratio."
+  ]
+}
