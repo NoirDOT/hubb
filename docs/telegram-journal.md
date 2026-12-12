@@ -15,6 +15,7 @@ No page, no form, no typing ten fields.
 | `/open` | Lists open trades with their tickets. |
 | `/stats` | Trades today and the total R. |
 | `/week` | Trades, win rate and total R for the last 7 days. |
+| `/id` | Your numeric chat id. |
 | `/help` | The command list. |
 
 The number order does not matter when the keyword comes first: `sl`, `tp`, `lots`.
@@ -24,11 +25,11 @@ A slash in the pair is fine (`gbp/usd` becomes `GBPUSD`).
 
 1. Open Telegram and talk to **@BotFather**. Send `/newbot`. Pick a name and a
    username. Copy the token it gives you.
-2. Save the two secrets in Freebuff under **Settings → Project settings → Secrets**:
+2. Save the secret in Freebuff under **Settings → Project settings → Secrets**:
    - `TELEGRAM_BOT_TOKEN` — the token from BotFather.
-   - `TELEGRAM_CHAT_ID` — your own numeric chat id. Send a message to your new bot,
-     then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and
-     read `message.chat.id`.
+   - `TELEGRAM_CHAT_ID` — optional. The bot locks itself to the first chat
+     that writes to it. Set this only when you want to choose the chat
+     yourself. Send `/id` to the bot to read it.
 3. The app must be on a public HTTPS address. Telegram cannot reach a laptop.
 4. Point Telegram at the app:
 
@@ -45,7 +46,9 @@ A slash in the pair is fine (`gbp/usd` becomes `GBPUSD`).
 
 ## Safety
 
-- The bot answers one chat id only. Any other chat gets `Unauthorized chat_id`.
+- The bot locks to the first chat that writes. Another chat gets
+  `Unauthorized chat_id`. The lock is a row in the `TelegramLink` table.
+- `TELEGRAM_CHAT_ID` (env) overrides the table when it is set.
 - The token never prints in logs or replies.
 - A message that does not parse gets a short warning, not a broken trade.
 

@@ -258,6 +258,15 @@ model Demon {
   updatedAt           DateTime  @updatedAt
 }
 
+// ─── TelegramLink ────────────────────────────────────────────────────────
+// The first chat that talks to the bot is saved here. After that the bot
+// answers only that chat. TELEGRAM_CHAT_ID (env) overrides this table.
+model TelegramLink {
+  chatId    String   @id
+  name      String?
+  lockedAt  DateTime @default(now())
+}
+
 model AiSession {
   id        String   @id @default(cuid())
   question  String

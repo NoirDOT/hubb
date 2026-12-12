@@ -31,8 +31,10 @@ export const maxDuration = 30;
 //      node scripts/telegram-setup.mjs https://your-app.example.com
 //   4. Message the bot again. It now logs your trades.
 //
-// Security: the bot answers only the configured chat_id. A stranger who finds
-// the bot gets nothing.
+// Security: the bot answers only one chat. You do not have to set
+// TELEGRAM_CHAT_ID by hand: the first chat that writes is saved in the
+// TelegramLink table and locked. TELEGRAM_CHAT_ID (if set) wins over the
+// table. A stranger who finds the bot later gets no answer.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
@@ -47,19 +49,66 @@ interface TgMessage {
   };
 }
 
+// ── Chat lock ───────────────────────────────────────────────────────────────
+// Returns the chat id the bot answers, or null when no chat is locked yet.
+// Env wins. Then the TelegramLink table. A database error returns null, so a
+// broken DB never stops the logging flow (it is logged instead).
+
+function mask(id: string) {
+  return id.length <= 4 ? "****" : "****" + id.slice(-4);
+}
+
+async function getLockedChatId(): Promise<{
+  chatId: string | null;
+  source: "env" | "database" | "none";
+}> {
+  if (TELEGRAM_CHAT_ID) return { chatId: TELEGRAM_CHAT_ID, source: "env" };
+  try {
+    const link = await db.telegramLink.findFirst({
+      orderBy: { lockedAt: "asc" },
+    });
+    return link
+      ? { chatId: link.chatId, source: "database" }
+      : { chatId: null, source: "none" };
+  } catch (e) {
+    console.error("[telegram] chat lock read failed:", e);
+    return { chatId: null, source: "none" };
+  }
+}
+
+// Save the first chat that writes. Later chats do not overwrite it.
+async function lockChat(chatId: string, name?: string): Promise<boolean> {
+  try {
+    const count = await db.telegramLink.count();
+    if (count > 0) return false;
+    await db.telegramLink.create({
+      data: { chatId, name: name ?? null },
+    });
+    console.log("[telegram] locked to chat", mask(chatId));
+    return true;
+  } catch (e) {
+    console.error("[telegram] chat lock write failed:", e);
+    return false;
+  }
+}
+
 // ── GET: setup status ───────────────────────────────────────────────────────
 
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
+  const lock = await getLockedChatId();
   return NextResponse.json({
-    ok: Boolean(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID),
+    ok: Boolean(TELEGRAM_BOT_TOKEN && lock.chatId),
     hasToken: Boolean(TELEGRAM_BOT_TOKEN),
-    hasChatId: Boolean(TELEGRAM_CHAT_ID),
+    hasChatId: Boolean(lock.chatId),
+    lockSource: lock.source,
+    lockedChat: lock.chatId ? mask(lock.chatId) : null,
     webhookUrl: `${origin}/api/edgelog/telegram`,
-    nextStep:
-      TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID
+    nextStep: !TELEGRAM_BOT_TOKEN
+      ? "Set TELEGRAM_BOT_TOKEN as a project secret."
+      : lock.chatId
         ? "Run: node scripts/telegram-setup.mjs " + origin
-        : "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in project secrets.",
+        : "Send any message to the bot. The first chat is locked automatically.",
   });
 }
 
@@ -71,23 +120,38 @@ export async function POST(req: NextRequest) {
   if (!msg?.text) return NextResponse.json({ ok: true });
 
   const chatId = String(msg.chat.id);
-  // Security: only allow the configured chat_id to use the bot.
-  if (TELEGRAM_CHAT_ID && chatId !== TELEGRAM_CHAT_ID) {
+  const text = msg.text.trim();
+
+  // Security: one chat only. First chat locks itself. Others are refused.
+  const lock = await getLockedChatId();
+  let justLocked = false;
+  if (!lock.chatId) {
+    justLocked = await lockChat(chatId, msg.from?.first_name);
+  } else if (chatId !== lock.chatId) {
+    console.log("[telegram] refused chat", mask(chatId));
     return NextResponse.json({ ok: false, error: "Unauthorized chat_id" });
   }
 
-  const text = msg.text.trim();
-  const reply = await handleMessage(text, msg.from?.first_name || "Trader");
+  const reply = await handleMessage(
+    text,
+    msg.from?.first_name || "Trader",
+    chatId,
+    justLocked
+  );
+
+  const body = justLocked
+    ? reply + `\n\n🔒 _Locked to this chat. Other chats get no answer._`
+    : reply;
 
   // Send the reply back to Telegram
-  if (TELEGRAM_BOT_TOKEN && reply) {
+  if (TELEGRAM_BOT_TOKEN && body) {
     try {
       await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: chatId,
-          text: reply,
+          text: body,
           parse_mode: "Markdown",
           disable_web_page_preview: true,
         }),
@@ -100,8 +164,18 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true });
 }
 
-async function handleMessage(text: string, name: string): Promise<string | null> {
+async function handleMessage(
+  text: string,
+  name: string,
+  chatId: string,
+  justLocked = false
+): Promise<string | null> {
   const lower = text.toLowerCase();
+
+  // /id — show this chat's id. Only needed when you want to pin it by hand.
+  if (lower === "/id" || lower === "id") {
+    return `Chat ID: \`${chatId}\`\n_The bot is pinned to this chat already. Set TELEGRAM_CHAT_ID only to choose the chat yourself._`;
+  }
 
   // /help
   if (lower === "/help" || lower === "help" || lower === "/start") {
@@ -120,6 +194,7 @@ async function handleMessage(text: string, name: string): Promise<string | null>
       "`pre EURUSD calm London sweep of Asia low, FVG clean`",
       ``,
       `_Queries:_`,
+      "`/id` — this chat's id",
       "`/stats` — today's trade count + R",
       "`/week` — this week's summary",
       "`/open` — trades still open, with tickets",

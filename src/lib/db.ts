@@ -14,7 +14,7 @@ const globalForPrisma = globalThis as unknown as {
 // changes a model's shape in a way that needs a fresh client. The most
 // recent addition was the Paperclip orchestration models (AgentNode,
 // AgentBudget, AgentGovernance, AgentGoal, AgentHeartbeat, AgentActivity).
-  export const CURRENT_STAMP = 'openalice-macro-v1-2026-08';
+  export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-telegram-link';
 
 if (
   process.env.NODE_ENV !== 'production' &&
