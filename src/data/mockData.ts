@@ -31,8 +31,9 @@ export const projectNav: ProjectNav[] = [
       { id: "trade-log", label: "Trade Log", icon: "ArrowLeftRight", group: "JOURNAL" },
       { id: "playbooks", label: "Playbooks", icon: "ScrollText", group: "JOURNAL" },
       { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen", group: "JOURNAL" },
-      // ── ANALYTICS (1 consolidated tab) ──
+      // ── ANALYTICS (2 tabs) ──
       { id: "analytics", label: "Analytics", icon: "BarChart3", group: "ANALYTICS" },
+      { id: "strategy", label: "Strategy Stats", icon: "ScrollText", group: "ANALYTICS" },
       // ── CONFIG ──
       { id: "notify-settings", label: "Notifications", icon: "Bell", group: "CONFIG" },
       { id: "import", label: "Import", icon: "Upload", group: "CONFIG" },

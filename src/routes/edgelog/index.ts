@@ -17,3 +17,4 @@ export { DailySOPPage } from "./DailySOPPage";
 export { AdvancedAnalyticsPage } from "./AdvancedAnalyticsPage";
 export { DailyRoutinePage } from "./DailyRoutinePage";
 export { ConsolidatedAnalyticsPage } from "./ConsolidatedAnalyticsPage";
+export { StrategyPage } from "./StrategyPage";
