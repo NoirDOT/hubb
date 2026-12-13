@@ -126,8 +126,9 @@
   --accent-foreground: 28 17% 15%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
-  --border: 33 25% 65%;
-  --input: 33 25% 65%;
+  /* Divider lines: dark enough to read on the cream card (96%) and page (88%). */
+  --border: 33 20% 58%;
+  --input: 33 20% 58%;
   --ring: 161 91% 30%;
 
   --chart-1: 161 91% 30%;
@@ -142,7 +143,7 @@
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 36 20% 85%;
   --sidebar-accent-foreground: 28 17% 15%;
-  --sidebar-border: 33 22% 75%;
+  --sidebar-border: 33 20% 60%;
   --sidebar-ring: 161 91% 30%;
 }
 
@@ -164,8 +165,9 @@
   --accent-foreground: 0 0% 85%;
   --destructive: 0 72% 52%;
   --destructive-foreground: 0 0% 100%;
-  --border: 0 0% 12%;             /* #1f1f1f — Lucius border */
-  --input: 0 0% 12%;
+  /* Divider lines: 12% was too close to the black page. 26% reads as a line. */
+  --border: 0 0% 26%;             /* #424242 — line on #0a0a0a */
+  --input: 0 0% 26%;
   --ring: 161 72% 42%;
 
   --chart-1: 161 65% 45%;
@@ -180,7 +182,7 @@
   --sidebar-primary-foreground: 0 0% 4%;
   --sidebar-accent: 0 0% 10%;
   --sidebar-accent-foreground: 0 0% 85%;
-  --sidebar-border: 0 0% 12%;
+  --sidebar-border: 0 0% 26%;
   --sidebar-ring: 161 72% 42%;
 
   /* Force native form controls (select, input, etc.) to render in dark scheme
@@ -418,7 +420,7 @@
   --text-2: 0 0% 65%;                   /* zinc-400 — secondary */
   --text-3: 0 0% 52%;                   /* zinc-500 — tertiary */
   --text-4: 0 0% 38%;                   /* zinc-600 — faint */
-  --border-soft: hsl(var(--border) / 0.5);
+  --border-soft: hsl(var(--border) / 0.65);
   --green: hsl(var(--primary));
   --red: hsl(var(--destructive));
   --gold: hsl(var(--chart-3));
