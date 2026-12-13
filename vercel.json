@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/weekly-recap",
       "schedule": "0 18 * * 0"
+    },
+    {
+      "path": "/api/cron/weekend-review",
+      "schedule": "0 16 * * 5"
     }
   ]
 }

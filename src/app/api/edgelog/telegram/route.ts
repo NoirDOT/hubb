@@ -10,6 +10,7 @@ import {
 } from "@/lib/edgelog/risk-guard";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { isBrokerTicket, tradeFingerprint } from "@/lib/edgelog/trade-fingerprint";
+import { buildWeekReview } from "@/lib/edgelog/week-review";
 import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
@@ -427,6 +428,12 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     return { text: lines.join("\n") };
   }
 
+  // weekend — the short week-in-review template, numbers already filled in.
+  // Sent on its own every Friday too (see /api/cron/weekend-review).
+  if (lower === "weekend" || lower === "/weekend" || lower === "/weekly") {
+    return { text: await buildWeekReview() };
+  }
+
   // weekend <text> — this week's review note.
   const weekendMatch = text.match(/^(?:weekend|weekly|sunday)\s+([\s\S]+)$/i);
   if (weekendMatch) {
@@ -487,7 +494,8 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         ``,
         `_Daily routine and weekend review:_`,
         "`bias EURUSD bullish` — today's bias · `bias` shows the day",
-        "`weekend I forced two trades` — this week's review note",
+        "`weekend` — the week-in-review template, numbers filled in",
+        "`weekend I forced two trades` — save this week's review note",
         "`ready 4 2 5` — sleep, stress, clarity (1 to 5 each)",
         ``,
         `_Which book (account):_`,
