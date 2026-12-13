@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Trade } from "@prisma/client";
 import { db } from "@/lib/db";
 import { computeTradeMetrics, detectInstrument, pipsBetween } from "@/lib/edgelog/compute";
-import { checkTradeRisk, riskLimitsFromEnv } from "@/lib/edgelog/risk-guard";
+import { checkTradeRisk } from "@/lib/edgelog/risk-guard";
+import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
@@ -198,7 +199,7 @@ async function answerCallback(id: string, text: string, alert = false): Promise<
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
   const lock = await getLockedChatId();
-  const limits = riskLimitsFromEnv();
+  const limits = await getRiskLimits();
   return NextResponse.json({
     ok: Boolean(TELEGRAM_BOT_TOKEN && lock.chatId),
     hasToken: Boolean(TELEGRAM_BOT_TOKEN),
@@ -212,6 +213,7 @@ export async function GET(req: NextRequest) {
       perTradeAmount: limits.perTradeAmount,
       maxOpenPct: limits.maxOpenPct,
       maxOpenAmount: limits.maxOpenAmount,
+      source: limits.source,
     },
     nextStep: !TELEGRAM_BOT_TOKEN
       ? "Set TELEGRAM_BOT_TOKEN as a project secret."
@@ -541,7 +543,7 @@ async function parseTrade(text: string): Promise<Reply> {
   });
   const openRisk = openTrades.reduce((s, t) => s + (t.riskAmount ?? 0), 0);
 
-  const limits = riskLimitsFromEnv();
+  const limits = await getRiskLimits();
   const verdict = checkTradeRisk({
     limits,
     newRisk: metrics.riskAmount,

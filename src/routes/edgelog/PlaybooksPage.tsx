@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import { PageHeader } from "@/components/edgelog/period-selector";
 import { fmtMoney, fmtPct, fmtMoneyShort } from "@/lib/analytics";
+import type { LiveStats } from "@/lib/edgelog/playbook-live-stats";
 import { useToast } from "@/hooks/use-toast";
 
 interface Playbook {
@@ -22,6 +23,8 @@ interface Playbook {
  stats: any;
  equityCurve: any[];
  tradeCount: number;
+ /** Numbers for the trades taken now, not the backtest. */
+ live?: LiveStats;
 }
 
 export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any) => void }) {
@@ -220,6 +223,14 @@ function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onC
    <div className="flex items-center justify-between pt-3 mt-3 border-t border-[var(--rule)]">
     <span className="text-[11px] font-serif text-[var(--text-3)]">
      {playbook.tradeCount} trades
+     {playbook.live && playbook.live.scoredTrades > 0 && (
+      <>
+       {" · "}
+       <span className={playbook.live.totalR >= 0 ? "text-profit" : "text-loss"}>
+        {playbook.live.totalR >= 0 ? "+" : ""}{playbook.live.totalR.toFixed(2)}R
+       </span>
+      </>
+     )}
     </span>
     <span className="text-[11px] text-[var(--green)] flex items-center gap-1 group-hover:gap-1.5 transition-all">
      View Details →
@@ -332,6 +343,7 @@ function CreatePlaybookModal({ onClose, onCreate }: { onClose: () => void; onCre
 
 function PlaybookDetail({ playbook, onClose, onNavigate = () => {} }: { playbook: Playbook; onClose: () => void; onNavigate?: (p: any) => void }) {
  const s = playbook.stats;
+ const live = playbook.live;
  const equityData = playbook.equityCurve.map(e => ({ ...e, equity: e.equity }));
  const rules = playbook.rules?.split("\n").filter(r => r.trim()) ?? [];
 
@@ -379,6 +391,49 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {} }: { playbook
       <DetailStat label="Avg Win" value={fmtMoney(s.avgWin)} tone="profit" />
       <DetailStat label="Avg Loss" value={fmtMoney(s.avgLoss)} tone="loss" />
       <DetailStat label="Avg R" value={`${(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}{(s.avgRMultiple ?? 0).toFixed(2)}R`} tone={(s.avgRMultiple ?? 0) >= 0 ? "profit" : "loss"} />
+     </div>
+
+     {/* ── Live trades: the strategy as it is running now ── */}
+     <div className="edgelog-card p-5">
+      <div className="flex items-baseline justify-between mb-3">
+       <h3 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-newsreader)" }}>
+        Live trades
+       </h3>
+       {live && live.lastTrade && (
+        <span className="text-[10px] font-serif text-[var(--text-3)]">
+         last close {new Date(live.lastTrade).toLocaleDateString("en-US", { month: "short", day: "2-digit" })}
+        </span>
+       )}
+      </div>
+
+      {!live || live.scoredTrades === 0 ? (
+       <p className="text-[11px] font-serif text-[var(--text-3)]">
+        No closed trades with an R multiple on this playbook yet.
+        {live && live.trades > 0 ? ` ${live.trades} closed trades need a stop loss to score.` : ""}
+       </p>
+      ) : (
+       <div className="space-y-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+         <MiniStat label="Total R" value={`${live.totalR >= 0 ? "+" : ""}${live.totalR.toFixed(2)}R`} good={live.totalR >= 0} />
+         <MiniStat label="Avg R" value={`${live.avgR >= 0 ? "+" : ""}${live.avgR.toFixed(2)}R`} good={live.avgR >= 0} />
+         <MiniStat label="Win rate" value={`${live.winRatePct}%`} good={live.winRatePct >= 50} />
+         <MiniStat label="Max loss streak" value={String(live.maxLossStreak)} good={live.maxLossStreak < 4} />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+         <GroupTable title="By session" rows={live.bySession} />
+         <GroupTable title="By symbol" rows={live.bySymbol} />
+        </div>
+
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-serif text-[var(--text-3)]">
+         <span>{live.trades} closed · {live.wins}W / {live.losses}L</span>
+         <span>Long {live.long.trades} · {live.long.totalR >= 0 ? "+" : ""}{live.long.totalR.toFixed(2)}R</span>
+         <span>Short {live.short.trades} · {live.short.totalR >= 0 ? "+" : ""}{live.short.totalR.toFixed(2)}R</span>
+         {live.avgWinR != null && <span>Avg win {live.avgWinR >= 0 ? "+" : ""}{live.avgWinR.toFixed(2)}R</span>}
+         {live.avgLossR != null && <span>Avg loss {live.avgLossR.toFixed(2)}R</span>}
+        </div>
+       </div>
+      )}
      </div>
 
      {/* Equity curve */}
@@ -474,6 +529,46 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {} }: { playbook
      </button>
     </div>
    </div>
+  </div>
+ );
+}
+
+function MiniStat({ label, value, good }: { label: string; value: string; good: boolean }) {
+ return (
+  <div className="bg-[var(--bg-3)] border border-[var(--rule)] p-3">
+   <div className="label-mono mb-1">{label}</div>
+   <div className={`text-[16px] font-serif font-bold ${good ? "text-profit" : "text-loss"}`}>{value}</div>
+  </div>
+ );
+}
+
+function GroupTable({ title, rows }: { title: string; rows: { key: string; trades: number; winRatePct: number; totalR: number }[] }) {
+ if (rows.length === 0) return null;
+ return (
+  <div>
+   <div className="label-mono mb-1.5">{title}</div>
+   <table className="w-full text-[11px] font-serif">
+    <thead>
+     <tr className="text-[var(--text-4)] border-b border-[var(--border-soft)]">
+      <th className="text-left py-1 font-normal"></th>
+      <th className="text-right py-1 font-normal">Trades</th>
+      <th className="text-right py-1 font-normal">Win</th>
+      <th className="text-right py-1 font-normal">Total R</th>
+     </tr>
+    </thead>
+    <tbody>
+     {rows.map((r) => (
+      <tr key={r.key} className="border-b border-[var(--border-soft)] last:border-0">
+       <td className="py-1 text-[var(--text-2)]">{r.key}</td>
+       <td className="py-1 text-right">{r.trades}</td>
+       <td className="py-1 text-right">{r.winRatePct}%</td>
+       <td className={`py-1 text-right ${r.totalR >= 0 ? "text-profit" : "text-loss"}`}>
+        {r.totalR >= 0 ? "+" : ""}{r.totalR.toFixed(2)}R
+       </td>
+      </tr>
+     ))}
+    </tbody>
+   </table>
   </div>
  );
 }

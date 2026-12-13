@@ -260,6 +260,19 @@ model Demon {
   updatedAt           DateTime  @updatedAt
 }
 
+// ─── RiskSetting ─────────────────────────────────────────────────────────
+// The account size and the risk caps the Telegram bot checks. One row only
+// (id = "current"), edited on the Account & Risk page. This wins over the
+// TRADING_ACCOUNT_EQUITY / RISK_PER_TRADE_PCT / RISK_MAX_OPEN_PCT env vars,
+// so the trader can change the size from the phone or the browser.
+model RiskSetting {
+  id          String   @id @default("current")
+  equity      Float
+  perTradePct Float    @default(0.5)
+  maxOpenPct  Float    @default(1.5)
+  updatedAt   DateTime @updatedAt
+}
+
 // ─── TradeImage ──────────────────────────────────────────────────────────
 // A chart screenshot sent to the Telegram bot. The file lives in the database
 // (bytea on PostgreSQL, BLOB on SQLite) so no extra storage service is needed.

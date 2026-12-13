@@ -33,7 +33,12 @@ A slash in the pair is fine (`gbp/usd` becomes `GBPUSD`).
 
 ## The risk rule
 
-Every trade is checked before it is saved. Two caps come from the environment:
+Every trade is checked before it is saved. Set the account size on the
+**Account & Risk** page in EdgeLog → CONFIG. That page wins over the
+environment. The bot reads it on the next message, so a change needs no
+redeploy.
+
+The environment still works as a fallback:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

@@ -6,6 +6,7 @@ import {
   computeEquityCurve,
   type TradeWithTags,
 } from "@/lib/analytics";
+import { buildLiveStats } from "@/lib/edgelog/playbook-live-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,8 @@ export async function GET() {
     return {
       ...p,
       stats: kpis,
+      // Numbers for the trades you are taking now, not the backtest.
+      live: buildLiveStats(trades),
       equityCurve,
       tradeCount: trades.length,
     };

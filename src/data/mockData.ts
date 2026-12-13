@@ -33,8 +33,8 @@ export const projectNav: ProjectNav[] = [
       { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen", group: "JOURNAL" },
       // ── ANALYTICS (2 tabs) ──
       { id: "analytics", label: "Analytics", icon: "BarChart3", group: "ANALYTICS" },
-      { id: "strategy", label: "Strategy Stats", icon: "ScrollText", group: "ANALYTICS" },
       // ── CONFIG ──
+      { id: "risk", label: "Account & Risk", icon: "Shield", group: "CONFIG" },
       { id: "notify-settings", label: "Notifications", icon: "Bell", group: "CONFIG" },
       { id: "import", label: "Import", icon: "Upload", group: "CONFIG" },
       { id: "ai-coach", label: "AI Coach", icon: "Sparkles", group: "CONFIG" },

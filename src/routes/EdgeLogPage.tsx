@@ -22,7 +22,7 @@ const AnalyticsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m
 const NotificationSettingsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.NotificationSettingsPage })));
 const ImportPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.ImportPage })));
 const AiCoachPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.AiCoachPage })));
-const StrategyPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.StrategyPage })));
+const RiskSettingsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.RiskSettingsPage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
@@ -35,6 +35,7 @@ const SECTION_LABELS: Record<string, string> = {
   import: "Import",
   "ai-coach": "AI Coach",
   strategy: "Strategy Stats",
+  risk: "Account & Risk",
   // Legacy redirects (old bookmarks still work, point to consolidated pages)
   dashboard: "Analytics",
   "pre-market": "Daily Routine",
@@ -82,8 +83,11 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
         return <ImportPage />;
       case "ai-coach":
         return <AiCoachPage />;
+      // Strategy Stats moved into the playbook detail. Old links land there.
       case "strategy":
-        return <StrategyPage />;
+        return <PlaybooksPage />;
+      case "risk":
+        return <RiskSettingsPage />;
       // ── Legacy redirects (old bookmarks → consolidated pages) ──
       case "dashboard":
       case "advanced-analytics":
