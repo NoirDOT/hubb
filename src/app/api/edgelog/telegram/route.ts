@@ -373,6 +373,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     }
     bias[pair] = view;
     const biasJson = JSON.stringify(bias);
+    let savedScore: number | null = routine?.readinessScore ?? null;
     if (routine) {
       await db.preMarketRoutine.update({ where: { id: routine.id }, data: { biasJson } });
     } else {
@@ -382,6 +383,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
       text: [
         `✅ *Bias saved for today*`,
         `${pair}: ${view}`,
+        ...(savedScore != null ? [`Ready score today: *${savedScore} / 5*`] : []),
         ``,
         `_Today so far:_`,
         ...Object.entries(bias).map(([k, v]) => `• ${k} — ${v}`),
@@ -409,6 +411,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
       `*Today's routine*`,
       `Session: ${routine.session}${routine.killzoneStart ? ` ${routine.killzoneStart}–${routine.killzoneEnd ?? ""}` : ""}`,
       `Risk: ${routine.riskPerTrade}% per trade · max ${routine.maxTrades} trades`,
+      ...(routine.readinessScore != null ? [`Ready score: *${routine.readinessScore} / 5*`] : []),
       ``,
       `*Bias:*`,
       ...(Object.keys(bias).length ? Object.entries(bias).map(([k, v]) => `• ${k} — ${v}`) : [`_none yet — send_ \`bias EURUSD bullish\``]),
@@ -823,6 +826,29 @@ async function parseTrade(text: string): Promise<Reply> {
     };
   }
 
+  // Day risk before the save: today plus this trade. At 80% of one 0.5%
+  // unit or of the day cap the bot does not save. `force` still goes past it.
+  const dayBefore = await dayRiskToday();
+  const dayCheck = checkDayRisk({
+    limits,
+    dayRisk: dayBefore.total,
+    extraRisk: verdict.newRisk,
+  });
+  if (dayCheck.warn && !forcing) {
+    return {
+      text: [
+        `⚠️ *Day risk too high — trade not saved*`,
+        `This trade risks $${verdict.newRisk.toFixed(2)}.`,
+        `Risk taken today: $${dayBefore.total.toFixed(2)}`,
+        `With this trade: $${dayCheck.dayRisk.toFixed(2)}`,
+        ...dayCheck.lines.map((r) => `• ${r}`),
+        ``,
+        `_To save it anyway, send the same line with_ \`force\` _in front:_`,
+        `\`force ${line}\``,
+      ].join("\n"),
+    };
+  }
+
   const playbook = await resolvePlaybook(playbookName);
 
   // No playbook, no save. A trade without one would leave the live stats
@@ -891,7 +917,7 @@ async function parseTrade(text: string): Promise<Reply> {
 
   const dayRisk = await dayRiskToday();
   const dayBlockText = dayBlock(
-    checkDayRisk({ limits, dayRisk: dayRisk.total })
+    checkDayRisk({ limits, dayRisk: dayCheck.baseDayRisk })
   );
 
   const keyboard: Keyboard = [

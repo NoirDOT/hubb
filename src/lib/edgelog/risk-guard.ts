@@ -101,8 +101,13 @@ export function checkTradeRisk(input: {
 }
 
 export interface DayRiskVerdict {
-  /** Risk taken today, in money. All trades opened today. */
+  /** Risk taken today, in money. All trades opened today. When `extraRisk`
+      is given, this is today plus that extra trade. */
   dayRisk: number;
+  /** Risk already taken today, before any extra trade. */
+  baseDayRisk: number;
+  /** Extra risk added for a check before a save. 0 when not given. */
+  extraRisk: number;
   /** Money cap of one trade: the 0.5% prop rule. */
   unitCap: number;
   /** Money cap for all open risk, used as the day budget. */
@@ -125,9 +130,16 @@ export interface DayRiskVerdict {
 export function checkDayRisk(input: {
   limits: RiskLimits;
   dayRisk: number;
+  /** Risk of one new trade not saved yet. The check then uses
+      dayRisk + extraRisk, so the bot can warn before the save. */
+  extraRisk?: number;
 }): DayRiskVerdict {
   const { limits } = input;
-  const dayRisk = Math.round(Math.abs(input.dayRisk) * 100) / 100;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const baseDayRisk = round2(Math.abs(input.dayRisk));
+  const extraRisk = round2(Math.abs(input.extraRisk ?? 0));
+  const dayRisk = round2(baseDayRisk + extraRisk);
+  const withTrade = (input.extraRisk ?? 0) !== 0;
   const unitCap = limits.perTradeAmount;
   const dayCap = limits.maxOpenAmount;
   const unitRatio = unitCap > 0 ? dayRisk / unitCap : 0;
@@ -138,11 +150,15 @@ export function checkDayRisk(input: {
 
   if (unitRatio >= 1) {
     lines.push(
-      `Today's risk ${money(dayRisk)} is past one ${limits.perTradePct}% unit (${money(unitCap)}). Any more is a second ticket on the same day.`
+      withTrade
+        ? `With this trade, today's risk ${money(dayRisk)} is past one ${limits.perTradePct}% unit (${money(unitCap)}). Any more is a second ticket on the same day.`
+        : `Today's risk ${money(dayRisk)} is past one ${limits.perTradePct}% unit (${money(unitCap)}). Any more is a second ticket on the same day.`
     );
   } else if (unitRatio >= DAY_WARN_RATIO) {
     lines.push(
-      `Today's risk ${money(dayRisk)} is ${pct(unitRatio)}% of one ${limits.perTradePct}% unit (${money(unitCap)}).`
+      withTrade
+        ? `With this trade, today's risk ${money(dayRisk)} is ${pct(unitRatio)}% of one ${limits.perTradePct}% unit (${money(unitCap)}).`
+        : `Today's risk ${money(dayRisk)} is ${pct(unitRatio)}% of one ${limits.perTradePct}% unit (${money(unitCap)}).`
     );
   }
 
@@ -158,6 +174,8 @@ export function checkDayRisk(input: {
 
   return {
     dayRisk,
+    baseDayRisk,
+    extraRisk,
     unitCap,
     dayCap,
     unitRatio: Math.round(unitRatio * 100) / 100,

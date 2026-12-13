@@ -161,6 +161,19 @@ console.log("Day risk (0.5% prop rule)");
   ok("warns at 80% of the unit", checkDayRisk({ limits, dayRisk: 40 }).warn, true);
   ok("past one unit speaks plainly", checkDayRisk({ limits, dayRisk: 75 }).lines[0]?.includes("past one"), true);
   ok("past day cap says stop", checkDayRisk({ limits, dayRisk: 160 }).lines.some((l) => l.includes("Stop for today")), true);
+
+  // Before a save: today $20 + this trade $25 = $45 of the $50 unit (90%).
+  const pre = checkDayRisk({ limits, dayRisk: 20, extraRisk: 25 });
+  ok("pre-save passes 80% of unit warns", pre.warn, true);
+  ok("pre-save sums today and this trade", pre.dayRisk, 45);
+  ok("pre-save keeps today apart", pre.baseDayRisk, 20);
+  // Before a save: today $100 + this trade $45 = $145 of the $150 day cap (97%).
+  const preCap = checkDayRisk({ limits, dayRisk: 100, extraRisk: 45 });
+  ok("pre-save passes 80% of day cap warns", preCap.warn, true);
+  ok("pre-save sums to the day cap line", preCap.dayRisk, 145);
+  // Small trade on a quiet day, and a zero-risk trade, stay quiet.
+  ok("pre-save small trade stays quiet", checkDayRisk({ limits, dayRisk: 10, extraRisk: 20 }).warn, false);
+  ok("pre-save zero risk stays quiet", checkDayRisk({ limits, dayRisk: 10, extraRisk: 0 }).warn, false);
 }
 
 console.log("");
