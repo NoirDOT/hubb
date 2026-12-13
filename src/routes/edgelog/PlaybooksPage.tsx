@@ -186,6 +186,7 @@ function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onC
  const s = playbook.stats;
  const isWin = s.netPnl >= 0;
  const equityData = playbook.equityCurve.map((e, i) => ({ ...e, equity: e.equity }));
+ const sheet = playbook.sheetKey ? sheetStats.headline : null;
 
  return (
   <div
@@ -201,8 +202,13 @@ function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onC
         {playbook.category}
        </span>
       )}
-      {playbook.isDefault && (
+             {playbook.isDefault && (
        <span className="pill bg-[var(--gold-soft)] text-[var(--gold)]">DEFAULT</span>
+      )}
+      {sheet && (
+       <span className="pill bg-[var(--bg-3)] border border-[var(--rule)] text-[var(--text-3)]" title="Tested sheet: backtest average">
+        BACKTEST +{sheet.expectancyR.toFixed(2)}R
+       </span>
       )}
      </div>
      <h3 className="text-[16px] font-bold" style={{ fontFamily: "var(--font-newsreader)" }}>
@@ -290,6 +296,12 @@ function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onC
      View Details →
     </span>
    </div>
+
+   {sheet && (
+    <p className="mt-2 text-[10px] font-serif text-[var(--text-3)]">
+     Tested sheet: {sheet.winRatePct}% win · +{sheet.expectancyR.toFixed(2)}R avg · {sheet.charts} charts — open for the sheet numbers.
+    </p>
+   )}
   </div>
  );
 }

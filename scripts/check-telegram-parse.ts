@@ -9,7 +9,12 @@ import {
   parseCloseCommand,
   parseNoteCommand,
   parseReviewCommand,
+  parseVerifyCommand,
+  parseReadyCommand,
+  readyScore,
 } from "../src/lib/edgelog/telegram-parse";
+import { tradeFingerprint, isBrokerTicket } from "../src/lib/edgelog/trade-fingerprint";
+import { checkDayRisk } from "../src/lib/edgelog/risk-guard";
 
 let failures = 0;
 
@@ -38,32 +43,47 @@ console.log("Trade lines");
   const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5");
   ok("full line", r, {
     ok: true,
-    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: 1.105, lots: 0.5, lotsGiven: true },
+    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: 1.105, lots: 0.5, lotsGiven: true, brokerTicket: null },
   });
 }
 {
   const r = parseTradeCommand("buy XAUUSD 2300 SL 2295");
   ok("no target, no size", r, {
     ok: true,
-    value: { symbol: "XAUUSD", direction: "buy", entry: 2300, sl: 2295, tp: null, lots: 1, lotsGiven: false },
+    value: { symbol: "XAUUSD", direction: "buy", entry: 2300, sl: 2295, tp: null, lots: 1, lotsGiven: false, brokerTicket: null },
   });
 }
 {
   const r = parseTradeCommand("sell USDJPY 150.00 SL 150.20 lots 0.5");
   ok("sell with size", r, {
     ok: true,
-    value: { symbol: "USDJPY", direction: "sell", entry: 150, sl: 150.2, tp: null, lots: 0.5, lotsGiven: true },
+    value: { symbol: "USDJPY", direction: "sell", entry: 150, sl: 150.2, tp: null, lots: 0.5, lotsGiven: true, brokerTicket: null },
   });
 }
 {
   const r = parseTradeCommand("short gbp/usd entry 1.3200 sl 1.3250 tp 1.3100");
   ok("slash symbol, keyword order", r, {
     ok: true,
-    value: { symbol: "GBPUSD", direction: "sell", entry: 1.32, sl: 1.325, tp: 1.31, lots: 1, lotsGiven: false },
+    value: { symbol: "GBPUSD", direction: "sell", entry: 1.32, sl: 1.325, tp: 1.31, lots: 1, lotsGiven: false, brokerTicket: null },
   });
 }
 fails("no prices", parseTradeCommand("long EURUSD"));
 fails("not a trade", parseTradeCommand("hello there"));
+{
+  const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980 ticket 987654321");
+  ok("with broker ticket", r, {
+    ok: true,
+    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: null, lots: 1, lotsGiven: false, brokerTicket: 987654321 },
+  });
+}
+{
+  const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980 #987654321");
+  ok("hash broker ticket", r, {
+    ok: true,
+    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: null, lots: 1, lotsGiven: false, brokerTicket: 987654321 },
+  });
+}
+fails("short broker ticket", parseTradeCommand("long EURUSD 1.1000 SL 1.0980 ticket 42"));
 
 console.log("Process lines");
 {
@@ -111,6 +131,37 @@ ok("post alias", parseReviewCommand("post 42 good entry, exit was late"), {
   value: { ticket: 42, body: "good entry, exit was late" },
 });
 fails("after without text", parseReviewCommand("after 123456789"));
+
+console.log("Verify lines (fingerprint)");
+ok("verify with broker ticket", parseVerifyCommand("verify 123456789 987654321"), {
+  ok: true,
+  value: { ticket: 123456789, brokerTicket: 987654321 },
+});
+fails("verify without broker ticket", parseVerifyCommand("verify 123456789"));
+fails("verify short broker ticket", parseVerifyCommand("verify 123456789 42"));
+ok("fingerprint is stable", tradeFingerprint({ brokerTicket: 987654321, symbol: "EURUSD" }) === tradeFingerprint({ brokerTicket: 987654321, symbol: "eurusd" }), true);
+ok("fingerprint differs by ticket", tradeFingerprint({ brokerTicket: 987654321, symbol: "EURUSD" }) !== tradeFingerprint({ brokerTicket: 111111111, symbol: "EURUSD" }), true);
+ok("isBrokerTicket accepts a real ticket", isBrokerTicket(987654321), true);
+ok("isBrokerTicket refuses a slip", isBrokerTicket(42), false);
+
+console.log("Ready lines (sleep, stress, clarity)");
+ok("ready with three numbers", parseReadyCommand("ready 4 2 5"), {
+  ok: true,
+  value: { sleep: 4, stress: 2, clarity: 5 },
+});
+ok("ready score flips stress", readyScore(4, 2, 5), 4);
+ok("ready score low day", readyScore(1, 5, 1), 1);
+fails("ready with two numbers", parseReadyCommand("ready 4 2"));
+fails("ready out of range", parseReadyCommand("ready 9 2 5"));
+
+console.log("Day risk (0.5% prop rule)");
+{
+  const limits = { equity: 10000, perTradePct: 0.5, maxOpenPct: 1.5, perTradeAmount: 50, maxOpenAmount: 150 };
+  ok("low day risk stays quiet", checkDayRisk({ limits, dayRisk: 20 }).warn, false);
+  ok("warns at 80% of the unit", checkDayRisk({ limits, dayRisk: 40 }).warn, true);
+  ok("past one unit speaks plainly", checkDayRisk({ limits, dayRisk: 75 }).lines[0]?.includes("past one"), true);
+  ok("past day cap says stop", checkDayRisk({ limits, dayRisk: 160 }).lines.some((l) => l.includes("Stop for today")), true);
+}
 
 console.log("");
 if (failures > 0) {

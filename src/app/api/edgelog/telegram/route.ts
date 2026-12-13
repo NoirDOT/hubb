@@ -2,8 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Trade } from "@prisma/client";
 import { db } from "@/lib/db";
 import { computeTradeMetrics, detectInstrument, pipsBetween } from "@/lib/edgelog/compute";
-import { checkTradeRisk } from "@/lib/edgelog/risk-guard";
+import {
+  checkTradeRisk,
+  checkDayRisk,
+  type DayRiskVerdict,
+} from "@/lib/edgelog/risk-guard";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
+import { isBrokerTicket, tradeFingerprint } from "@/lib/edgelog/trade-fingerprint";
 import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
@@ -11,6 +16,9 @@ import {
   parseCloseCommand,
   parseNoteCommand,
   parseReviewCommand,
+  parseVerifyCommand,
+  parseReadyCommand,
+  readyScore,
 } from "@/lib/edgelog/telegram-parse";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +32,7 @@ export const maxDuration = 30;
 // POST → Telegram sends each message here. The bot turns the text into a trade,
 //        a note, a review, a process entry, or a closed trade.
 //
-// Trade:    long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5
+// Trade:    long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5 ticket 987654321
 // During:   note 123456789 price stalled at the Asia low, holding
 // Close:    close 123456789 1.1050
 // Review:   after 123456789 I cut it early, no reason
@@ -448,6 +456,10 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5`",
         "`buy XAUUSD 2300 SL 2295`",
         ``,
+        `_Add the broker order number so the trade counts against the idea:_`,
+        "`long EURUSD 1.1000 SL 1.0980 ticket 987654321`",
+        "`verify 123456789 987654321` — attach it later to a saved trade",
+        ``,
         `_Name the playbook (optional):_`,
         "`long EURUSD 1.1000 SL 1.0980 pb Merged`",
         "`/playbooks` — the list · `default <name>` — pick the default",
@@ -470,6 +482,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         `_Daily routine and weekend review:_`,
         "`bias EURUSD bullish` — today's bias · `bias` shows the day",
         "`weekend I forced two trades` — this week's review note",
+        "`ready 4 2 5` — sleep, stress, clarity (1 to 5 each)",
         ``,
         `_Which book (account):_`,
         "`long EURUSD 1.1000 SL 1.0980 pb Merged book Prop 2`",
@@ -479,6 +492,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         "`/id` — this chat's id",
         "`/stats` — today's trade count + R",
         "`/week` — this week's summary",
+        "`/risk` — risk taken today against the 0.5% rule",
         "`/open` — trades still open, with buttons to close",
       ].join("\n"),
     };
@@ -549,13 +563,29 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         `*Open trades*`,
         ...open.map(t =>
           `\`${t.ticket}\` ${t.direction.toUpperCase()} ${t.symbol} @ ${t.openPrice}` +
-          (t.sl != null ? ` SL ${t.sl}` : "")
+          (t.sl != null ? ` SL ${t.sl}` : "") +
+          (t.verified ? ` ✓` : ` (no broker ticket)`)
         ),
         ``,
         `_Close one:_ \`close <ticket> <exit price>\`, or tap a button.`,
       ].join("\n"),
       keyboard: closeKeyboard(open),
     };
+  }
+
+  // /risk — the day's risk against the 0.5% prop rule and the day cap
+  if (lower === "/risk" || lower === "/day" || lower === "risk") {
+    return await dayRiskReply();
+  }
+
+  // ready <sleep> <stress> <clarity> — today's readiness score
+  if (/^ready\s/i.test(text)) {
+    return await readyReply(text);
+  }
+
+  // verify <journal ticket> <broker ticket> — prove a saved trade is real
+  if (/^\/?(verify|confirm)\s/i.test(text)) {
+    return await verifyTrade(text);
   }
 
   if (/^close\s/i.test(text)) {
@@ -758,7 +788,8 @@ async function parseTrade(text: string): Promise<Reply> {
 
   const parsed = parseTradeCommand(line);
   if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
-  const { symbol, direction, entry, sl, tp, lots, lotsGiven } = parsed.value;
+  const { symbol, direction, entry, sl, tp, lots, lotsGiven, brokerTicket } =
+    parsed.value;
 
   const metrics = computeTradeMetrics({
     symbol, direction, entry, exit: null, sl, lots,
@@ -812,6 +843,30 @@ async function parseTrade(text: string): Promise<Reply> {
     };
   }
 
+  // ── Verified trade fingerprint ──
+  // The broker ticket is the proof the bot can check on its own. With it the
+  // trade gets a unique hash and the idea. Without it the trade is still saved,
+  // but with no idea, so it never feeds the playbook's live stats.
+  const fingerprint =
+    brokerTicket != null ? tradeFingerprint({ brokerTicket, symbol }) : null;
+
+  if (fingerprint) {
+    const dupe = await db.trade.findUnique({
+      where: { fingerprint },
+      select: { ticket: true, symbol: true, openPrice: true },
+    });
+    if (dupe) {
+      return {
+        text: [
+          `⚠️ *That trade is already in the journal*`,
+          `Broker ticket ${brokerTicket} is logged as \`${dupe.ticket}\` (${dupe.symbol} @ ${dupe.openPrice}).`,
+          ``,
+          `_One real fill goes in the journal once._`,
+        ].join("\n"),
+      };
+    }
+  }
+
   const ticket = Date.now() % 1000000000;
   await db.trade.create({
     data: {
@@ -821,7 +876,10 @@ async function parseTrade(text: string): Promise<Reply> {
       status: "open",
       openTime: new Date(),
       session: null,
-      playbookId: playbook.id,
+      // No fingerprint, no idea: an unverified line cannot feed a playbook.
+      playbookId: fingerprint ? playbook.id : null,
+      verified: fingerprint != null,
+      fingerprint,
       book,
     },
   });
@@ -830,6 +888,41 @@ async function parseTrade(text: string): Promise<Reply> {
     metrics.riskAmount != null
       ? `Risk: $${metrics.riskAmount} (${((metrics.riskAmount / limits.equity) * 100).toFixed(2)}% of $${limits.equity})`
       : `Risk: — (no stop)`;
+
+  const dayRisk = await dayRiskToday();
+  const dayBlockText = dayBlock(
+    checkDayRisk({ limits, dayRisk: dayRisk.total })
+  );
+
+  const keyboard: Keyboard = [
+    [
+      { text: `🔒 Close now`, data: `close:${ticket}:now` },
+      { text: `⚖️ Close at BE`, data: `close:${ticket}:be` },
+    ],
+  ];
+
+  if (!fingerprint) {
+    return {
+      text: [
+        `🟡 *Trade saved — no broker ticket*`,
+        `${direction.toUpperCase()} ${symbol} @ ${entry}`,
+        `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
+        riskLine,
+        `Ticket: \`${ticket}\``,
+        ``,
+        `*No idea attached.* Only a trade you really took can count against a playbook.`,
+        `Send the broker order number to attach it:`,
+        `\`verify ${ticket} <broker ticket>\``,
+        ``,
+        `_Next time put it on the line:_`,
+        `\`${line} ticket 987654321\``,
+        ...dayBlockText,
+        ``,
+        `_Close it with the buttons or_ \`close ${ticket} <exit price>\``,
+      ].join("\n"),
+      keyboard,
+    };
+  }
 
   return {
     text: [
@@ -840,16 +933,154 @@ async function parseTrade(text: string): Promise<Reply> {
       `Playbook: ${playbook.label}`,
       ...(book ? [`Book: ${book}`] : []),
       `Ticket: \`${ticket}\``,
+      `Verified: broker ${brokerTicket} · fingerprint \`${fingerprint}\``,
       ...(lotsGiven ? [] : [``, `_No size given — saved as 1.0 lot._`]),
+      ...dayBlockText,
       ``,
       `_Close it with the buttons or_ \`close ${ticket} <exit price>\``,
     ].join("\n"),
-    keyboard: [
-      [
-        { text: `🔒 Close now`, data: `close:${ticket}:now` },
-        { text: `⚖️ Close at BE`, data: `close:${ticket}:be` },
-      ],
-    ],
+    keyboard,
+  };
+}
+
+// Risk taken today: every trade opened since UTC midnight.
+async function dayRiskToday(): Promise<{ total: number; count: number }> {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  const trades = await db.trade.findMany({
+    where: { openTime: { gte: start } },
+    select: { riskAmount: true },
+  });
+  const total = trades.reduce((s, t) => s + Math.abs(t.riskAmount ?? 0), 0);
+  return { total: Math.round(total * 100) / 100, count: trades.length };
+}
+
+// The day-risk lines for a trade reply. Empty when the risk is still low.
+function dayBlock(v: DayRiskVerdict): string[] {
+  if (!v.warn) return [];
+  return [
+    "",
+    `⚠️ *Day risk*`,
+    ...v.lines.map((l) => `• ${l}`),
+    `_Day risk is the risk on every trade you opened today._`,
+  ];
+}
+
+// -- /risk and verify and ready -------------------------------------------------
+
+async function dayRiskReply(): Promise<Reply> {
+  const limits = await getRiskLimits();
+  const day = await dayRiskToday();
+  const v = checkDayRisk({ limits, dayRisk: day.total });
+  const pct = (r: number) => Math.round(r * 100);
+  const lines = [
+    `*Day risk — today*`,
+    `Trades today: ${day.count}`,
+    `Risk taken: $${v.dayRisk.toFixed(2)}`,
+    ``,
+    `One ${limits.perTradePct}% unit: $${v.unitCap.toFixed(2)} (${pct(v.unitRatio)}% used)`,
+    `Day cap ${limits.maxOpenPct}%: $${v.dayCap.toFixed(2)} (${pct(v.dayRatio)}% used)`,
+    `Account: $${limits.equity} · cap source: ${limits.source}`,
+  ];
+  if (v.warn) {
+    lines.push(``, `⚠️ *Warning*`, ...v.lines.map((l) => `• ${l}`));
+    lines.push(`_The prop rule is 0.5% risk on each trade. No monkey brain closes._`);
+  } else {
+    lines.push(``, `_Under the limit. Keep it that way._`);
+  }
+  return { text: lines.join("\n") };
+}
+
+// Attach the broker ticket to a trade already saved without one. The trade
+// then gets the default idea and the verified flag.
+async function verifyTrade(text: string): Promise<Reply> {
+  const parsed = parseVerifyCommand(text);
+  if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
+  const { ticket, brokerTicket } = parsed.value;
+  if (!isBrokerTicket(brokerTicket)) {
+    return { text: `⚠️ Broker ticket \`${brokerTicket}\` is too short. Use the order number from the broker.` };
+  }
+
+  const trade = await db.trade.findUnique({ where: { ticket } });
+  if (!trade) return { text: `⚠️ No trade with journal ticket \`${ticket}\`. Send \`/open\` to see the open trades.` };
+  if (trade.fingerprint) return { text: `✅ Trade \`${ticket}\` is already verified (fingerprint \`${trade.fingerprint}\`).` };
+
+  const fingerprint = tradeFingerprint({ brokerTicket, symbol: trade.symbol });
+  const dupe = await db.trade.findUnique({ where: { fingerprint }, select: { ticket: true } });
+  if (dupe) return { text: `⚠️ Broker ticket ${brokerTicket} is already logged as \`${dupe.ticket}\`. One real fill goes in once.` };
+
+  const playbook = await resolvePlaybook(null);
+  if (!playbook.id) {
+    return {
+      text: [
+        `⚠️ *No default playbook, so I cannot attach an idea*`,
+        playbook.warn ?? "That trade has no playbook.",
+        ``,
+        `Set one: _default <name>_`,
+      ].join("\n"),
+    };
+  }
+
+  await db.trade.update({
+    where: { ticket },
+    data: { verified: true, fingerprint, playbookId: playbook.id },
+  });
+
+  const day = await dayRiskToday();
+  const limits = await getRiskLimits();
+  const dayBlockText = dayBlock(checkDayRisk({ limits, dayRisk: day.total }));
+
+  return {
+    text: [
+      `✅ *Trade verified*`,
+      `${trade.direction.toUpperCase()} ${trade.symbol} @ ${trade.openPrice}`,
+      `Broker: ${brokerTicket} · fingerprint \`${fingerprint}\``,
+      `Playbook: ${playbook.label}`,
+      ...dayBlockText,
+      ``,
+      `_Now it counts against the idea._`,
+    ].join("\n"),
+  };
+}
+
+// "ready 4 2 5" — sleep, stress, clarity, each 1 to 5. The score saves on
+// today's routine, the same record the bias uses.
+async function readyReply(text: string): Promise<Reply> {
+  const parsed = parseReadyCommand(text);
+  if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
+  const { sleep, stress, clarity } = parsed.value;
+  const score = readyScore(sleep, stress, clarity);
+
+  const dayStart = new Date();
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart.getTime() + 86400000);
+  const routine = await db.preMarketRoutine.findFirst({
+    where: { date: { gte: dayStart, lt: dayEnd } },
+    orderBy: { date: "desc" },
+  });
+  if (routine) {
+    await db.preMarketRoutine.update({ where: { id: routine.id }, data: { readinessScore: score } });
+  } else {
+    await db.preMarketRoutine.create({ data: { date: new Date(), readinessScore: score } });
+  }
+
+  const verdict =
+    score >= 4
+      ? "You are clear. Trade the plan."
+      : score === 3
+        ? "Middle ground. Trade small, or wait for an A+ setup."
+        : "Low score. The day is against you — paper, or no trade is also a trade.";
+
+  return {
+    text: [
+      `✅ *Readiness saved for today*`,
+      `Sleep ${sleep} · stress ${stress} · clarity ${clarity}`,
+      `Score: *${score} / 5*`,
+      ``,
+      verdict,
+      ``,
+      `_The score sits on today's routine, with the bias._`,
+    ].join("\n"),
   };
 }
 

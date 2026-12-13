@@ -73,6 +73,12 @@ model Trade {
   interference      String? // "hesitation" | "early-exit" | "be-urge" | "moved-stop" | "none"
   entryAt50         Boolean? // true = 50% limit, false = 68.6% refined or exception entry
   verdict           String? // "TAKE" | "SKIP" | "EXCEPTION" — logged before the outcome
+  // ── Verified trade fingerprint ──
+  // True only when the trade line carried the broker order ticket. The hash
+  // sits in `fingerprint`; it is unique, so one real fill is logged once.
+  // An unverified trade has no playbook: it cannot count against an idea.
+  verified          Boolean  @default(false)
+  fingerprint       String?  @unique
   openTime          DateTime
   closeTime         DateTime?
   status            String     @default("closed") // "open" | "closed"
@@ -169,6 +175,8 @@ model PreMarketRoutine {
   maxTrades     Int      @default(3)
   riskPerTrade  Float    @default(1.0) // % of equity
   maxDailyRisk  Float    @default(3.0) // % of equity
+  // ── Day score from the bot: "ready <sleep> <stress> <clarity>" ──
+  readinessScore Int?
   // Notes
   notes         String?
   createdAt     DateTime @default(now())

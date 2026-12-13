@@ -13,6 +13,10 @@
 // the journal honest and keeps the rule visible.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// A day's risk is warned at 80% of the limit, so the trader still has room to
+// stop before the cap.
+export const DAY_WARN_RATIO = 0.8;
+
 export interface RiskLimits {
   equity: number;
   perTradePct: number;
@@ -93,5 +97,72 @@ export function checkTradeRisk(input: {
     perTradeCap: limits.perTradeAmount,
     openCap: limits.maxOpenAmount,
     reasons,
+  };
+}
+
+export interface DayRiskVerdict {
+  /** Risk taken today, in money. All trades opened today. */
+  dayRisk: number;
+  /** Money cap of one trade: the 0.5% prop rule. */
+  unitCap: number;
+  /** Money cap for all open risk, used as the day budget. */
+  dayCap: number;
+  /** dayRisk / unitCap. 1.0 means one full 0.5% unit is used. */
+  unitRatio: number;
+  /** dayRisk / dayCap. 1.0 means the day budget is used. */
+  dayRatio: number;
+  /** True when the trader should be warned. */
+  warn: boolean;
+  /** Short lines for the bot reply. Empty when there is nothing to say. */
+  lines: string[];
+}
+
+/**
+ * Warn about the risk already taken today. Pure: no database, no clock.
+ * Two levels: the 0.5% prop unit for one trade, and the day budget (the
+ * open-risk cap). Each level warns at 80% and speaks plainly at 100%.
+ */
+export function checkDayRisk(input: {
+  limits: RiskLimits;
+  dayRisk: number;
+}): DayRiskVerdict {
+  const { limits } = input;
+  const dayRisk = Math.round(Math.abs(input.dayRisk) * 100) / 100;
+  const unitCap = limits.perTradeAmount;
+  const dayCap = limits.maxOpenAmount;
+  const unitRatio = unitCap > 0 ? dayRisk / unitCap : 0;
+  const dayRatio = dayCap > 0 ? dayRisk / dayCap : 0;
+  const pct = (r: number) => Math.round(r * 100);
+  const money = (n: number) => `$${n.toFixed(2)}`;
+  const lines: string[] = [];
+
+  if (unitRatio >= 1) {
+    lines.push(
+      `Today's risk ${money(dayRisk)} is past one ${limits.perTradePct}% unit (${money(unitCap)}). Any more is a second ticket on the same day.`
+    );
+  } else if (unitRatio >= DAY_WARN_RATIO) {
+    lines.push(
+      `Today's risk ${money(dayRisk)} is ${pct(unitRatio)}% of one ${limits.perTradePct}% unit (${money(unitCap)}).`
+    );
+  }
+
+  if (dayRatio >= 1) {
+    lines.push(
+      `That is past your day cap of ${limits.maxOpenPct}% (${money(dayCap)}). Stop for today.`
+    );
+  } else if (dayRatio >= DAY_WARN_RATIO) {
+    lines.push(
+      `You are ${pct(dayRatio)}% into your day cap of ${limits.maxOpenPct}% (${money(dayCap)}).`
+    );
+  }
+
+  return {
+    dayRisk,
+    unitCap,
+    dayCap,
+    unitRatio: Math.round(unitRatio * 100) / 100,
+    dayRatio: Math.round(dayRatio * 100) / 100,
+    warn: lines.length > 0,
+    lines,
   };
 }

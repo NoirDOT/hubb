@@ -12,6 +12,11 @@
 //   buy XAUUSD 2300 SL 2295
 //   sell USDJPY 150.00 sl 150.20 lots 0.5
 //   short GBPUSD entry 1.3200 sl 1.3250 tp 1.3100
+//   long EURUSD 1.1000 SL 1.0980 ticket 987654321
+//   long EURUSD 1.1000 SL 1.0980 #987654321
+//
+// The broker ticket is the order number your broker gave the fill. The bot
+// uses it as the fingerprint of a real trade.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface TradeCommand {
@@ -23,6 +28,8 @@ export interface TradeCommand {
   lots: number;
   /** False when the message gave no size. The caller may warn about it. */
   lotsGiven: boolean;
+  /** Broker order number. Null when the line gave none. */
+  brokerTicket: number | null;
 }
 
 export interface ProcessCommand {
@@ -34,6 +41,17 @@ export interface ProcessCommand {
 export interface CloseCommand {
   ticket: number;
   exit: number;
+}
+
+export interface VerifyCommand {
+  ticket: number;
+  brokerTicket: number;
+}
+
+export interface ReadyCommand {
+  sleep: number;
+  stress: number;
+  clarity: number;
 }
 
 /** A free-text note tied to one trade ticket (during the trade, or after it). */
@@ -86,11 +104,22 @@ export function parseTradeCommand(text: string): ParseResult<TradeCommand> {
   let tp: number | null = null;
   let lots: number | null = null;
   let lotsGiven = false;
+  let brokerTicket: number | null = null;
 
   for (let i = 2; i < tokens.length; i++) {
     const tok = tokens[i].toLowerCase();
     const next = tokens[i + 1];
     const nextIsNumber = next != null && NUMBER.test(next);
+
+    // Broker order number: "ticket 987654321" or "#987654321".
+    if (tok === "ticket" || tok === "order" || tok === "ref" || tok === "deal") {
+      if (nextIsNumber) { brokerTicket = parseInt(next, 10); i++; }
+      continue;
+    }
+    if (/^#\d+$/.test(tok)) {
+      brokerTicket = parseInt(tok.slice(1), 10);
+      continue;
+    }
 
     if (tok === "sl" || tok === "stop" || tok === "stop loss") {
       if (nextIsNumber) { sl = parseFloat(next); i++; }
@@ -117,9 +146,18 @@ export function parseTradeCommand(text: string): ParseResult<TradeCommand> {
     return { ok: false, error: "No entry price. Example: long EURUSD 1.1000 SL 1.0980" };
   }
 
+  // A broker ticket is a whole number with at least 4 digits. A short number
+  // is most likely a slip, so the bot says so instead of storing a bad check.
+  if (brokerTicket != null && (!isFinite(brokerTicket) || brokerTicket < 1000)) {
+    return {
+      ok: false,
+      error: `Broker ticket "${brokerTicket}" is too short. Use the order number from the broker, e.g. ticket 987654321.`,
+    };
+  }
+
   return {
     ok: true,
-    value: { symbol, direction, entry, sl, tp, lots: lots ?? 1, lotsGiven },
+    value: { symbol, direction, entry, sl, tp, lots: lots ?? 1, lotsGiven, brokerTicket },
   };
 }
 
@@ -199,4 +237,47 @@ export function parseCloseCommand(text: string): ParseResult<CloseCommand> {
     return { ok: false, error: "Ticket and exit price must be numbers." };
   }
   return { ok: true, value: { ticket, exit } };
+}
+
+/** "verify 123456789 987654321" — attach the broker ticket to a journal trade. */
+export function parseVerifyCommand(text: string): ParseResult<VerifyCommand> {
+  const tokens = tokenize(text);
+  const numbers = tokens.slice(1).filter((t) => /^\d+$/.test(t));
+  if (numbers.length < 2) {
+    return { ok: false, error: "Format: verify <journal ticket> <broker ticket>" };
+  }
+  const ticket = parseInt(numbers[0], 10);
+  const brokerTicket = parseInt(numbers[1], 10);
+  if (brokerTicket < 1000) {
+    return {
+      ok: false,
+      error: "Broker ticket is too short. Use the order number from the broker.",
+    };
+  }
+  return { ok: true, value: { ticket, brokerTicket } };
+}
+
+/**
+ * "ready 4 2 5" — sleep, stress, clarity, each 1 (bad) to 5 (good).
+ * Stress runs the other way: 1 is calm, 5 is most stress. The score below
+ * flips it, so a high score always means ready to trade.
+ */
+export function parseReadyCommand(text: string): ParseResult<ReadyCommand> {
+  const tokens = tokenize(text);
+  const nums = tokens.slice(1).filter((t) => NUMBER.test(t)).map(Number);
+  if (nums.length < 3) {
+    return { ok: false, error: "Format: ready <sleep 1-5> <stress 1-5> <clarity 1-5>" };
+  }
+  const [sleep, stress, clarity] = nums;
+  for (const n of [sleep, stress, clarity]) {
+    if (!Number.isInteger(n) || n < 1 || n > 5) {
+      return { ok: false, error: "Give three whole numbers from 1 to 5. Example: ready 4 2 5" };
+    }
+  }
+  return { ok: true, value: { sleep, stress, clarity } };
+}
+
+export function readyScore(sleep: number, stress: number, clarity: number): number {
+  const calm = 6 - stress;
+  return Math.round(((sleep + calm + clarity) / 15) * 5);
 }
