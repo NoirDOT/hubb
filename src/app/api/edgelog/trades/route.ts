@@ -60,8 +60,27 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
+  // Chart pictures saved by the Telegram bot, grouped by ticket. Only the
+  // small fields go out here — the picture bytes come from
+  // /api/edgelog/trade-image/<id> when the browser asks for them.
+  const tickets = trades.map((t) => t.ticket);
+  const images = tickets.length
+    ? await db.tradeImage.findMany({
+        where: { ticket: { in: tickets } },
+        select: { id: true, ticket: true, caption: true, createdAt: true },
+        orderBy: { createdAt: "asc" },
+      })
+    : [];
+  const byTicket = new Map<number, typeof images>();
+  for (const img of images) {
+    if (img.ticket == null) continue;
+    const list = byTicket.get(img.ticket) ?? [];
+    list.push(img);
+    byTicket.set(img.ticket, list);
+  }
+
   return NextResponse.json({
-    trades,
+    trades: trades.map((t) => ({ ...t, images: byTicket.get(t.ticket) ?? [] })),
     total,
     page,
     limit,
@@ -141,6 +160,7 @@ export async function POST(req: NextRequest) {
       session: body.session ?? null,
       setup: body.setup ?? null,
       notes: body.notes ?? null,
+      chartUrl: body.chartUrl ?? null,
       emotion: body.emotion ?? null,
       mistakes: body.mistakes ?? null,
       rating: body.rating ?? null,

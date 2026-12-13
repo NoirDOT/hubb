@@ -27,7 +27,7 @@ export async function PATCH(req: NextRequest) {
     "symbol", "direction", "lots", "openPrice", "closePrice", "sl", "tp",
     "profit", "commission", "swap", "netProfit", "rMultiple",
     "openTime", "closeTime", "status", "session",
-    "notes", "setup", "emotion", "mistakes", "rating",
+    "notes", "chartUrl", "setup", "emotion", "mistakes", "rating",
     // ── Process-journal linkage (PDF: Process Journal / Ops Manual) ──
     "processEntryId",
     "executedAsWritten",

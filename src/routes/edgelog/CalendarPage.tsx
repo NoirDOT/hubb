@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { PageHeader } from "@/components/edgelog/period-selector";
 import { fmtMoney, fmtPct } from "@/lib/analytics";
+import { TradeChartThumbs } from "@/components/edgelog/trade-charts";
 
 interface CalendarDay {
  date: string;
@@ -271,7 +272,27 @@ function DayDrawer({ day, onClose }: { day: CalendarDay; onClose: () => void }) 
     setLoading(false);
    }
   })();
- }, [day.date]);
+   }, [day.date]);
+
+  // Save an outside chart link (TradingView or a broker snapshot) on one
+  // trade. The trades list already carries `images` from the API, so the
+  // pictures show without a second request.
+  const setLink = async (t: any) => {
+   const url = window.prompt(
+    `Chart link for ${t.symbol} #${t.ticket} (leave empty to clear)`,
+    t.chartUrl ?? ""
+   );
+   if (url === null) return;
+   const value = url.trim() || null;
+   const r = await fetch(`/api/edgelog/trades/${t.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chartUrl: value }),
+   });
+   if (r.ok) {
+    setTrades(prev => prev.map(x => (x.id === t.id ? { ...x, chartUrl: value } : x)));
+   }
+  };
 
  return (
   <div className="fixed inset-0 z-50 flex justify-end">
@@ -340,6 +361,33 @@ function DayDrawer({ day, onClose }: { day: CalendarDay; onClose: () => void }) 
          {t.notes && (
           <p className="text-[11px] text-[var(--text-2)] mt-2 italic line-clamp-2">"{t.notes}"</p>
          )}
+         {/* Chart pictures and the outside chart link for this trade. */}
+         <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-[var(--border-soft)]">
+          {t.images?.length ? (
+           <TradeChartThumbs images={t.images} size={46} />
+          ) : (
+           <span className="text-[10px] font-serif text-[var(--text-4)]">No chart yet</span>
+          )}
+          <div className="flex items-center gap-2">
+           {t.chartUrl && (
+            <a
+             href={t.chartUrl}
+             target="_blank"
+             rel="noreferrer"
+             onClick={e => e.stopPropagation()}
+             className="text-[10px] font-serif underline text-[var(--text-2)] hover:text-[var(--green)]"
+            >
+             chart link
+            </a>
+           )}
+           <button
+            onClick={() => setLink(t)}
+            className="text-[10px] font-serif text-[var(--text-3)] hover:text-[var(--green)]"
+           >
+            {t.chartUrl ? "edit link" : "+ link"}
+           </button>
+          </div>
+         </div>
         </div>
        );
       })

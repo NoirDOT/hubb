@@ -20,6 +20,11 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/edgelog/period-selector";
 import { fmtMoney, fmtPrice, fmtR } from "@/lib/analytics";
+import {
+ TradeChartGallery,
+ TradeChartThumbs,
+ type TradeImageMeta,
+} from "@/components/edgelog/trade-charts";
 import { useToast } from "@/hooks/use-toast";
 
 interface Trade {
@@ -42,6 +47,10 @@ interface Trade {
  status: string;
  session: string | null;
  notes: string | null;
+ // Outside chart link (TradingView, broker snapshot).
+ chartUrl?: string | null;
+ // Pictures the Telegram bot saved for this ticket.
+ images?: TradeImageMeta[];
  setup: string | null;
  playbookId: string | null;
  playbook: { id: string; name: string; color: string } | null;
@@ -327,6 +336,7 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
         <th className="text-right py-3 px-3 label-mono">Entry</th>
         <th className="text-right py-3 px-3 label-mono">Exit</th>
         <th className="text-left py-3 px-3 label-mono">Open</th>
+        <th className="text-center py-3 px-3 label-mono">Charts</th>
         <th className="text-left py-3 px-3 label-mono">Session</th>
         <th className="text-left py-3 px-3 label-mono">Setup</th>
         <th className="text-right py-3 px-3 label-mono">P&L</th>
@@ -338,12 +348,12 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
        {loading ? (
         Array.from({ length: 8 }).map((_, i) => (
          <tr key={i}>
-          <td colSpan={11} className="py-4"><div className="skeleton h-8 mx-4"></div></td>
+          <td colSpan={12} className="py-4"><div className="skeleton h-8 mx-4"></div></td>
          </tr>
         ))
        ) : trades.length === 0 ? (
         <tr>
-         <td colSpan={11} className="py-12 text-center">
+         <td colSpan={12} className="py-12 text-center">
           <Database className="w-8 h-8 text-[var(--text-3)] mx-auto mb-2 opacity-40" />
           <p className="text-sm text-[var(--text-2)] mb-1">No trades in your journal yet</p>
           <p className="text-[11px] text-[var(--text-3)] mb-4">
@@ -482,6 +492,22 @@ function TradeRow({ trade, onClick, onReplay, isAlt }: {
      {new Date(trade.openTime).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
     </div>
    </td>
+   <td className="py-3 px-2 text-center align-middle" onClick={(e) => e.stopPropagation()}>
+    {trade.images && trade.images.length > 0 ? (
+     <TradeChartThumbs images={trade.images} />
+    ) : trade.chartUrl ? (
+     <a
+      href={trade.chartUrl}
+      target="_blank"
+      rel="noreferrer"
+      className="text-[10px] font-serif text-[var(--text-3)] hover:text-[var(--green)]"
+     >
+      link
+     </a>
+    ) : (
+     <span className="text-[10px] text-[var(--text-4)] font-serif">—</span>
+    )}
+   </td>
    <td className="py-3 px-3 text-[11px] text-[var(--text-2)]">{trade.session ?? "—"}</td>
    <td className="py-3 px-3 text-[11px] text-[var(--text-2)]">
     {trade.playbook?.name ?? trade.setup ?? "—"}
@@ -521,6 +547,7 @@ function TradeDrawer({
  const [notes, setNotes] = useState(trade.notes ?? "");
  const [mistakes, setMistakes] = useState(trade.mistakes ?? "");
  const [setup, setSetup] = useState(trade.setup ?? "");
+ const [chartUrl, setChartUrl] = useState(trade.chartUrl ?? "");
  const [emotion, setEmotion] = useState(trade.emotion ?? "");
  const [tagInput, setTagInput] = useState("");
  const [tags, setTags] = useState<string[]>(trade.tags.map(t => t.tag));
@@ -578,6 +605,7 @@ function TradeDrawer({
  const save = () => {
   onSave({
    notes: notes || null,
+   chartUrl: chartUrl.trim() || null,
    mistakes: mistakes || null,
    setup: setup || null,
    emotion: emotion || null,
@@ -678,6 +706,26 @@ function TradeDrawer({
 
     {/* Journal form */}
     <div className="p-5 space-y-5">
+     {/* ── Charts: the pictures the bot saved, and an outside link ── */}
+     <div>
+      <label className="label-mono block mb-2">Charts</label>
+      <TradeChartGallery
+       images={trade.images}
+       ticket={trade.ticket}
+       chartUrl={trade.chartUrl ?? null}
+      />
+      <input
+       type="url"
+       value={chartUrl}
+       onChange={(e) => setChartUrl(e.target.value)}
+       placeholder="TradingView or broker chart link"
+       className="mt-2 w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
+      />
+      <p className="text-[10px] font-serif text-[var(--text-3)] mt-1">
+       Save to keep this link. Send a picture to the Telegram bot to add a screenshot.
+      </p>
+     </div>
+
      {/* Playbook / Setup */}
      <div>
       <label className="label-mono block mb-2">Strategy / Setup</label>

@@ -79,6 +79,8 @@ model Trade {
   session           String? // "London" | "New York" | "Asia" | "Sydney"
   // Journal fields
   notes             String?
+  // Link to an outside chart (TradingView, broker snapshot, etc.).
+  chartUrl          String?
   setup             String?
   playbookId        String?
   playbook          Playbook?  @relation(fields: [playbookId], references: [id])
