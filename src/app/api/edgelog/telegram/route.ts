@@ -590,34 +590,55 @@ async function resolvePlaybook(name: string | null): Promise<{
   id: string | null;
   label: string;
   warn: string | null;
+  names: string[];
 }> {
   const all = await db.playbook.findMany({
     select: { id: true, name: true, isDefault: true },
     orderBy: { createdAt: "asc" },
   });
+  const names = all.map((p) => p.name);
+
   if (all.length === 0) {
-    return { id: null, label: "none", warn: "No playbook exists yet. Create one on the Playbooks page." };
+    return {
+      id: null,
+      label: "none",
+      warn: "No playbook exists yet. Create one on the Playbooks page first.",
+      names,
+    };
   }
 
   if (name) {
     const lower = name.toLowerCase();
     const exact = all.find((p) => p.name.toLowerCase() === lower);
-    if (exact) return { id: exact.id, label: exact.name, warn: null };
+    if (exact) return { id: exact.id, label: exact.name, warn: null, names };
     const partial = all.filter((p) => p.name.toLowerCase().includes(lower));
-    if (partial.length === 1) return { id: partial[0].id, label: partial[0].name, warn: null };
+    if (partial.length === 1) {
+      return { id: partial[0].id, label: partial[0].name, warn: null, names };
+    }
     if (partial.length > 1) {
       return {
         id: null,
         label: "none",
-        warn: `"${name}" matches ${partial.length} playbooks. Send /playbooks and use the full name.`,
+        warn: `"${name}" matches ${partial.length} playbooks. Use the full name.`,
+        names,
       };
     }
-    return { id: null, label: "none", warn: `No playbook called "${name}". Saved without one. Send /playbooks.` };
+    return {
+      id: null,
+      label: "none",
+      warn: `No playbook called "${name}".`,
+      names,
+    };
   }
 
   const def = all.find((p) => p.isDefault);
-  if (def) return { id: def.id, label: def.name, warn: null };
-  return { id: null, label: "none", warn: "No default playbook. Send default <name> to set one." };
+  if (def) return { id: def.id, label: def.name, warn: null, names };
+  return {
+    id: null,
+    label: "none",
+    warn: "No default playbook is set.",
+    names,
+  };
 }
 
 // Log a trade from a text line. A risky trade is saved only when the line
@@ -669,6 +690,24 @@ async function parseTrade(text: string): Promise<Reply> {
 
   const playbook = await resolvePlaybook(playbookName);
 
+  // No playbook, no save. A trade without one would leave the live stats
+  // blind, so the bot refuses and shows the names instead.
+  if (!playbook.id) {
+    return {
+      text: [
+        `⚠️ *Trade not saved — no playbook*`,
+        playbook.warn ?? "That trade has no playbook.",
+        ``,
+        `*Send \`/playbooks\` to see the names.* The list: `,
+        ...playbook.names.map((n) => `• ${n}`),
+        ``,
+        `_Name one on the line:_`,
+        `\`${line} pb ${playbook.names[0] ?? "<name>"}\``,
+        `_Or set the default:_ \`default ${playbook.names[0] ?? "<name>"}\``,
+      ].join("\n"),
+    };
+  }
+
   const ticket = Date.now() % 1000000000;
   await db.trade.create({
     data: {
@@ -696,7 +735,6 @@ async function parseTrade(text: string): Promise<Reply> {
       `Playbook: ${playbook.label}`,
       `Ticket: \`${ticket}\``,
       ...(lotsGiven ? [] : [``, `_No size given — saved as 1.0 lot._`]),
-      ...(playbook.warn ? [``, `⚠️ ${playbook.warn}`] : []),
       ``,
       `_Close it with the buttons or_ \`close ${ticket} <exit price>\``,
     ].join("\n"),

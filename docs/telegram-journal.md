@@ -45,7 +45,10 @@ long EURUSD 1.1000 SL 1.0980 pb Merged
 The name can be part of the real name (`Merged` finds `Merged Range-Break`).
 A line with no name goes to the default playbook. Set the default with
 `default <name>`, or with the **Make default** button on the playbook page.
-A trade with no playbook still saves, and the reply says so.
+
+A trade with no playbook, or with a name that does not match, is **not saved**.
+The bot lists the playbook names and shows the line to resend. This keeps the
+live stats on the playbook complete.
 
 ## The risk rule
 
