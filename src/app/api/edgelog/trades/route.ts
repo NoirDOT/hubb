@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
   // UX: session + winLoss filters wired up in BATCH-EDGELOG-UX.
   const session = sp.get("session"); // "London" | "New York" | "Asia" | "all"
   const winLoss = sp.get("winLoss"); // "wins" | "losses" | "breakeven" | "all"
+  const book = sp.get("book"); // account / book label, e.g. "Main"
 
   const where: any = {};
   if (status && status !== "all") where.status = status;
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
   if (playbookId) where.playbookId = playbookId;
   if (tag) where.tags = { some: { tag } };
   if (session && session !== "all") where.session = session;
+  if (book && book !== "all") where.book = book;
   // winLoss: open trades have null netProfit so they're naturally excluded
   // by these filters. We also force status=closed so the count/total matches
   // what the UI shows (an open trade with null netProfit would be misleading
@@ -161,6 +163,7 @@ export async function POST(req: NextRequest) {
       setup: body.setup ?? null,
       notes: body.notes ?? null,
       chartUrl: body.chartUrl ?? null,
+      book: body.book ?? null,
       emotion: body.emotion ?? null,
       mistakes: body.mistakes ?? null,
       rating: body.rating ?? null,

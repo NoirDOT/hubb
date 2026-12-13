@@ -49,6 +49,8 @@ interface Trade {
  notes: string | null;
  // Outside chart link (TradingView, broker snapshot).
  chartUrl?: string | null;
+ // Account or book label ("Main", "Prop 2", ...).
+ book?: string | null;
  // Pictures the Telegram bot saved for this ticket.
  images?: TradeImageMeta[];
  setup: string | null;
@@ -584,6 +586,7 @@ function TradeDrawer({
  const [mistakes, setMistakes] = useState(trade.mistakes ?? "");
  const [setup, setSetup] = useState(trade.setup ?? "");
  const [chartUrl, setChartUrl] = useState(trade.chartUrl ?? "");
+ const [book, setBook] = useState(trade.book ?? "");
  const [emotion, setEmotion] = useState(trade.emotion ?? "");
  const [tagInput, setTagInput] = useState("");
  const [tags, setTags] = useState<string[]>(trade.tags.map(t => t.tag));
@@ -642,6 +645,7 @@ function TradeDrawer({
   onSave({
    notes: notes || null,
    chartUrl: chartUrl.trim() || null,
+   book: book.trim() || null,
    mistakes: mistakes || null,
    setup: setup || null,
    emotion: emotion || null,
@@ -759,6 +763,21 @@ function TradeDrawer({
       />
       <p className="text-[10px] font-serif text-[var(--text-3)] mt-1">
        Save to keep this link. Send a picture to the Telegram bot to add a screenshot.
+      </p>
+     </div>
+
+     {/* Account / book */}
+     <div>
+      <label className="label-mono block mb-2">Account / Book</label>
+      <input
+       type="text"
+       value={book}
+       onChange={(e) => setBook(e.target.value)}
+       placeholder="e.g. Main, Prop 2, Deriv demo"
+       className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
+      />
+      <p className="text-[10px] font-serif text-[var(--text-3)] mt-1">
+       Keeps two books apart in the stats. Empty means the main account.
       </p>
      </div>
 

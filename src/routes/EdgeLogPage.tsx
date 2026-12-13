@@ -23,6 +23,7 @@ const NotificationSettingsPage = d(() => import("@/routes/edgelog").then(m => ({
 const ImportPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.ImportPage })));
 const AiCoachPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.AiCoachPage })));
 const RiskSettingsPage = d(() => import("@/routes/edgelog").then(m => ({ default: m.RiskSettingsPage })));
+const TradeReplayPage = d(() => import("@/routes/edgelog/TradeReplayPage").then(m => ({ default: m.TradeReplayPage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
@@ -35,13 +36,13 @@ const SECTION_LABELS: Record<string, string> = {
   import: "Import",
   "ai-coach": "AI Coach",
   strategy: "Playbooks",
+  "trade-replay": "Trade Replay",
   risk: "Account & Risk",
   // Legacy redirects (old bookmarks still work, point to consolidated pages)
   dashboard: "Analytics",
   "pre-market": "Daily Routine",
   "daily-sop": "Daily Routine",
   process: "Trade Log",
-  "trade-replay": "Trade Log",
   calendar: "Trade Log",
   notes: "Trade Log",
   "advanced-analytics": "Analytics",
@@ -71,6 +72,8 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
         return <DailyRoutinePage />;
       case "trade-log":
         return <TradeLogPage />;
+      case "trade-replay":
+        return <TradeReplayPage />;
       case "playbooks":
         return <PlaybooksPage />;
       case "weekend-review":
@@ -99,7 +102,6 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
       case "daily-sop":
         return <DailyRoutinePage />;
       case "process":
-      case "trade-replay":
       case "calendar":
       case "notes":
         return <TradeLogPage />;

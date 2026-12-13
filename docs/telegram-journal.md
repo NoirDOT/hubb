@@ -119,3 +119,34 @@ The limit is 5 MB per picture.
 - The bot needs the database. Without `DATABASE_URL` it cannot save.
 - One message is one trade. Bulk history still comes from the Import page.
 - The bot does not read broker statements. Use the MT5 import for that.
+
+## Daily routine and weekend review
+
+Two commands write the routine pages from the bot:
+
+| Send | It saves |
+| --- | --- |
+| `bias EURUSD bullish` | today's bias for that pair on the Daily Routine |
+| `bias` or `/routine` | shows today's bias, session and risk |
+| `weekend I forced two trades` | the weekend review note for this week |
+
+`bias` accepts `bullish`, `bearish`, `neutral`, `up`, `down`, `long`, `short`.
+Each new `bias` line adds to the same day, so you can set one pair per line.
+`weekend` adds a line to the same week. It keeps the earlier notes.
+
+## Books (accounts)
+
+Add `book <name>` to a trade line to say which account holds the trade:
+
+    long EURUSD 1.1000 SL 1.0980 pb Merged book Prop 2
+
+You can also set the book in the trade drawer on the Trade Log page.
+An empty book means the main account. The API filter is `?book=Prop 2`.
+
+## Writes need a login
+
+Every write under `/api/edgelog` needs a signed-in admin, except the
+Telegram webhook, which Telegram cannot log in to. The webhook is safe
+because it only answers the chat it is pinned to. To turn the login on, set
+`ADMIN_PASSWORD_HASH` and `NEXTAUTH_SECRET` in the host. Until then the
+journal is read-only.

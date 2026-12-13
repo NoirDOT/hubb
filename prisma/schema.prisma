@@ -81,6 +81,9 @@ model Trade {
   notes             String?
   // Link to an outside chart (TradingView, broker snapshot, etc.).
   chartUrl          String?
+  // The account or book this trade belongs to ("Main", "Prop 2", ...).
+  // Null means the default book. Used to keep books apart in the stats.
+  book              String?
   setup             String?
   playbookId        String?
   playbook          Playbook?  @relation(fields: [playbookId], references: [id])
@@ -100,6 +103,7 @@ model Trade {
   updatedAt         DateTime   @updatedAt
 
   @@index([symbol])
+  @@index([book])
   @@index([openTime])
   @@index([closeTime])
   @@index([status])

@@ -46,6 +46,13 @@ export async function POST(req: NextRequest) {
       include: { tags: true, playbook: true },
     })) as TradeWithTags[];
 
+    // Memory: the last few coaching answers, so the coach can follow the same
+    // thread instead of starting cold on every question.
+    const memory = await db.aiSession.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 6,
+    });
+
     const kpis = computeKPIs(last30);
     const bySymbol = breakdownBy(last30, t => t.symbol).slice(0, 5);
     const bySession = breakdownBy(last30, t => t.session);
@@ -103,6 +110,12 @@ export async function POST(req: NextRequest) {
         session: t.session,
         dayOfWeek: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(t.openTime).getDay()],
       })),
+      // Earlier conversations, newest first. The coach may refer back to them.
+      memory: memory.map((m) => ({
+        askedAt: m.createdAt.toISOString(),
+        question: m.question.slice(0, 300),
+        answer: m.answer.slice(0, 700),
+      })),
     };
 
     const systemPrompt = `You are EdgeLog AI, an elite trading coach with deep expertise in ICT/SMC methodology, risk management, and trading psychology. You analyze a trader's actual journal data and provide specific, actionable, data-driven coaching.
@@ -112,6 +125,8 @@ Your tone: direct, professional, like a senior prop trader mentoring a junior. N
 Always structure your response with markdown headers (##) and bullet points. Use $ for money, R for risk multiples. Cite specific stats from the data when relevant.
 
 If the data shows clear issues (low win rate with specific emotions, drawdowns on specific days, etc.), call them out directly. If the data shows strengths, reinforce them with specifics.
+
+You have memory. The context field "memory" holds your earlier answers, newest first. Use it: if you gave an instruction before, check whether the trades since then followed it, and say so. Do not repeat an old answer word for word.
 
 Trainer's journal data context:\n${JSON.stringify(context)}`;
 

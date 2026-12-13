@@ -4,61 +4,82 @@ import { getToken } from "next-auth/jwt";
 import { isAuthEnabled, getAuthSecret } from "@/lib/auth-env";
 
 /**
- * Opt-in middleware gate.
+ * The API gate.
  *
- * When auth is DISABLED (no ADMIN_PASSWORD_HASH env var), this is a pure
- * no-op — `NextResponse.next()` for every request, preserving the existing
- * "everything open" sandbox behaviour.
+ * Auth is ON when `ADMIN_PASSWORD_HASH` is set.
  *
- * When auth is ENABLED:
- *   - `/api/auth/*` (the NextAuth endpoints themselves) always passes.
- *   - Other `/api/*` routes require a valid session JWT cookie. Unauthenticated
- *     requests are rejected with 401 JSON. (Browser navigation to `/`
- *     is allowed — the only user-visible route — and the LoginDialog mounted
- *     in AppShell handles credential entry.)
+ * Auth ON:
+ *   - `/api/auth/*` always passes, or the login could not complete.
+ *   - `/api/*` needs a session token. No token gives 401 JSON.
  *
- * Minimal by design: just `getToken()` against the cookie, no DB lookup.
+ * Auth OFF (no hash set):
+ *   - Reads pass. The app can still show the journal.
+ *   - Writes to `/api/edgelog/*` are refused with 401 and a hint that names
+ *     the env var. They are NOT allowed "because auth is off" — that was the
+ *     hole that let anyone change the journal.
+ *
+ * Two routes never need a login:
+ *   - `/api/edgelog/telegram` — Telegram cannot sign in. It answers one chat
+ *     only (the chat lock in the route), so a stranger cannot use it.
+ *   - `/api/edgelog/trade-image` — it serves a picture by a long random id
+ *     that only the journal prints.
  *
  * IMPORTANT: only import from `@/lib/auth-env` here (Edge-safe helpers). Do
- * NOT import from `@/lib/auth` — that pulls the full `next-auth` package
- * (and transitively `openid-client`) into the Edge bundle, which crashes
- * with "Cannot read properties of undefined (reading 'custom')" on
- * Next.js 16 + Turbopack.
+ * NOT import from `@/lib/auth` — it pulls `openid-client` into the Edge
+ * bundle and crashes Next.js 16 + Turbopack.
  */
 
-export async function proxy(req: NextRequest) {
-  // No-op when auth layer is disabled.
-  if (!isAuthEnabled()) {
-    return NextResponse.next();
-  }
+const PUBLIC_PREFIXES = ["/api/edgelog/telegram", "/api/edgelog/trade-image"];
 
+const LOCKED_HELP =
+  "The journal is read-only. Set ADMIN_PASSWORD_HASH (and NEXTAUTH_SECRET) " +
+  "on the host, redeploy, then sign in.";
+
+function isPublic(pathname: string): boolean {
+  return PUBLIC_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+}
+
+function isRead(method: string): boolean {
+  return method === "GET" || method === "HEAD" || method === "OPTIONS";
+}
+
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Allow the NextAuth endpoints themselves (signin, signout, session, csrf,
-  // providers, ...). Without this the login flow would deadlock.
   if (pathname.startsWith("/api/auth/")) {
     return NextResponse.next();
   }
+  if (isPublic(pathname)) {
+    return NextResponse.next();
+  }
 
-  // Gate every other API route on a valid session cookie.
+  if (!isAuthEnabled()) {
+    // No hash → the login cannot run. Reads stay up, writes stay shut.
+    if (pathname.startsWith("/api/edgelog/") && !isRead(req.method)) {
+      return NextResponse.json(
+        { error: LOCKED_HELP, code: "JOURNAL_LOCKED" },
+        { status: 401 }
+      );
+    }
+    return NextResponse.next();
+  }
+
   if (pathname.startsWith("/api/")) {
     const token = await getToken({ req, secret: getAuthSecret() });
     if (!token) {
-      // For API calls (fetch from the SPA), 401 JSON is the right signal —
-      // the client can decide whether to surface a login prompt. Page-level
-      // browser navigation isn't part of the matcher below, so there's no
-      // need to redirect here. If/when a protected page is added, the
-      // matcher can be expanded and a 307 → /?login=1 redirect issued.
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Sign in to change the journal.", code: "SIGN_IN_REQUIRED" },
+        { status: 401 }
+      );
     }
   }
 
   return NextResponse.next();
 }
 
-// Only run middleware against /api/* paths. Static assets, the root page,
-// and Next internals are untouched — keeps the gate cheap and avoids
-// interfering with hot-reload / image optimization.
+// Only run against /api/*. Static assets and pages are untouched.
 export const config = {
   matcher: ["/api/:path*"],
 };

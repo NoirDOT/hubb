@@ -29,6 +29,7 @@ export const projectNav: ProjectNav[] = [
       // ── JOURNAL (4 tabs — the process workflow) ──
       { id: "daily-routine", label: "Daily Routine", icon: "Sunrise", group: "JOURNAL" },
       { id: "trade-log", label: "Trade Log", icon: "ArrowLeftRight", group: "JOURNAL" },
+      { id: "trade-replay", label: "Trade Replay", icon: "Play", group: "JOURNAL" },
       { id: "playbooks", label: "Playbooks", icon: "ScrollText", group: "JOURNAL" },
       { id: "weekend-review", label: "Weekend Review", icon: "NotebookPen", group: "JOURNAL" },
       // ── ANALYTICS (2 tabs) ──

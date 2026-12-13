@@ -346,6 +346,98 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     };
   }
 
+  // bias <PAIR> <view> — set today's bias on the daily routine.
+  const biasMatch = text.match(/^(?:bias|dir)\s+([A-Za-z0-9.\/]+)\s+(bullish|bearish|neutral|up|down|long|short)$/i);
+  if (biasMatch) {
+    const pair = biasMatch[1].toUpperCase();
+    const raw = biasMatch[2].toLowerCase();
+    const view = raw === "up" || raw === "long" ? "bullish" : raw === "down" || raw === "short" ? "bearish" : raw;
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const dayEnd = new Date(dayStart.getTime() + 86400000);
+    const routine = await db.preMarketRoutine.findFirst({
+      where: { date: { gte: dayStart, lt: dayEnd } },
+      orderBy: { date: "desc" },
+    });
+    let bias: Record<string, string> = {};
+    if (routine) {
+      try { bias = JSON.parse(routine.biasJson) as Record<string, string>; } catch { bias = {}; }
+    }
+    bias[pair] = view;
+    const biasJson = JSON.stringify(bias);
+    if (routine) {
+      await db.preMarketRoutine.update({ where: { id: routine.id }, data: { biasJson } });
+    } else {
+      await db.preMarketRoutine.create({ data: { date: new Date(), biasJson } });
+    }
+    return {
+      text: [
+        `✅ *Bias saved for today*`,
+        `${pair}: ${view}`,
+        ``,
+        `_Today so far:_`,
+        ...Object.entries(bias).map(([k, v]) => `• ${k} — ${v}`),
+      ].join("\n"),
+    };
+  }
+
+  // bias — show today's bias.
+  if (lower === "bias" || lower === "/bias" || lower === "/routine") {
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const dayEnd = new Date(dayStart.getTime() + 86400000);
+    const routine = await db.preMarketRoutine.findFirst({
+      where: { date: { gte: dayStart, lt: dayEnd } },
+      orderBy: { date: "desc" },
+    });
+    if (!routine) {
+      return { text: `No routine for today yet.\nSet the bias: \`bias EURUSD bullish\`` };
+    }
+    let bias: Record<string, string> = {};
+    let levels: Record<string, { buySide?: string; sellSide?: string }> = {};
+    try { bias = JSON.parse(routine.biasJson) as Record<string, string>; } catch { bias = {}; }
+    try { levels = JSON.parse(routine.levelsJson) as Record<string, { buySide?: string; sellSide?: string }>; } catch { levels = {}; }
+    const lines = [
+      `*Today's routine*`,
+      `Session: ${routine.session}${routine.killzoneStart ? ` ${routine.killzoneStart}–${routine.killzoneEnd ?? ""}` : ""}`,
+      `Risk: ${routine.riskPerTrade}% per trade · max ${routine.maxTrades} trades`,
+      ``,
+      `*Bias:*`,
+      ...(Object.keys(bias).length ? Object.entries(bias).map(([k, v]) => `• ${k} — ${v}`) : [`_none yet — send_ \`bias EURUSD bullish\``]),
+    ];
+    if (Object.keys(levels).length) {
+      lines.push(``, `*Levels:*`);
+      for (const [k, v] of Object.entries(levels)) lines.push(`• ${k} — buy ${v.buySide ?? "—"} · sell ${v.sellSide ?? "—"}`);
+    }
+    if (routine.notes) lines.push(``, `_${routine.notes.slice(0, 400)}_`);
+    return { text: lines.join("\n") };
+  }
+
+  // weekend <text> — this week's review note.
+  const weekendMatch = text.match(/^(?:weekend|weekly|sunday)\s+([\s\S]+)$/i);
+  if (weekendMatch) {
+    const note = weekendMatch[1].trim();
+    const now = new Date();
+    const monday = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))
+    );
+    const existing = await db.weekendReview.findFirst({ where: { weekOf: monday } });
+    if (existing) {
+      const merged = existing.noteToSelf ? `${existing.noteToSelf}\n${note}` : note;
+      await db.weekendReview.update({ where: { id: existing.id }, data: { noteToSelf: merged } });
+    } else {
+      await db.weekendReview.create({ data: { weekOf: monday, noteToSelf: note } });
+    }
+    return {
+      text: [
+        `✅ *Weekend review saved*`,
+        `Week of ${monday.toISOString().slice(0, 10)}`,
+        ``,
+        `_${note.slice(0, 300)}_`,
+      ].join("\n"),
+    };
+  }
+
   // /help
   if (lower === "/help" || lower === "help" || lower === "/start") {
     return {
@@ -374,6 +466,13 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         ``,
         `_Send a chart screenshot:_`,
         `Send the photo. The caption becomes the note.`,
+        ``,
+        `_Daily routine and weekend review:_`,
+        "`bias EURUSD bullish` — today's bias · `bias` shows the day",
+        "`weekend I forced two trades` — this week's review note",
+        ``,
+        `_Which book (account):_`,
+        "`long EURUSD 1.1000 SL 1.0980 pb Merged book Prop 2`",
         ``,
         `_Queries:_`,
         "`/check` — open trades with the live price and R",
@@ -648,6 +747,11 @@ async function parseTrade(text: string): Promise<Reply> {
   const forcing = /^force\s/i.test(text);
   let line = forcing ? text.replace(/^force\s+/i, "") : text;
 
+  // Book first: "pb Merged book Prop 2" must keep "Prop 2" out of the name.
+  const bookMatch = line.match(/\s+(?:book|acct|account)\s+(.+)$/i);
+  const book = bookMatch ? bookMatch[1].trim() : null;
+  if (bookMatch && bookMatch.index != null) line = line.slice(0, bookMatch.index).trim();
+
   const pbMatch = line.match(/\s+(?:pb|playbook|strategy)\s+(.+)$/i);
   const playbookName = pbMatch ? pbMatch[1].trim() : null;
   if (pbMatch && pbMatch.index != null) line = line.slice(0, pbMatch.index).trim();
@@ -718,6 +822,7 @@ async function parseTrade(text: string): Promise<Reply> {
       openTime: new Date(),
       session: null,
       playbookId: playbook.id,
+      book,
     },
   });
 
@@ -733,6 +838,7 @@ async function parseTrade(text: string): Promise<Reply> {
       `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
       riskLine,
       `Playbook: ${playbook.label}`,
+      ...(book ? [`Book: ${book}`] : []),
       `Ticket: \`${ticket}\``,
       ...(lotsGiven ? [] : [``, `_No size given — saved as 1.0 lot._`]),
       ``,
