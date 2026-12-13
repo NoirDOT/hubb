@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Trade } from "@prisma/client";
 import { db } from "@/lib/db";
-import { computeTradeMetrics } from "@/lib/edgelog/compute";
-import { pushToChannels } from "@/lib/edgelog/channels";
+import { computeTradeMetrics, detectInstrument, pipsBetween } from "@/lib/edgelog/compute";
+import { checkTradeRisk, riskLimitsFromEnv } from "@/lib/edgelog/risk-guard";
+import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
   parseProcessCommand,
@@ -19,18 +21,19 @@ export const maxDuration = 30;
 // GET  → setup status. Open it in a browser or with curl to see if the two env
 //        vars are set and what URL to give setWebhook.
 // POST → Telegram sends each message here. The bot turns the text into a trade,
-//        a process entry, or a closed trade.
+//        a note, a review, a process entry, or a closed trade.
 //
 // Trade:    long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5
 // During:   note 123456789 price stalled at the Asia low, holding
 // Close:    close 123456789 1.1050
 // Review:   after 123456789 I cut it early, no reason
 // Process:  pre EURUSD calm London sweep of Asia low, clean FVG
-// Queries:  /stats  /week  /help
+// Photo:    send a chart picture (caption becomes the note)
+// Queries:  /check  /stats  /week  /open  /help
 //
 // Setup:
 //   1. Talk to @BotFather, make a bot, copy the token.
-//   2. Save TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID as project secrets.
+//   2. Save TELEGRAM_BOT_TOKEN as a project secret.
 //   3. Send one message to your bot, then run:
 //      node scripts/telegram-setup.mjs https://your-app.example.com
 //   4. Message the bot again. It now logs your trades.
@@ -43,14 +46,42 @@ export const maxDuration = 30;
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+const API = (method: string) => `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`;
 
-interface TgMessage {
+// Biggest photo the bot will keep. Telegram allows 20 MB; the database is
+// small, and a chart screenshot is far under this.
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+interface TgPhoto {
+  file_id: string;
+  file_size?: number;
+  width: number;
+  height: number;
+}
+
+interface TgUpdate {
   message?: {
     chat: { id: number };
     from?: { first_name?: string };
-    text: string;
+    text?: string;
+    caption?: string;
+    photo?: TgPhoto[];
     message_id: number;
   };
+  callback_query?: {
+    id: string;
+    data?: string;
+    from?: { first_name?: string };
+    message?: { chat: { id: number }; message_id: number; text?: string };
+  };
+}
+
+/** One button row for the Telegram inline keyboard. */
+type Keyboard = { text: string; data: string }[][];
+
+interface Reply {
+  text: string;
+  keyboard?: Keyboard;
 }
 
 // ── Chat lock ───────────────────────────────────────────────────────────────
@@ -96,11 +127,78 @@ async function lockChat(chatId: string, name?: string): Promise<boolean> {
   }
 }
 
+// ── Telegram API helpers ────────────────────────────────────────────────────
+
+async function sendMessage(chatId: string, reply: Reply): Promise<void> {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  const body: Record<string, unknown> = {
+    chat_id: chatId,
+    text: reply.text,
+    parse_mode: "Markdown",
+    disable_web_page_preview: true,
+  };
+  if (reply.keyboard?.length) {
+    body.reply_markup = {
+      inline_keyboard: reply.keyboard.map((row) =>
+        row.map((b) => ({ text: b.text, callback_data: b.data }))
+      ),
+    };
+  }
+  try {
+    await fetch(API("sendMessage"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    console.error("[telegram] reply failed:", e);
+  }
+}
+
+// Take the buttons off a message and add one line of text to it.
+async function editMessage(
+  chatId: string,
+  messageId: number,
+  text: string
+): Promise<void> {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  try {
+    await fetch(API("editMessageText"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        message_id: messageId,
+        text,
+        parse_mode: "Markdown",
+        disable_web_page_preview: true,
+        reply_markup: { inline_keyboard: [] },
+      }),
+    });
+  } catch (e) {
+    console.error("[telegram] edit failed:", e);
+  }
+}
+
+async function answerCallback(id: string, text: string, alert = false): Promise<void> {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  try {
+    await fetch(API("answerCallbackQuery"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ callback_query_id: id, text, show_alert: alert }),
+    });
+  } catch (e) {
+    console.error("[telegram] callback answer failed:", e);
+  }
+}
+
 // ── GET: setup status ───────────────────────────────────────────────────────
 
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
   const lock = await getLockedChatId();
+  const limits = riskLimitsFromEnv();
   return NextResponse.json({
     ok: Boolean(TELEGRAM_BOT_TOKEN && lock.chatId),
     hasToken: Boolean(TELEGRAM_BOT_TOKEN),
@@ -108,6 +206,13 @@ export async function GET(req: NextRequest) {
     lockSource: lock.source,
     lockedChat: lock.chatId ? mask(lock.chatId) : null,
     webhookUrl: `${origin}/api/edgelog/telegram`,
+    risk: {
+      equity: limits.equity,
+      perTradePct: limits.perTradePct,
+      perTradeAmount: limits.perTradeAmount,
+      maxOpenPct: limits.maxOpenPct,
+      maxOpenAmount: limits.maxOpenAmount,
+    },
     nextStep: !TELEGRAM_BOT_TOKEN
       ? "Set TELEGRAM_BOT_TOKEN as a project secret."
       : lock.chatId
@@ -119,12 +224,17 @@ export async function GET(req: NextRequest) {
 // ── POST: Telegram webhook ──────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  const update: TgMessage = await req.json();
+  const update: TgUpdate = await req.json();
+
+  // A button press from an earlier reply.
+  if (update.callback_query) {
+    return await onCallback(update.callback_query);
+  }
+
   const msg = update.message;
-  if (!msg?.text) return NextResponse.json({ ok: true });
+  if (!msg) return NextResponse.json({ ok: true });
 
   const chatId = String(msg.chat.id);
-  const text = msg.text.trim();
 
   // Security: one chat only. First chat locks itself. Others are refused.
   const lock = await getLockedChatId();
@@ -136,79 +246,149 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Unauthorized chat_id" });
   }
 
-  const reply = await handleMessage(
-    text,
-    msg.from?.first_name || "Trader",
-    chatId,
-    justLocked
-  );
+  const name = msg.from?.first_name || "Trader";
+  let reply: Reply;
 
-  const body = justLocked
-    ? reply + `\n\n🔒 _Locked to this chat. Other chats get no answer._`
-    : reply;
-
-  // Send the reply back to Telegram
-  if (TELEGRAM_BOT_TOKEN && body) {
-    try {
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: body,
-          parse_mode: "Markdown",
-          disable_web_page_preview: true,
-        }),
-      });
-    } catch (e) {
-      console.error("[telegram] reply failed:", e);
-    }
+  if (msg.photo?.length) {
+    reply = await savePhoto(msg.photo, msg.caption ?? "", msg.message_id);
+  } else if (msg.text) {
+    reply = await handleMessage(msg.text.trim(), name, chatId);
+  } else {
+    return NextResponse.json({ ok: true });
   }
+
+  if (justLocked) {
+    reply.text += `\n\n🔒 _Locked to this chat. Other chats get no answer._`;
+  }
+  await sendMessage(chatId, reply);
 
   return NextResponse.json({ ok: true });
 }
 
-async function handleMessage(
-  text: string,
-  name: string,
-  chatId: string,
-  justLocked = false
-): Promise<string | null> {
+// ── Inline buttons ──────────────────────────────────────────────────────────
+// close:<ticket>:now  → close at the live price
+// close:<ticket>:be   → close at the entry price (break-even)
+
+async function onCallback(cq: NonNullable<TgUpdate["callback_query"]>): Promise<NextResponse> {
+  const chatId = String(cq.message?.chat.id ?? "");
+  const messageId = cq.message?.message_id;
+
+  const lock = await getLockedChatId();
+  if (lock.chatId && chatId !== lock.chatId) {
+    await answerCallback(cq.id, "Not allowed.");
+    return NextResponse.json({ ok: false, error: "Unauthorized chat_id" });
+  }
+
+  const parts = (cq.data ?? "").split(":");
+  if (parts[0] !== "close" || parts.length < 3) {
+    await answerCallback(cq.id, "Unknown button.");
+    return NextResponse.json({ ok: true });
+  }
+  const ticket = Number(parts[1]);
+  const mode = parts[2];
+
+  const trade = await db.trade.findUnique({ where: { ticket } });
+  if (!trade) {
+    await answerCallback(cq.id, "That trade is gone.", true);
+    return NextResponse.json({ ok: true });
+  }
+  if (trade.status === "closed") {
+    await answerCallback(cq.id, `Already closed at ${trade.closePrice ?? "—"}.`);
+    return NextResponse.json({ ok: true });
+  }
+
+  let exit: number | null = null;
+  if (mode === "be") {
+    exit = trade.openPrice;
+  } else {
+    const live = await getYfinanceLivePrice(trade.symbol);
+    exit = live?.price ?? null;
+    if (exit == null) {
+      await answerCallback(cq.id, "No live price right now. Send close <ticket> <price>.", true);
+      return NextResponse.json({ ok: true });
+    }
+  }
+
+  const result = await applyClose(trade, exit);
+  await answerCallback(
+    cq.id,
+    `Closed ${trade.symbol} at ${exit}` +
+      (result.r != null ? ` (${result.r > 0 ? "+" : ""}${result.r.toFixed(2)}R)` : "")
+  );
+
+  if (messageId) {
+    const old = cq.message?.text ?? "";
+    await editMessage(
+      chatId,
+      messageId,
+      `${old}\n\n✅ *Closed at ${exit}*` +
+        (result.r != null ? ` · ${result.r > 0 ? "+" : ""}${result.r.toFixed(2)}R` : "")
+    );
+  }
+  return NextResponse.json({ ok: true });
+}
+
+// ── Text commands ───────────────────────────────────────────────────────────
+
+async function handleMessage(text: string, name: string, chatId: string): Promise<Reply> {
   const lower = text.toLowerCase();
 
   // /id — show this chat's id. Only needed when you want to pin it by hand.
   if (lower === "/id" || lower === "id") {
-    return `Chat ID: \`${chatId}\`\n_The bot is pinned to this chat already. Set TELEGRAM_CHAT_ID only to choose the chat yourself._`;
+    return {
+      text: `Chat ID: \`${chatId}\`\n_The bot is pinned to this chat already. Set TELEGRAM_CHAT_ID only to choose the chat yourself._`,
+    };
   }
 
   // /help
   if (lower === "/help" || lower === "help" || lower === "/start") {
-    return [
-      `*EdgeLog Bot — commands*`,
-      ``,
-      `_Log a trade:_`,
-      "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5`",
-      "`buy XAUUSD 2300 SL 2295`",
-      "`sell USDJPY 150.00 SL 150.20 lots 0.5`",
-      ``,
-      `_Add a note while it runs (use the ticket from the reply):_`,
-      "`note 123456789 price stalled at the Asia low, holding`",
-      ``,
-      `_Close a trade:_`,
-      "`close 123456789 1.1050`",
-      ``,
-      `_Save the review after the close:_`,
-      "`after 123456789 I cut it early, no reason`",
-      ``,
-      `_Log a process entry (before the trade):_`,
-      "`pre EURUSD calm London sweep of Asia low, FVG clean`",
-      ``,
-      `_Queries:_`,
-      "`/id` — this chat's id",
-      "`/stats` — today's trade count + R",
-      "`/week` — this week's summary",
-      "`/open` — trades still open, with tickets",
-    ].join("\n");
+    return {
+      text: [
+        `*EdgeLog Bot — commands*`,
+        ``,
+        `_Log a trade:_`,
+        "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5`",
+        "`buy XAUUSD 2300 SL 2295`",
+        ``,
+        `_Add a note while it runs:_`,
+        "`note 123456789 price stalled at the Asia low, holding`",
+        ``,
+        `_Close a trade (buttons come with the reply):_`,
+        "`close 123456789 1.1050`",
+        ``,
+        `_Save the review after the close:_`,
+        "`after 123456789 I cut it early, no reason`",
+        ``,
+        `_Log a process entry (before the trade):_`,
+        "`pre EURUSD calm London sweep of Asia low, FVG clean`",
+        ``,
+        `_Send a chart screenshot:_`,
+        `Send the photo. The caption becomes the note.`,
+        ``,
+        `_Queries:_`,
+        "`/check` — open trades with the live price and R",
+        "`/id` — this chat's id",
+        "`/stats` — today's trade count + R",
+        "`/week` — this week's summary",
+        "`/open` — trades still open, with buttons to close",
+      ].join("\n"),
+    };
+  }
+
+  // /check — live price and R for every open trade
+  if (lower === "/check" || lower === "check") {
+    return await checkOpenTrades();
+  }
+
+  // /chart <id> — send a saved screenshot back to the phone
+  const chart = lower.match(/^\/chart\s+(\S+)$/);
+  if (chart) {
+    const sent = await sendChart(chatId, chart[1]);
+    return {
+      text: sent
+        ? `🖼 Sent the chart again.`
+        : `⚠️ No picture with id \`${chart[1]}\`.`,
+    };
   }
 
   // /stats — today's trades
@@ -219,7 +399,9 @@ async function handleMessage(
     });
     const closed = trades.filter(t => t.status === "closed");
     const totalR = closed.reduce((s, t) => s + (t.rMultiple ?? 0), 0);
-    return `*Today's stats*\nTrades: ${trades.length} (${closed.length} closed)\nTotal R: ${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`;
+    return {
+      text: `*Today's stats*\nTrades: ${trades.length} (${closed.length} closed)\nTotal R: ${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`,
+    };
   }
 
   // /week — this week's summary
@@ -230,26 +412,31 @@ async function handleMessage(
     });
     const wins = trades.filter(t => (t.netProfit ?? 0) > 0).length;
     const totalR = trades.reduce((s, t) => s + (t.rMultiple ?? 0), 0);
-    return `*Week summary*\nTrades: ${trades.length}\nWins: ${wins} (${trades.length ? Math.round(wins / trades.length * 100) : 0}%)\nTotal R: ${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`;
+    return {
+      text: `*Week summary*\nTrades: ${trades.length}\nWins: ${wins} (${trades.length ? Math.round(wins / trades.length * 100) : 0}%)\nTotal R: ${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`,
+    };
   }
 
-  // /open — open trades with their tickets, so "close" is easy
+  // /open — open trades with close buttons
   if (lower === "/open") {
     const open = await db.trade.findMany({
       where: { status: "open" },
       orderBy: { openTime: "desc" },
       take: 15,
     });
-    if (open.length === 0) return `No open trades.`;
-    return [
-      `*Open trades*`,
-      ...open.map(t =>
-        `\`${t.ticket}\` ${t.direction.toUpperCase()} ${t.symbol} @ ${t.openPrice}` +
-        (t.sl != null ? ` SL ${t.sl}` : "")
-      ),
-      ``,
-      `_Close one:_ \`close <ticket> <exit price>\``,
-    ].join("\n");
+    if (open.length === 0) return { text: `No open trades.` };
+    return {
+      text: [
+        `*Open trades*`,
+        ...open.map(t =>
+          `\`${t.ticket}\` ${t.direction.toUpperCase()} ${t.symbol} @ ${t.openPrice}` +
+          (t.sl != null ? ` SL ${t.sl}` : "")
+        ),
+        ``,
+        `_Close one:_ \`close <ticket> <exit price>\`, or tap a button.`,
+      ].join("\n"),
+      keyboard: closeKeyboard(open),
+    };
   }
 
   if (/^close\s/i.test(text)) {
@@ -266,8 +453,8 @@ async function handleMessage(
     return await addTradeReview(text);
   }
 
-  // Trade: starts with long/buy/short/sell
-  if (/^(long|buy|short|sell)\s/i.test(text)) {
+  // Trade: starts with long/buy/short/sell, or "force" then one of those
+  if (/^(long|buy|short|sell|force)\s/i.test(text)) {
     return await parseTrade(text);
   }
 
@@ -277,18 +464,104 @@ async function handleMessage(
   }
 
   // Unknown — show help
-  return `I didn't understand that. Send \`/help\` for commands.`;
+  return { text: `I didn't understand that. Send \`/help\` for commands.` };
 }
 
-// Log a trade from a text line.
-async function parseTrade(text: string): Promise<string> {
-  const parsed = parseTradeCommand(text);
-  if (!parsed.ok) return `⚠️ ${parsed.error}`;
+// Up to 5 trades, one row of two buttons each.
+function closeKeyboard(trades: { ticket: number; symbol: string }[]): Keyboard {
+  return trades.slice(0, 5).flatMap((t) => [
+    [
+      { text: `🔒 Close ${t.symbol} now`, data: `close:${t.ticket}:now` },
+      { text: `⚖️ ${t.symbol} at BE`, data: `close:${t.ticket}:be` },
+    ],
+  ]);
+}
+
+// ── /check ──────────────────────────────────────────────────────────────────
+
+async function checkOpenTrades(): Promise<Reply> {
+  const open = await db.trade.findMany({
+    where: { status: "open" },
+    orderBy: { openTime: "desc" },
+    take: 8,
+  });
+  if (open.length === 0) return { text: `No open trades. Nothing to check.` };
+
+  const lines = [`*Open trades — now*`, ``];
+  for (const t of open) {
+    const live = await getYfinanceLivePrice(t.symbol);
+    const dp = detectInstrument(t.symbol).decimals;
+    if (!live) {
+      lines.push(`\`${t.ticket}\` ${t.direction.toUpperCase()} ${t.symbol} @ ${t.openPrice} — price unavailable`);
+      continue;
+    }
+    const dir = t.direction === "sell" ? -1 : 1;
+    const pips = Math.round(pipsBetween(t.symbol, t.openPrice, live.price) * dir * 100) / 100;
+    const m = computeTradeMetrics({
+      symbol: t.symbol,
+      direction: t.direction,
+      entry: t.openPrice,
+      exit: live.price,
+      sl: t.sl,
+      tp: t.tp,
+      lots: t.lots,
+    });
+    const r = m.rMultiple;
+    const toTarget =
+      t.tp != null
+        ? ` · ${Math.abs(Math.round(pipsBetween(t.symbol, live.price, t.tp) * 100) / 100)} to TP`
+        : "";
+    lines.push(
+      `\`${t.ticket}\` ${t.direction.toUpperCase()} ${t.symbol} ${t.openPrice} → ${live.price.toFixed(dp)}`,
+      `   ${pips > 0 ? "+" : ""}${pips} pips · ${r != null ? (r > 0 ? "+" : "") + r.toFixed(2) + "R" : "—"}${toTarget}`
+    );
+  }
+  return { text: lines.join("\n"), keyboard: closeKeyboard(open) };
+}
+
+// ── Trades ──────────────────────────────────────────────────────────────────
+
+// Log a trade from a text line. A risky trade is saved only when the line
+// starts with "force", so the 0.5% rule stays visible without blocking work.
+async function parseTrade(text: string): Promise<Reply> {
+  const forcing = /^force\s/i.test(text);
+  const line = forcing ? text.replace(/^force\s+/i, "") : text;
+
+  const parsed = parseTradeCommand(line);
+  if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
   const { symbol, direction, entry, sl, tp, lots, lotsGiven } = parsed.value;
 
   const metrics = computeTradeMetrics({
     symbol, direction, entry, exit: null, sl, lots,
   });
+
+  const openTrades = await db.trade.findMany({
+    where: { status: "open" },
+    select: { riskAmount: true },
+  });
+  const openRisk = openTrades.reduce((s, t) => s + (t.riskAmount ?? 0), 0);
+
+  const limits = riskLimitsFromEnv();
+  const verdict = checkTradeRisk({
+    limits,
+    newRisk: metrics.riskAmount,
+    openRisk,
+  });
+
+  if (!verdict.ok && !forcing) {
+    return {
+      text: [
+        `⚠️ *Risk check failed — trade not saved*`,
+        ...verdict.reasons.map((r) => `• ${r}`),
+        ``,
+        `Open risk now: $${verdict.openRisk.toFixed(2)} of $${limits.maxOpenAmount.toFixed(2)}`,
+        `Account: $${limits.equity} · per trade ${limits.perTradePct}% · open ${limits.maxOpenPct}%`,
+        ``,
+        `_To save it anyway, send the same line with_ \`force\` _in front:_`,
+        `\`force ${line}\``,
+      ].join("\n"),
+    };
+  }
 
   const ticket = Date.now() % 1000000000;
   await db.trade.create({
@@ -302,28 +575,37 @@ async function parseTrade(text: string): Promise<string> {
     },
   });
 
-  return [
-    `✅ *Trade logged*`,
-    `${direction.toUpperCase()} ${symbol} @ ${entry}`,
-    `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
-    `Risk: ${metrics.riskAmount != null ? "$" + metrics.riskAmount : "—"}`,
-    `Ticket: \`${ticket}\``,
-    ...(lotsGiven ? [] : [``, `_No size given — saved as 1.0 lot._`]),
-    ``,
-    `_Close it later:_ \`close ${ticket} <exit price>\``,
-  ].join("\n");
+  const riskLine =
+    metrics.riskAmount != null
+      ? `Risk: $${metrics.riskAmount} (${((metrics.riskAmount / limits.equity) * 100).toFixed(2)}% of $${limits.equity})`
+      : `Risk: — (no stop)`;
+
+  return {
+    text: [
+      `✅ *Trade logged*${forcing ? " (forced)" : ""}`,
+      `${direction.toUpperCase()} ${symbol} @ ${entry}`,
+      `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
+      riskLine,
+      `Ticket: \`${ticket}\``,
+      ...(lotsGiven ? [] : [``, `_No size given — saved as 1.0 lot._`]),
+      ``,
+      `_Close it with the buttons or_ \`close ${ticket} <exit price>\``,
+    ].join("\n"),
+    keyboard: [
+      [
+        { text: `🔒 Close now`, data: `close:${ticket}:now` },
+        { text: `⚖️ Close at BE`, data: `close:${ticket}:be` },
+      ],
+    ],
+  };
 }
 
-// Close a trade by ticket: writes the exit, the profit and the R multiple.
-async function closeTrade(text: string): Promise<string> {
-  const parsed = parseCloseCommand(text);
-  if (!parsed.ok) return `⚠️ ${parsed.error}`;
-  const { ticket, exit } = parsed.value;
-
-  const trade = await db.trade.findUnique({ where: { ticket } });
-  if (!trade) return `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.`;
-  if (trade.status === "closed") return `⚠️ Trade \`${ticket}\` is already closed at ${trade.closePrice}.`;
-
+// Write the exit, the profit and the R multiple. Used by the close command and
+// by the inline buttons.
+async function applyClose(
+  trade: Trade,
+  exit: number
+): Promise<{ r: number | null; pnl: number | null; pips: number | null }> {
   const metrics = computeTradeMetrics({
     symbol: trade.symbol,
     direction: trade.direction,
@@ -337,7 +619,7 @@ async function closeTrade(text: string): Promise<string> {
   });
 
   await db.trade.update({
-    where: { ticket },
+    where: { ticket: trade.ticket },
     data: {
       closePrice: exit,
       closeTime: new Date(),
@@ -350,16 +632,33 @@ async function closeTrade(text: string): Promise<string> {
     },
   });
 
-  const r = metrics.rMultiple;
-  const pnl = metrics.netProfit;
-  return [
-    `✅ *Trade closed*`,
-    `${trade.direction.toUpperCase()} ${trade.symbol} ${trade.openPrice} → ${exit}`,
-    `P/L: ${pnl != null ? (pnl > 0 ? "+" : "") + "$" + pnl.toFixed(2) : "—"}`,
-    `R: ${r != null ? (r > 0 ? "+" : "") + r.toFixed(2) + "R" : "—"}`,
-    ``,
-    `_Now add the reason in the Trade Log. The numbers are done._`,
-  ].join("\n");
+  return { r: metrics.rMultiple, pnl: metrics.netProfit, pips: metrics.pips };
+}
+
+// Close a trade by ticket: writes the exit, the profit and the R multiple.
+async function closeTrade(text: string): Promise<Reply> {
+  const parsed = parseCloseCommand(text);
+  if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
+  const { ticket, exit } = parsed.value;
+
+  const trade = await db.trade.findUnique({ where: { ticket } });
+  if (!trade) return { text: `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.` };
+  if (trade.status === "closed") {
+    return { text: `⚠️ Trade \`${ticket}\` is already closed at ${trade.closePrice}.` };
+  }
+
+  const result = await applyClose(trade, exit);
+
+  return {
+    text: [
+      `✅ *Trade closed*`,
+      `${trade.direction.toUpperCase()} ${trade.symbol} ${trade.openPrice} → ${exit}`,
+      `P/L: ${result.pnl != null ? (result.pnl > 0 ? "+" : "") + "$" + result.pnl.toFixed(2) : "—"}`,
+      `R: ${result.r != null ? (result.r > 0 ? "+" : "") + result.r.toFixed(2) + "R" : "—"}`,
+      ``,
+      `_Now add the reason:_ \`after ${ticket} <what you did and why>\``,
+    ].join("\n"),
+  };
 }
 
 // Append one stamped line to a trade's journal note. The note is one rolling
@@ -381,63 +680,69 @@ function utcStamp(): string {
 }
 
 // "note 123456789 price stalled at the Asia low" — a note while it runs.
-async function addTradeNote(text: string): Promise<string> {
+async function addTradeNote(text: string): Promise<Reply> {
   const parsed = parseNoteCommand(text);
-  if (!parsed.ok) return `⚠️ ${parsed.error}`;
+  if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
   const { ticket, body } = parsed.value;
 
   const trade = await db.trade.findUnique({ where: { ticket } });
   if (!trade) {
-    return `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.`;
+    return { text: `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.` };
   }
   if (trade.status !== "open") {
-    return `⚠️ Trade \`${ticket}\` is closed. Save a review instead: \`after ${ticket} <your text>\``;
+    return { text: `⚠️ Trade \`${ticket}\` is closed. Save a review instead: \`after ${ticket} <your text>\`` };
   }
 
   await appendTradeNote(ticket, trade.notes, `[${utcStamp()} UTC, during] ${body}`);
 
-  return [
-    `📝 *Note added*`,
-    `${trade.direction.toUpperCase()} ${trade.symbol} @ ${trade.openPrice}`,
-    `"${body}"`,
-    `Ticket: \`${ticket}\``,
-    ``,
-    `_Still open. Close it with_ \`close ${ticket} <exit price>\``,
-  ].join("\n");
+  return {
+    text: [
+      `📝 *Note added*`,
+      `${trade.direction.toUpperCase()} ${trade.symbol} @ ${trade.openPrice}`,
+      `"${body}"`,
+      `Ticket: \`${ticket}\``,
+      ``,
+      `_Still open. Close it with_ \`close ${ticket} <exit price>\``,
+    ].join("\n"),
+  };
 }
 
 // "after 123456789 I cut it early, no reason" — the review once it is closed.
-async function addTradeReview(text: string): Promise<string> {
+async function addTradeReview(text: string): Promise<Reply> {
   const parsed = parseReviewCommand(text);
-  if (!parsed.ok) return `⚠️ ${parsed.error}`;
+  if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
   const { ticket, body } = parsed.value;
 
   const trade = await db.trade.findUnique({ where: { ticket } });
   if (!trade) {
-    return `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.`;
+    return { text: `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.` };
   }
   if (trade.status !== "closed") {
-    return `⚠️ Trade \`${ticket}\` is still open. Close it first: \`close ${ticket} <exit price>\`. A note now goes with \`note\`.`;
+    return { text: `⚠️ Trade \`${ticket}\` is still open. Close it first: \`close ${ticket} <exit price>\`. A note now goes with \`note\`.` };
   }
 
   await appendTradeNote(ticket, trade.notes, `[${utcStamp()} UTC, after close] ${body}`);
 
   const r = trade.rMultiple;
-  return [
-    `✅ *Review saved*`,
-    `${trade.direction.toUpperCase()} ${trade.symbol} ${trade.openPrice} → ${trade.closePrice ?? "—"}`,
-    `R: ${r != null ? (r > 0 ? "+" : "") + r.toFixed(2) + "R" : "—"}`,
-    `"${body}"`,
-    `Ticket: \`${ticket}\``,
-    ``,
-    `_The written reason is what the numbers cannot show._`,
-  ].join("\n");
+  return {
+    text: [
+      `✅ *Review saved*`,
+      `${trade.direction.toUpperCase()} ${trade.symbol} ${trade.openPrice} → ${trade.closePrice ?? "—"}`,
+      `R: ${r != null ? (r > 0 ? "+" : "") + r.toFixed(2) + "R" : "—"}`,
+      `"${body}"`,
+      `Ticket: \`${ticket}\``,
+      ``,
+      `_The written reason is what the numbers cannot show._`,
+    ].join("\n"),
+  };
 }
 
+// ── Process entries ─────────────────────────────────────────────────────────
+
 // Capture a pre-trade process entry.
-async function parseProcessEntry(text: string, name: string): Promise<string> {
+async function parseProcessEntry(text: string, name: string): Promise<Reply> {
   const parsed = parseProcessCommand(text);
-  if (!parsed.ok) return `⚠️ ${parsed.error}`;
+  if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
   const { instrument, thoughts, emotion } = parsed.value;
 
   await db.processEntry.create({
@@ -453,11 +758,126 @@ async function parseProcessEntry(text: string, name: string): Promise<string> {
     },
   });
 
-  return [
-    `✅ *Process entry captured*`,
-    `${instrument}${emotion ? ` · ${emotion}` : ""}`,
-    `"${thoughts}"`,
-    ``,
-    `_Captured before the outcome — signed by ${name}_`,
-  ].join("\n");
+  return {
+    text: [
+      `✅ *Process entry captured*`,
+      `${instrument}${emotion ? ` · ${emotion}` : ""}`,
+      `"${thoughts}"`,
+      ``,
+      `_Captured before the outcome — signed by ${name}_`,
+    ].join("\n"),
+  };
+}
+
+// ── Screenshots ─────────────────────────────────────────────────────────────
+
+// Save a chart photo. It goes to the newest open trade. If no trade is open it
+// goes to the newest trade, and if there is no trade at all it goes to the
+// newest process entry. The caption becomes a note on that trade.
+async function savePhoto(photo: TgPhoto[], caption: string, _messageId: number): Promise<Reply> {
+  if (!TELEGRAM_BOT_TOKEN) {
+    return { text: `⚠️ The bot token is missing, so I cannot download the picture.` };
+  }
+
+  const best = photo[photo.length - 1];
+  if (best.file_size != null && best.file_size > MAX_PHOTO_BYTES) {
+    return { text: `⚠️ That picture is too big (over 5 MB). Send a smaller copy.` };
+  }
+
+  let filePath: string | null = null;
+  try {
+    const info = await fetch(API(`getFile?file_id=${encodeURIComponent(best.file_id)}`));
+    const json = await info.json();
+    filePath = json?.result?.file_path ?? null;
+  } catch (e) {
+    console.error("[telegram] getFile failed:", e);
+  }
+  if (!filePath) {
+    return { text: `⚠️ I could not fetch the picture from Telegram. Try again.` };
+  }
+
+  let bytes: Buffer;
+  try {
+    const file = await fetch(
+      `https://api.telegram.org/file/bot${TELEGRAM_BOT_TOKEN}/${filePath}`
+    );
+    if (!file.ok) throw new Error(`HTTP ${file.status}`);
+    bytes = Buffer.from(await file.arrayBuffer());
+  } catch (e) {
+    console.error("[telegram] picture download failed:", e);
+    return { text: `⚠️ The picture download failed. Try again.` };
+  }
+
+  const openTrade = await db.trade.findFirst({
+    where: { status: "open" },
+    orderBy: { openTime: "desc" },
+  });
+  const trade =
+    openTrade ?? (await db.trade.findFirst({ orderBy: { openTime: "desc" } }));
+  const entry = trade
+    ? null
+    : await db.processEntry.findFirst({ orderBy: { date: "desc" } });
+
+  const image = await db.tradeImage.create({
+    data: {
+      ticket: trade?.ticket ?? null,
+      entryId: entry?.id ?? null,
+      caption: caption || null,
+      mimeType: "image/jpeg",
+      byteSize: bytes.byteLength,
+      // Prisma wants a plain Uint8Array, not a Buffer.
+      data: new Uint8Array(bytes),
+    },
+  });
+
+  // A caption becomes a stamped note, so the chart has words next to it.
+  if (trade && caption) {
+    await appendTradeNote(
+      trade.ticket,
+      trade.notes,
+      `[${utcStamp()} UTC, chart] ${caption}`
+    );
+  }
+
+  const where = trade
+    ? `${trade.direction.toUpperCase()} ${trade.symbol} @ ${trade.openPrice} (\`${trade.ticket}\`)`
+    : entry
+      ? `process entry ${entry.instrument}`
+      : "the journal (no trade yet)";
+
+  return {
+    text: [
+      `🖼 *Screenshot saved*`,
+      `Tied to ${where}`,
+      caption ? `"${caption}"` : ``,
+      `Size: ${Math.round(bytes.byteLength / 1024)} KB`,
+      ``,
+      `_Open it:_ \`/chart ${image.id}\``,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
+// /chart <id> — send the picture back, useful on a phone.
+// Not exported: a Next route file may export only HTTP handlers and config.
+async function sendChart(chatId: string, imageId: string): Promise<boolean> {
+  if (!TELEGRAM_BOT_TOKEN) return false;
+  const image = await db.tradeImage.findUnique({ where: { id: imageId } });
+  if (!image) return false;
+  const form = new FormData();
+  form.append("chat_id", chatId);
+  form.append(
+    "photo",
+    new Blob([new Uint8Array(image.data)], { type: image.mimeType }),
+    `${image.id}.jpg`
+  );
+  if (image.caption) form.append("caption", image.caption);
+  try {
+    const res = await fetch(API("sendPhoto"), { method: "POST", body: form });
+    return res.ok;
+  } catch (e) {
+    console.error("[telegram] sendPhoto failed:", e);
+    return false;
+  }
 }

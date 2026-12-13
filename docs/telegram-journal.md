@@ -14,7 +14,9 @@ No page, no form, no typing ten fields.
 | `after 123456789 I cut it early, no reason` | Saves the review of a closed trade. The bot refuses if the trade is still open. |
 | `pre EURUSD calm London sweep of Asia low` | Saves a process entry before the trade. The emotion word is read from the line. |
 | `journal GBPUSD revenge I forced this one` | Same, for a note after the trade. |
-| `/open` | Lists open trades with their tickets. |
+| `/check` | Live price for every open trade, with pips and R. |
+| `/chart <id>` | Sends a saved screenshot back to the phone. |
+| `/open` | Lists open trades with their tickets and close buttons. |
 | `/stats` | Trades today and the total R. |
 | `/week` | Trades, win rate and total R for the last 7 days. |
 | `/id` | Your numeric chat id. |
@@ -28,6 +30,34 @@ label (`during` or `after close`). So one trade keeps its whole story in order.
 
 The number order does not matter when the keyword comes first: `sl`, `tp`, `lots`.
 A slash in the pair is fine (`gbp/usd` becomes `GBPUSD`).
+
+## The risk rule
+
+Every trade is checked before it is saved. Two caps come from the environment:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TRADING_ACCOUNT_EQUITY` | `10000` | Account size in USD. |
+| `RISK_PER_TRADE_PCT` | `0.5` | Cap for one trade, in percent. |
+| `RISK_MAX_OPEN_PCT` | `1.5` | Cap for all open risk together, in percent. |
+
+When a trade breaks a cap, or has no stop loss, the bot does not save it. It
+replies with the numbers. To save it anyway, put `force` in front of the line:
+
+```text
+force long EURUSD 1.1000 SL 1.0800
+```
+
+The bot marks that trade as forced in the reply. `GET /api/edgelog/telegram`
+shows the caps in use.
+
+## Charts as screenshots
+
+Send a chart picture to the bot. The bot saves it to the newest open trade, or
+to the newest trade, or to the newest process entry. A caption becomes a note
+on that trade. The picture is kept in the database, so no extra service is
+needed. The bot returns an id; `/chart <id>` sends the picture back.
+The limit is 5 MB per picture.
 
 ## Setup, once
 

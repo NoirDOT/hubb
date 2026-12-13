@@ -258,6 +258,26 @@ model Demon {
   updatedAt           DateTime  @updatedAt
 }
 
+// ─── TradeImage ──────────────────────────────────────────────────────────
+// A chart screenshot sent to the Telegram bot. The file lives in the database
+// (bytea on PostgreSQL, BLOB on SQLite) so no extra storage service is needed.
+// `ticket` links it to a trade when the trade exists. `entryId` links it to a
+// ProcessEntry when the photo was sent before a trade was logged.
+model TradeImage {
+  id        String   @id @default(cuid())
+  ticket    Int?
+  entryId   String?
+  caption   String?
+  mimeType  String   @default("image/jpeg")
+  byteSize  Int      @default(0)
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([ticket])
+  @@index([entryId])
+  @@index([createdAt])
+}
+
 // ─── TelegramLink ────────────────────────────────────────────────────────
 // The first chat that talks to the bot is saved here. After that the bot
 // answers only that chat. TELEGRAM_CHAT_ID (env) overrides this table.
