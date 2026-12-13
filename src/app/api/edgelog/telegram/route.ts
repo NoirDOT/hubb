@@ -11,6 +11,7 @@ import {
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { isBrokerTicket, tradeFingerprint } from "@/lib/edgelog/trade-fingerprint";
 import { buildWeekReview } from "@/lib/edgelog/week-review";
+import { newsNear, newsLines } from "@/lib/edgelog/news-guard";
 import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
@@ -994,6 +995,10 @@ async function parseTrade(text: string): Promise<Reply> {
     },
   });
 
+  // News check: warn when a red or medium release sits within 30 minutes.
+  // This never holds the trade. The trader still decides.
+  const nearbyNews = await newsNear(symbol, new Date(), 30);
+
   const riskLine =
     metrics.riskAmount != null
       ? `Risk: $${metrics.riskAmount} (${((metrics.riskAmount / limits.equity) * 100).toFixed(2)}% of $${limits.equity})`
@@ -1026,6 +1031,7 @@ async function parseTrade(text: string): Promise<Reply> {
         ``,
         `_Next time put it on the line:_`,
         `\`${line} ticket 987654321\``,
+        ...newsLines(nearbyNews),
         ...dayBlockText,
         ``,
         `_Close it with the buttons or_ \`close ${ticket} <exit price>\``,
@@ -1045,6 +1051,7 @@ async function parseTrade(text: string): Promise<Reply> {
       `Ticket: \`${ticket}\``,
       `Verified: broker ${brokerTicket} · fingerprint \`${fingerprint}\``,
       ...(lotsGiven ? [] : [``, `_No size given — saved as 1.0 lot._`]),
+      ...newsLines(nearbyNews),
       ...dayBlockText,
       ``,
       `_Close it with the buttons or_ \`close ${ticket} <exit price>\``,

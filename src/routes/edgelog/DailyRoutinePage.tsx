@@ -158,6 +158,9 @@ export function DailyRoutinePage() {
         }
       />
 
+      {/* Today, as the bot sees it: risk taken, loss taken, ready score, bias */}
+      <TodayStrip />
+
       {/* All-clear banner */}
       {pretradeAllChecked && (
         <div className="edgelog-card p-4 mb-4 border-l-2 border-l-[var(--green)] bg-[var(--green-soft)]">
@@ -376,3 +379,57 @@ function BiasBtn({ active, onClick, color, children }: { active: boolean; onClic
 }
 
 export default DailyRoutinePage;
+
+/**
+ * Today's numbers, straight from the journal: risk on trades opened today,
+ * loss on trades closed today, the ready score and today's bias. The bot uses
+ * the same numbers, so the page and the phone never disagree.
+ */
+function TodayStrip() {
+  const [t, setT] = useState<any>(null);
+  useEffect(() => {
+    fetch("/api/edgelog/today")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setT(d))
+      .catch(() => {});
+  }, []);
+  if (!t) return null;
+
+  const money = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
+  const biasLine = Object.entries((t.bias ?? {}) as Record<string, string>)
+    .map(([pair, view]) => `${pair} ${view}`)
+    .join(" · ");
+  const holdLabel =
+    t.hold === "daily-loss"
+      ? "Bot holds new trades: daily loss limit reached"
+      : t.hold === "day-risk"
+        ? "Bot holds new trades: day risk at 80% or more"
+        : "Bot will save a normal trade";
+
+  const cells = [
+    { label: "Risk today", value: `${money(t.dayRisk)} / ${money(t.limits.maxOpenAmount)}`, tone: t.dayWarn.length ? "warn" : "ok" },
+    { label: "Loss today", value: `${money(t.lossToday)} / ${money(t.limits.maxDailyLossAmount)}`, tone: t.lossWarn.length ? "warn" : "ok" },
+    { label: "Ready score", value: t.readyScore != null ? `${t.readyScore} / 5` : "not set", tone: t.readyScore != null && t.readyScore <= 2 ? "warn" : "ok" },
+    { label: "Trades today", value: String(t.openedToday), tone: "ok" },
+  ] as const;
+
+  return (
+    <div className="edgelog-card p-4 mb-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {cells.map((c) => (
+          <div key={c.label}>
+            <div className="label-mono mb-1">{c.label}</div>
+            <div className="text-[16px] font-serif font-bold" style={{ color: c.tone === "warn" ? "var(--red)" : "var(--text-1)" }}>
+              {c.value}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-[11px] font-serif text-[var(--text-3)]">
+        <span>{biasLine ? `Bias: ${biasLine}` : "Bias: none set today — send `bias EURUSD bullish` to the bot"}</span>
+        <span className={t.hold === "none" ? "text-[var(--green)]" : "text-[var(--red)]"}>{holdLabel}</span>
+        <span>0.5% per trade = {money(t.limits.perTradeAmount)} on {money(t.limits.equity)}</span>
+      </div>
+    </div>
+  );
+}

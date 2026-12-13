@@ -107,7 +107,7 @@ export async function GET(
               return undefined;
             })(),
             // Mark that this is real data
-            dataSource: "yahoo-finance" as const,
+            dataSource: enriched.marketData.provider === "Stooq" ? "stooq" : "yahoo-finance",
             actualSymbol: enriched.marketData.symbol,
             exchange: enriched.marketData.exchange,
             currency: enriched.marketData.currency,
@@ -116,7 +116,7 @@ export async function GET(
           // Add metadata about data source
           _meta: {
             source: "real" as const,
-            provider: "Yahoo Finance",
+            provider: enriched.marketData.provider || "Yahoo Finance",
             candlesFetched: enriched.marketData.candles.length,
             timeframeUsed: enriched.timeframeUsed,
           }

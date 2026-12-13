@@ -27,6 +27,8 @@ export interface MarketData {
   timezone: string;
   regularMarketPrice?: number;
   chartPreviousClose?: number;
+  /** Which free source sent these candles. */
+  provider?: string;
 }
 
 /* ── Symbol Mapping ────────────────────────────────────────────
@@ -155,6 +157,156 @@ function calculateDateRange(tradeOpenTime: Date, tradeCloseTime: Date | null | u
   };
 }
 
+/* ── Backup Source — Stooq ──────────────────────────────────────
+ * Free daily bars, no key. Used only when Yahoo fails (for example when a
+ * server IP is blocked). It has daily data only, so it is not used for
+ * minute or hour bars.
+ */
+
+const STOOQ_MAP: Record<string, string> = {
+  "^GSPC": "^spx",
+  "^DJI": "^dji",
+  "^IXIC": "^ndq",
+  "^FTSE": "^ukx",
+  "^GDAXI": "^dax",
+  "^N225": "^nkx",
+  "^HSI": "^hsi",
+  "^AXJO": "^axjo",
+  "GC=F": "xauusd",
+  "SI=F": "xagusd",
+  "BTC-USD": "btcusd",
+  "ETH-USD": "ethusd",
+};
+
+function stooqSymbol(ticker: string): string | null {
+  if (STOOQ_MAP[ticker]) return STOOQ_MAP[ticker];
+  if (/^[A-Z]{6}=X$/.test(ticker)) return ticker.slice(0, 6).toLowerCase();
+  return null;
+}
+
+function stooqDate(d: Date): string {
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${d.getUTCFullYear()}${m}${day}`;
+}
+
+async function fetchStooqDaily(
+  ticker: string,
+  from: Date,
+  to: Date
+): Promise<MarketData | null> {
+  const s = stooqSymbol(ticker);
+  if (!s) return null;
+  const url = `https://stooq.com/q/d/l/?s=${encodeURIComponent(s)}&d1=${stooqDate(from)}&d2=${stooqDate(to)}&i=d`;
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    const rows = text.trim().split(/\r?\n/).slice(1);
+    const candles: MarketCandle[] = [];
+    for (const row of rows) {
+      const c = row.split(",");
+      if (c.length < 5) continue;
+      const t = Date.parse(`${c[0]}T00:00:00Z`);
+      const open = Number(c[1]);
+      const high = Number(c[2]);
+      const low = Number(c[3]);
+      const close = Number(c[4]);
+      if (!isFinite(t) || !isFinite(open) || !isFinite(close)) continue;
+      if (high < low) continue;
+      candles.push({
+        timestamp: Math.floor(t / 1000),
+        open,
+        high,
+        low,
+        close,
+        volume: Number(c[5]) || 0,
+      });
+    }
+    if (candles.length === 0) return null;
+    return {
+      symbol: s,
+      candles,
+      currency: "",
+      exchange: "Stooq",
+      timezone: "UTC",
+      provider: "Stooq",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/* ── Backup Source — Frankfurter (ECB daily rates) ──────────────
+ * Free, no key, no sign-up. FX pairs only, one rate per business day.
+ * A day becomes one candle: open is the day before, close is the rate.
+ * Good for daily and weekly replays. Not a tick source.
+ */
+
+function frankfurterPair(ticker: string): [string, string] | null {
+  const m = /^([A-Z]{3})([A-Z]{3})=X$/.exec(ticker);
+  return m ? [m[1], m[2]] : null;
+}
+
+function isoDay(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+export async function fetchFrankfurterDaily(
+  ticker: string,
+  from: Date,
+  to: Date
+): Promise<MarketData | null> {
+  const pair = frankfurterPair(ticker);
+  if (!pair) return null;
+  const [base, quote] = pair;
+  const url = `https://api.frankfurter.dev/v1/${isoDay(from)}..${isoDay(to)}?base=${base}&symbols=${quote}`;
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      rates?: Record<string, Record<string, number>>;
+    };
+    const rates = json.rates ?? {};
+    const days = Object.keys(rates).sort();
+    const candles: MarketCandle[] = [];
+    let prev: number | null = null;
+    for (const day of days) {
+      const close = Number(rates[day]?.[quote]);
+      if (!isFinite(close) || close <= 0) continue;
+      const open = prev ?? close;
+      const t = Date.parse(`${day}T00:00:00Z`);
+      if (!isFinite(t)) continue;
+      candles.push({
+        timestamp: Math.floor(t / 1000),
+        open,
+        high: Math.max(open, close),
+        low: Math.min(open, close),
+        close,
+        volume: 0,
+      });
+      prev = close;
+    }
+    if (candles.length === 0) return null;
+    return {
+      symbol: ticker,
+      candles,
+      currency: quote,
+      exchange: "ECB daily rate",
+      timezone: "UTC",
+      provider: "Frankfurter (ECB)",
+    };
+  } catch {
+    return null;
+  }
+}
+
 /* ── Main Fetch Function ─────────────────────────────────────── */
 
 export async function fetchMarketData(
@@ -246,11 +398,35 @@ export async function fetchMarketData(
       timezone: meta.timezone || 'UTC',
       regularMarketPrice: meta.regularMarketPrice,
       chartPreviousClose: meta.chartPreviousClose,
+      provider: "Yahoo Finance",
     };
 
   } catch (error) {
     console.error(`[MarketData] Failed to fetch ${symbol}:`, error);
-    
+
+    // Backup source. Stooq keeps daily bars, so it can serve daily, weekly and
+    // 4-hour replays. Minute and hour bars have no backup — they stay synthetic.
+    if (["D1", "W1", "H4"].includes(timeframe)) {
+      const ecb = await fetchFrankfurterDaily(
+        yahooTicker,
+        new Date(period1 * 1000),
+        new Date(period2 * 1000)
+      );
+      if (ecb) {
+        console.log(`[MarketData] ECB backup gave ${ecb.candles.length} candles for ${symbol}`);
+        return ecb;
+      }
+      const stooq = await fetchStooqDaily(
+        yahooTicker,
+        new Date(period1 * 1000),
+        new Date(period2 * 1000)
+      );
+      if (stooq) {
+        console.log(`[MarketData] Stooq backup gave ${stooq.candles.length} candles for ${symbol}`);
+        return stooq;
+      }
+    }
+
     // Re-throw with more context
     if (error instanceof Error) {
       throw new Error(`Failed to fetch market data for ${symbol}: ${error.message}`);

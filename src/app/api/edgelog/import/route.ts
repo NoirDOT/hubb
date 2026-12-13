@@ -393,6 +393,22 @@ function parseGenericCSV(csv: string, delim = ","): ParsedTrade[] {
 
 /* ── Trading Journal Parser ───────────────────────────────────── */
 
+/**
+ * Read "DD/MM/YYYY" or "DD/MM/YYYY HH:MM(:SS)" as UTC.
+ * The rest of this parser reads the date column as day first, so the close
+ * time must use the same order. `new Date("01/12/2026")` would read it as
+ * January 12 in a US locale.
+ */
+function parseDmyDateTime(raw: string): Date | null {
+  const m = raw.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (!m) return null;
+  const [, d, mo, y, hh, mm, ss] = m;
+  return new Date(Date.UTC(
+    Number(y), Number(mo) - 1, Number(d),
+    Number(hh ?? 0), Number(mm ?? 0), Number(ss ?? 0)
+  ));
+}
+
 function parseTradingJournal(csv: string, delim = ","): ParsedTrade[] {
   // Remove BOM if present and normalize line endings
   const cleaned = csv.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -426,7 +442,10 @@ function parseTradingJournal(csv: string, delim = ","): ParsedTrade[] {
   const iTakeProfit = colIdx(["takeprofit", "tp", "target"]);
   const iLotSize = colIdx(["lotsize", "lots", "volume", "size"]);
   const iRisk = colIdx(["risk"]);
-  const iExitPrice = colIdx(["exitprice", "exit", "close"]);
+  let iExitPrice = colIdx(["exitprice", "exit", "close"]);
+  const iCloseTime = colIdx(["closetime", "close_time", "exitdate", "exit_time", "closedate", "dateclosed"]);
+  // "close" also matches a "Close Time" header. Never read the time as a price.
+  if (iExitPrice >= 0 && iExitPrice === iCloseTime) iExitPrice = -1;
   const iPnL = colIdx(["netprofit/loss($)", "pnl", "netp&l", "profit", "p/l"]);
   const iRR = colIdx(["rr", "riskreward"]);
   const iOutcome = colIdx(["outcome", "result", "tradoutcome"]);
@@ -516,15 +535,19 @@ function parseTradingJournal(csv: string, delim = ","): ParsedTrade[] {
     // is 0 (not null). Now checks `!= null` explicitly.
     const status: "open" | "closed" = exitPrice != null ? "closed" : "open";
 
-    // Calculate close time.
-    // Caught in AUDIT-EDGELOG: previously hardcoded `openTime + 1 hour` for
-    // every trading-journal trade, distorting duration analytics and playback
-    // candle count. Now defaults to openTime (zero-duration) when no close
-    // time column is available — the UI can show "duration unknown" rather
-    // than a fake 60-minute trade.
-    // TODO: if the source CSV has a close-time column, parse it. For now,
-    // we don't have a column index for it in this parser.
-    const closeTime: Date | null = exitPrice != null ? openTime : null;
+    // Close time. Read it from a close-time column when the file has one.
+    // If there is no such column, fall back to the open time: the trade is
+    // closed, but the duration is unknown (better than a fake 60 minutes).
+    const closeTimeRaw = iCloseTime >= 0 ? cells[iCloseTime]?.trim() : "";
+    let closeTime: Date | null = null;
+    if (exitPrice != null) {
+      if (closeTimeRaw) {
+        const parsed = parseDmyDateTime(closeTimeRaw);
+        closeTime = parsed && !isNaN(parsed.getTime()) ? parsed : openTime;
+      } else {
+        closeTime = openTime;
+      }
+    }
 
     // If the user provided an R-multiple column ("rr" / "riskreward"),
     // honor it. Otherwise compute via computeRMultiple from prices + stop.

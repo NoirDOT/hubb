@@ -493,6 +493,7 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
        </button>
       </div>
      )}
+     {showSheet && live && live.scoredTrades > 0 && <LiveVsSheet live={live} />}
      {showSheet && (
       <div className="flex justify-end -mt-3">
        <button
@@ -649,6 +650,56 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
  * with the journal: they say what the plan scored on paper. The Live trades
  * block below says what you are doing now.
  */
+/**
+ * Live results next to the tested sheet. The gap is live minus sheet, so a
+ * minus number is the cost of execution: hesitation, early closes, news.
+ */
+function LiveVsSheet({ live }: { live: LiveStats }) {
+ const h = sheetStats.headline;
+ const winGap = live.winRatePct - h.winRatePct;
+ const rGap = live.avgR - h.expectancyR;
+ const tone = (n: number) => (n >= 0 ? "text-profit" : "text-loss");
+ const sgn = (n: number, dp = 2) => `${n >= 0 ? "+" : ""}${n.toFixed(dp)}`;
+
+ return (
+  <div className="edgelog-card p-5">
+   <h3 className="text-[14px] font-semibold mb-1" style={{ fontFamily: "var(--font-newsreader)" }}>
+    Live vs sheet
+   </h3>
+   <p className="text-[11px] font-serif text-[var(--text-3)] mb-3">
+    Gap = live minus the sheet. A minus gap is the cost of execution, not bad luck.
+   </p>
+   <table className="w-full text-[12px] font-serif">
+    <thead>
+     <tr className="text-[var(--text-3)] border-b border-[var(--rule)]">
+      <th className="text-left py-1.5 font-normal">Metric</th>
+      <th className="text-right py-1.5 font-normal">Sheet</th>
+      <th className="text-right py-1.5 font-normal">Live</th>
+      <th className="text-right py-1.5 font-normal">Gap</th>
+     </tr>
+    </thead>
+    <tbody>
+     <tr className="border-b border-[var(--rule)]">
+      <td className="py-1.5">Win rate</td>
+      <td className="text-right">{h.winRatePct}%</td>
+      <td className="text-right">{live.winRatePct}%</td>
+      <td className={`text-right ${tone(winGap)}`}>{sgn(winGap, 0)} pts</td>
+     </tr>
+     <tr>
+      <td className="py-1.5">Avg R</td>
+      <td className="text-right">{sgn(h.expectancyR)}R</td>
+      <td className="text-right">{sgn(live.avgR)}R</td>
+      <td className={`text-right ${tone(rGap)}`}>{sgn(rGap)}R</td>
+     </tr>
+    </tbody>
+   </table>
+   <p className="text-[10px] font-serif text-[var(--text-4)] mt-2">
+    {live.scoredTrades} scored live trades. Under 30, the gap is still noise.
+   </p>
+  </div>
+ );
+}
+
 function SheetBaseline() {
  const h = sheetStats.headline;
  const t = sheetStats.timing;

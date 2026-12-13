@@ -49,8 +49,9 @@ export function WeekendReviewPage() {
     try {
       // Same numbers as the bot's `weekend` message and the card below:
       // this week (Monday to Sunday), trades counted by open time.
-      const [wkRes, peRes, dmRes] = await Promise.all([
+      const [wkRes, rvRes, peRes, dmRes] = await Promise.all([
         fetch("/api/edgelog/week-review"),
+        fetch("/api/edgelog/weekend-reviews"),
         fetch("/api/edgelog/process-entries?limit=50&days=7"),
         fetch("/api/edgelog/demons"),
       ]);
@@ -64,6 +65,26 @@ export function WeekendReviewPage() {
           totalR: Math.round((Number(s.totalR) || 0) * 100) / 100,
           adherencePct: graded ? Math.round(((graded - broken) / graded) * 100) : 0,
         });
+      }
+      // Load this week's saved answers, so the form does not start blank.
+      if (rvRes.ok) {
+        const d = await rvRes.json();
+        const weekStart = new Date();
+        weekStart.setUTCHours(0, 0, 0, 0);
+        weekStart.setUTCDate(weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7));
+        const saved = (d.reviews || []).find(
+          (r: any) => new Date(r.weekOf).getTime() === weekStart.getTime()
+        );
+        if (saved) {
+          try { setBeliefs(new Set(JSON.parse(saved.beliefsJson || "[]"))); } catch { /* keep empty */ }
+          setOtherBeliefs(saved.otherBeliefs ?? "");
+          setThoughtPatterns(saved.thoughtPatterns ?? "");
+          setBeliefsBehind(saved.beliefsBehind ?? "");
+          setDoNextWeek(saved.doNextWeek ?? "");
+          setStopNextWeek(saved.stopNextWeek ?? "");
+          setPauseDecision(saved.pauseDecision ?? "continue");
+          setNoteToSelf(saved.noteToSelf ?? "");
+        }
       }
       if (peRes.ok) {
         const d = await peRes.json();
@@ -109,10 +130,8 @@ export function WeekendReviewPage() {
         }),
       });
       if (res.ok) {
+        // Keep the answers on screen so the trader can read them back.
         toast({ title: "Weekend review saved.", duration: 2500 });
-        setBeliefs(new Set()); setOtherBeliefs(""); setThoughtPatterns("");
-        setBeliefsBehind(""); setDoNextWeek(""); setStopNextWeek("");
-        setPauseDecision("continue"); setNoteToSelf("");
       }
     } finally {
       setSubmitting(false);
