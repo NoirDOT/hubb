@@ -27,7 +27,12 @@ export async function GET(req: NextRequest) {
   if (playbookId) where.playbookId = playbookId;
   if (tag) where.tags = { some: { tag } };
   if (session && session !== "all") where.session = session;
-  if (book && book !== "all") where.book = book;
+  // "Main" is the label for trades with no book set (null) — the import
+  // screen and the trade drawer both leave it empty for the main account.
+  if (book && book !== "all") {
+    if (book === "Main") where.OR = [{ book: null }, { book: "" }];
+    else where.book = book;
+  }
   // winLoss: open trades have null netProfit so they're naturally excluded
   // by these filters. We also force status=closed so the count/total matches
   // what the UI shows (an open trade with null netProfit would be misleading
@@ -45,10 +50,19 @@ export async function GET(req: NextRequest) {
   // pure ms arithmetic so the cutoff is exactly N*24h ago in UTC.
   if (days > 0) {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-    where.OR = [
+    const periodOr = [
       { closeTime: { gte: since } },
       { openTime: { gte: since } },
     ];
+    // The "Main" book clause above also uses OR — combine both with AND
+    // so neither filter overwrites the other.
+    if (where.OR && where.OR.length) {
+      const bookOr = where.OR;
+      delete where.OR;
+      where.AND = [{ OR: bookOr }, { OR: periodOr }];
+    } else {
+      where.OR = periodOr;
+    }
   }
 
   const [total, trades] = await Promise.all([

@@ -95,8 +95,10 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
   session: "all",
   winLoss: "all",
   playbookId: "",
+  book: "all",
  });
  const [symbols, setSymbols] = useState<string[]>([]);
+ const [books, setBooks] = useState<string[]>([]);
  const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
  const { toast } = useToast();
 
@@ -136,6 +138,7 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
    symbol: f.symbol,
    session: f.session,
    winLoss: f.winLoss,
+   ...(f.book && f.book !== "all" ? { book: f.book } : {}),
   });
   if (f.tag.trim()) params.set("tag", f.tag.trim());
   if (f.playbookId) params.set("playbookId", f.playbookId);
@@ -169,6 +172,9 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
    const j2 = await r2.json();
    if (j2.bySymbol) {
     setSymbols(j2.bySymbol.map((s: any) => s.key));
+   }
+   if (j2.byBook) {
+    setBooks(j2.byBook.map((b: any) => b.key).filter(Boolean));
    }
   })();
  }, []);
@@ -269,6 +275,18 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
        ...symbols.map(s => ({ value: s, label: s })),
       ]}
       onChange={(v) => { setFilters(f => ({ ...f, symbol: v })); setPage(1); }}
+     />
+     {/* Account/book filter — backend filters on Trade.book. "Main" covers
+         the tag name `all` cannot express, so it matches rows with no book. */}
+     <FilterChip
+      label="Account"
+      value={filters.book}
+      options={[
+       { value: "all", label: "All accounts" },
+       ...(books.includes("Main") ? [] : [{ value: "Main", label: "Main" }]),
+       ...books.map(b => ({ value: b, label: b })),
+      ]}
+      onChange={(v) => { setFilters(f => ({ ...f, book: v })); setPage(1); }}
      />
      {/* Session filter — backend filters on Trade.session */}
      <FilterChip

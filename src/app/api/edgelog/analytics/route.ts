@@ -46,6 +46,7 @@ export async function GET(req: NextRequest) {
   const riskMetrics = computeRiskMetrics(trades);
 
   const bySymbol = breakdownBy(trades, t => t.symbol);
+  const byBook = breakdownBy(trades, t => t.book ?? "Main");
   const bySession = breakdownBy(trades, t => t.session);
   const byEmotion = breakdownBy(trades, t => t.emotion);
   const bySetup = breakdownBy(trades, t => t.playbook?.name ?? t.setup);
@@ -120,6 +121,7 @@ export async function GET(req: NextRequest) {
     directionStats,
     riskMetrics,
     bySymbol,
+    byBook,
     bySession,
     byEmotion,
     bySetup,

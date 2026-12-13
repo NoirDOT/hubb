@@ -29,6 +29,11 @@ interface PreviewRow {
 export function ImportPage() {
   const [csvContent, setCsvContent] = useState("");
   const [mode, setMode] = useState<"merge" | "replace">("replace");
+  // Account label stamped on every imported trade (e.g. "Prop 2500").
+  // Empty means the main account. Trades can later be filtered by it on
+  // the Trade Log page, and the size for this account is set on the
+  // Account & Risk page.
+  const [book, setBook] = useState("");
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -222,7 +227,7 @@ export function ImportPage() {
       const r = await fetch("/api/edgelog/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csvContent, mode }),
+        body: JSON.stringify({ csvContent, mode, book: book.trim() || null }),
       });
       const j = await r.json();
       if (j.error) {
@@ -456,6 +461,21 @@ export function ImportPage() {
               }
               className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[11px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)] resize-none"
             />
+
+            {/* Account for this file */}
+            <div className="mt-4">
+              <label className="label-mono block mb-2">Account for these trades</label>
+              <input
+                type="text"
+                value={book}
+                onChange={(e) => setBook(e.target.value)}
+                placeholder="e.g. Prop 2500 — leave empty for the main account"
+                className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
+              />
+              <p className="text-[10px] font-serif text-[var(--text-3)] mt-1">
+                Every trade in this file gets this label. Filter by it on the Trade Log page.
+              </p>
+            </div>
 
             {/* Mode */}
             <div className="mt-4">

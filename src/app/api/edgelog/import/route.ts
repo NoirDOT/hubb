@@ -32,14 +32,14 @@ function parseMT5Date(raw: string | undefined): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
-function splitCSVLine(line: string): string[] {
+function splitCSVLine(line: string, delim = ","): string[] {
   const result: string[] = [];
   let current = "";
   let inQuotes = false;
   for (const ch of line) {
     if (ch === '"') {
       inQuotes = !inQuotes;
-    } else if (ch === "," && !inQuotes) {
+    } else if (ch === delim && !inQuotes) {
       result.push(current);
       current = "";
     } else {
@@ -48,6 +48,22 @@ function splitCSVLine(line: string): string[] {
   }
   result.push(current);
   return result;
+}
+
+// MT5 history exports are tab-separated (or semicolon on some builds),
+// not comma-separated. Splitting those rows on commas gives one cell per
+// row, so every row fails the buy/sell check and nothing is imported.
+// Pick the separator that the header row actually uses.
+function detectDelimiter(csv: string): string {
+  const lines = csv.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const candidate =
+    lines.find((l) => {
+      const s = l.toLowerCase();
+      return s.includes("symbol") && (s.includes("position") || s.includes("ticket") || s.includes("instrument"));
+    }) ?? lines.find((l) => l.trim()) ?? "";
+  const count = (d: string) => (candidate.split(d).length - 1);
+  const best = ["\t", ";", ","].reduce((a, b) => (count(b) > count(a) ? b : a), ",");
+  return count(best) > 0 ? best : ",";
 }
 
 function detectSession(date: Date): string {
@@ -93,6 +109,7 @@ interface ParsedTrade {
   closeTime: Date | null;
   status: "open" | "closed";
   session: string | null;
+  book?: string | null; // account label stamped on by the import screen
 }
 
 /**
@@ -120,7 +137,7 @@ function computeRMultiple(trade: ParsedTrade): number | null {
   return (trade.openPrice - trade.closePrice) / risk;
 }
 
-function parseMT5Positions(csv: string): ParsedTrade[] {
+function parseMT5Positions(csv: string, delim = ","): ParsedTrade[] {
   // Remove BOM if present and normalize line endings
   const cleaned = csv.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const lines = cleaned.split('\n');
@@ -169,7 +186,7 @@ function parseMT5Positions(csv: string): ParsedTrade[] {
   if (headerRowIdx < 0) return trades;
 
   // Parse the header to get column indices
-  const headerCells = splitCSVLine(lines[headerRowIdx]).map((h) =>
+  const headerCells = splitCSVLine(lines[headerRowIdx], delim).map((h) =>
     h.toLowerCase().trim().replace(/\s+/g, "")
   );
 
@@ -217,7 +234,7 @@ function parseMT5Positions(csv: string): ParsedTrade[] {
     const line = lines[i].trim();
     if (!line || line.startsWith(",") || line.startsWith('"') && line.endsWith(',,')) continue;
 
-    const cells = splitCSVLine(line);
+    const cells = splitCSVLine(line, delim);
     if (cells.length < 8) continue;
 
     // Get the type and validate
@@ -281,11 +298,11 @@ function parseMT5Positions(csv: string): ParsedTrade[] {
 
 /* ── Generic CSV parser ──────────────────────────────────────── */
 
-function parseGenericCSV(csv: string): ParsedTrade[] {
+function parseGenericCSV(csv: string, delim = ","): ParsedTrade[] {
   const lines = csv.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return [];
 
-  const header = splitCSVLine(lines[0]).map((h) =>
+  const header = splitCSVLine(lines[0], delim).map((h) =>
     h.toLowerCase().trim().replace(/\s+/g, "")
   );
 
@@ -313,7 +330,7 @@ function parseGenericCSV(csv: string): ParsedTrade[] {
 
   const trades: ParsedTrade[] = [];
   for (let i = 1; i < lines.length; i++) {
-    const c = splitCSVLine(lines[i]);
+    const c = splitCSVLine(lines[i], delim);
     if (c.length < 3) continue;
 
     const ticketRaw = c[iTicket]?.trim() || "";
@@ -376,7 +393,7 @@ function parseGenericCSV(csv: string): ParsedTrade[] {
 
 /* ── Trading Journal Parser ───────────────────────────────────── */
 
-function parseTradingJournal(csv: string): ParsedTrade[] {
+function parseTradingJournal(csv: string, delim = ","): ParsedTrade[] {
   // Remove BOM if present and normalize line endings
   const cleaned = csv.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const lines = cleaned.split('\n');
@@ -385,7 +402,7 @@ function parseTradingJournal(csv: string): ParsedTrade[] {
   if (lines.length < 2) return trades;
 
   // Parse header
-  const headerCells = splitCSVLine(lines[0]).map((h) =>
+  const headerCells = splitCSVLine(lines[0], delim).map((h) =>
     h.toLowerCase().trim().replace(/\s+/g, "")
   );
 
@@ -420,7 +437,7 @@ function parseTradingJournal(csv: string): ParsedTrade[] {
     const line = lines[i].trim();
     if (!line) continue;
 
-    const cells = splitCSVLine(line);
+    const cells = splitCSVLine(line, delim);
     if (cells.length < Math.max(iEntryPrice, iDirection) + 1) continue;
 
     // Get trade ID - skip non-numeric or special rows
@@ -596,10 +613,14 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = await req.json();
-    const { csvContent, mode } = body as {
+    const { csvContent, mode, book } = body as {
       csvContent: string;
       mode: "merge" | "replace";
+      book?: string | null;
     };
+    // Account label for every trade in this file (e.g. "Prop 2500").
+    const bookLabel =
+      typeof book === "string" && book.trim() ? book.trim() : null;
 
     console.log("[Import] Request received:", { 
       hasContent: !!csvContent, 
@@ -633,19 +654,20 @@ export async function POST(req: NextRequest) {
     const cleanedContent = csvContent.replace(/^\uFEFF/, '').trim();
     
     const format = detectFormat(cleanedContent);
-    console.log("[Import] Detected format:", format);
+    const delim = detectDelimiter(cleanedContent);
+    console.log("[Import] Detected format:", format, "delimiter:", JSON.stringify(delim));
     
     let parsed: ParsedTrade[];
     
     try {
       if (format === "trading-journal") {
-        parsed = parseTradingJournal(cleanedContent);
+        parsed = parseTradingJournal(cleanedContent, delim);
         console.log("[Import] Trading journal parser returned:", parsed.length, "trades");
       } else if (format === "mt5") {
-        parsed = parseMT5Positions(cleanedContent);
+        parsed = parseMT5Positions(cleanedContent, delim);
         console.log("[Import] MT5 parser returned:", parsed.length, "trades");
       } else {
-        parsed = parseGenericCSV(cleanedContent);
+        parsed = parseGenericCSV(cleanedContent, delim);
         console.log("[Import] Generic parser returned:", parsed.length, "trades");
       }
     } catch (parseError) {
@@ -673,6 +695,10 @@ export async function POST(req: NextRequest) {
         { error: noTradesMsg },
         { status: 400 }
       );
+    }
+
+    if (bookLabel) {
+      for (const t of parsed) t.book = bookLabel;
     }
 
     console.log("[Import] Successfully parsed", parsed.length, "trades. Starting database insert...");
@@ -716,6 +742,7 @@ export async function POST(req: NextRequest) {
                 closeTime: t.closeTime,
                 status: t.status,
                 session: t.session,
+                ...(bookLabel ? { book: bookLabel } : {}),
               },
             });
             updated++;
@@ -747,6 +774,7 @@ export async function POST(req: NextRequest) {
       skipped,
       total: parsed.length,
       mode,
+      book: bookLabel,
       format: format === "mt5" ? "MT5 Trade History" : 
              format === "trading-journal" ? "Trading Journal" : "Generic CSV",
       ...(errors.length > 0 && { errors: errors.slice(0, 10) }) // Include first 10 errors for debugging
