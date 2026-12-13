@@ -70,6 +70,30 @@ async function attachSheetOnce<T extends { id: string; name: string; isDefault: 
   return playbooks;
 }
 
+/** The Merged Range-Break playbook is a trend continuation playbook. */
+const TREND_CONTINUATION = "Trend Continuation";
+
+/**
+ * Fix the category tag on the Merged Range-Break playbook, once, in place.
+ * The row was first created with the tag Breakout. Your rule: this is a
+ * trend continuation plan, not a breakout plan. This runs on each load and
+ * only writes when the old tag is still there, so your later choice wins.
+ */
+async function fixTrendContinuationCategory<T extends { id: string; name: string; category: string | null }>(
+  playbooks: T[],
+): Promise<void> {
+  for (const p of playbooks) {
+    if (!SHEET_NAME.test(p.name)) continue;
+    if (p.category !== "Breakout") continue;
+    try {
+      await db.playbook.update({ where: { id: p.id }, data: { category: TREND_CONTINUATION } });
+      p.category = TREND_CONTINUATION;
+    } catch {
+      // A read must not fail because the tag fix write failed.
+    }
+  }
+}
+
 export async function GET() {
   // Security: requireAdmin — caught in AUDIT-EDGELOG. GET returns strategy IP
   // (rules, per-playbook equity curves). Previously unauthenticated.
@@ -94,6 +118,7 @@ export async function GET() {
   // The tested sheet belongs to the playbook row, not to its name. This runs
   // one time only, so a sheet you take off stays off.
   await attachSheetOnce(playbooks);
+  await fixTrendContinuationCategory(playbooks);
 
   const result = playbooks.map((p) => {
     const trades = p.trades as TradeWithTags[];

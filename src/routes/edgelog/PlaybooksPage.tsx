@@ -352,6 +352,7 @@ function CreatePlaybookModal({ onClose, onCreate }: { onClose: () => void; onCre
         <option value="Breakout">Breakout</option>
         <option value="Reversal">Reversal</option>
         <option value="Trend">Trend Following</option>
+        <option value="Trend Continuation">Trend Continuation</option>
         <option value="Scalp">Scalp</option>
         <option value="Swing">Swing</option>
         <option value="Other">Other</option>
