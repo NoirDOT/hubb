@@ -7,6 +7,7 @@
 //   TRADING_ACCOUNT_EQUITY   account size in USD (default 10000)
 //   RISK_PER_TRADE_PCT       cap for one trade, in percent (default 0.5)
 //   RISK_MAX_OPEN_PCT        cap for all open risk, in percent (default 1.5)
+//   RISK_MAX_DAILY_LOSS_PCT  cap for loss taken today, in percent (default 1.5)
 //
 // The guard never blocks a save by itself. The bot asks for the word "force"
 // when a trade breaks a cap, so the trader still has the last word. That keeps
@@ -21,10 +22,13 @@ export interface RiskLimits {
   equity: number;
   perTradePct: number;
   maxOpenPct: number;
+  maxDailyLossPct: number;
   /** Money cap for one trade. */
   perTradeAmount: number;
   /** Money cap for all open trades together. */
   maxOpenAmount: number;
+  /** Money cap for the loss taken today. */
+  maxDailyLossAmount: number;
 }
 
 export interface RiskVerdict {
@@ -50,13 +54,16 @@ export function riskLimitsFromEnv(env: Record<string, string | undefined> = proc
   const equity = num(env.TRADING_ACCOUNT_EQUITY, 10000);
   const perTradePct = num(env.RISK_PER_TRADE_PCT, 0.5);
   const maxOpenPct = num(env.RISK_MAX_OPEN_PCT, 1.5);
+  const maxDailyLossPct = num(env.RISK_MAX_DAILY_LOSS_PCT, 1.5);
   const round = (n: number) => Math.round(n * 100) / 100;
   return {
     equity,
     perTradePct,
     maxOpenPct,
+    maxDailyLossPct,
     perTradeAmount: round(equity * (perTradePct / 100)),
     maxOpenAmount: round(equity * (maxOpenPct / 100)),
+    maxDailyLossAmount: round(equity * (maxDailyLossPct / 100)),
   };
 }
 
@@ -97,6 +104,64 @@ export function checkTradeRisk(input: {
     perTradeCap: limits.perTradeAmount,
     openCap: limits.maxOpenAmount,
     reasons,
+  };
+}
+
+export interface DayLossVerdict {
+  /** Loss taken today in money, as a positive number. 0 when today is flat or up. */
+  dayLoss: number;
+  /** Closed profit and loss today in money. Negative means a loss. */
+  dayPnl: number;
+  /** Money cap for the loss taken today. */
+  cap: number;
+  /** dayLoss / cap. 1.0 means the daily loss limit is reached. */
+  ratio: number;
+  /** True when today's loss is at or past the cap. New trades are held. */
+  capped: boolean;
+  /** True when the trader should be warned (80% of the cap or more). */
+  warn: boolean;
+  lines: string[];
+}
+
+/**
+ * Check today's closed loss against the daily loss cap. Pure: no database,
+ * no clock. The caller passes today's realized profit and loss: for example,
+ * -$160 means a loss of $160 today. A win today does not hide a loss: the
+ * number is the net of today's closed trades.
+ */
+export function checkDailyLoss(input: {
+  limits: RiskLimits;
+  /** Net profit of trades closed today. Negative means a loss. */
+  dayPnl: number;
+}): DayLossVerdict {
+  const { limits } = input;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const dayPnl = round2(isFinite(input.dayPnl) ? input.dayPnl : 0);
+  const dayLoss = round2(Math.max(0, -dayPnl));
+  const cap = round2(limits.maxDailyLossAmount);
+  const ratio = cap > 0 ? dayLoss / cap : 0;
+  const capped = cap > 0 && dayLoss >= cap;
+  const warn = capped || ratio >= DAY_WARN_RATIO;
+  const pct = Math.round(ratio * 100);
+  const money = (n: number) => `$${n.toFixed(2)}`;
+  const lines: string[] = [];
+  if (capped) {
+    lines.push(
+      `Today's loss ${money(dayLoss)} is at your daily loss limit of ${limits.maxDailyLossPct}% (${money(cap)}). Stop for today.`
+    );
+  } else if (warn) {
+    lines.push(
+      `Today's loss ${money(dayLoss)} is ${pct}% of your daily loss limit of ${limits.maxDailyLossPct}% (${money(cap)}).`
+    );
+  }
+  return {
+    dayLoss,
+    dayPnl,
+    cap,
+    ratio: Math.round(ratio * 100) / 100,
+    capped,
+    warn,
+    lines,
   };
 }
 

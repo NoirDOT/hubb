@@ -5,6 +5,7 @@ import { computeTradeMetrics, detectInstrument, pipsBetween } from "@/lib/edgelo
 import {
   checkTradeRisk,
   checkDayRisk,
+  checkDailyLoss,
   type DayRiskVerdict,
 } from "@/lib/edgelog/risk-guard";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
@@ -225,6 +226,8 @@ export async function GET(req: NextRequest) {
       perTradeAmount: limits.perTradeAmount,
       maxOpenPct: limits.maxOpenPct,
       maxOpenAmount: limits.maxOpenAmount,
+      maxDailyLossPct: limits.maxDailyLossPct,
+      maxDailyLossAmount: limits.maxDailyLossAmount,
       source: limits.source,
     },
     nextStep: !TELEGRAM_BOT_TOKEN
@@ -865,6 +868,24 @@ async function parseTrade(text: string): Promise<Reply> {
     };
   }
 
+  // Daily loss before the save: net loss on trades closed today. At the
+  // daily loss cap the bot holds new trades. `force` still goes past it.
+  const lossToday = await dayLossToday();
+  const lossCheck = checkDailyLoss({ limits, dayPnl: lossToday.pnl });
+  if (lossCheck.capped && !forcing) {
+    return {
+      text: [
+        `🛑 *Daily loss limit reached — trade not saved*`,
+        `Today's closed trades lost $${lossCheck.dayLoss.toFixed(2)}.`,
+        `Your limit is ${limits.maxDailyLossPct}% = $${lossCheck.cap.toFixed(2)}.`,
+        `Stop for today. A new trade now is a revenge trade.`,
+        ``,
+        `_To save it anyway, send the same line with_ \`force\` _in front:_`,
+        `\`force ${line}\``,
+      ].join("\n"),
+    };
+  }
+
   // Bias and ready score before the save. A trade against today's bias,
   // or a ready score of 1 or 2, is held. `force` still goes past it.
   const routineToday = await todayRoutine();
@@ -1056,6 +1077,30 @@ async function dayRiskToday(): Promise<{ total: number; count: number }> {
   return { total: Math.round(total * 100) / 100, count: trades.length };
 }
 
+// Loss taken today: net profit on trades closed since UTC midnight.
+async function dayLossToday(): Promise<{ pnl: number; count: number }> {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  const trades = await db.trade.findMany({
+    where: { status: "closed", closeTime: { gte: start } },
+    select: { netProfit: true },
+  });
+  const pnl = trades.reduce((s, t) => s + (t.netProfit ?? 0), 0);
+  return { pnl: Math.round(pnl * 100) / 100, count: trades.length };
+}
+
+// The day-loss lines for a trade reply and for /risk.
+// Empty when today is flat, up, or still well under the cap.
+function lossBlock(v: ReturnType<typeof checkDailyLoss>): string[] {
+  if (!v.warn) return [];
+  return [
+    "",
+    v.capped ? `🛑 *Daily loss limit reached*` : `⚠️ *Daily loss*`,
+    ...v.lines.map((l) => `• ${l}`),
+    `_Daily loss is the net loss on trades closed today. Open trades do not count yet._`,
+  ];
+}
+
 // The day-risk lines for a trade reply. Empty when the risk is still low.
 function dayBlock(v: DayRiskVerdict): string[] {
   if (!v.warn) return [];
@@ -1081,8 +1126,17 @@ async function dayRiskReply(): Promise<Reply> {
     ``,
     `One ${limits.perTradePct}% unit: $${v.unitCap.toFixed(2)} (${pct(v.unitRatio)}% used)`,
     `Day cap ${limits.maxOpenPct}%: $${v.dayCap.toFixed(2)} (${pct(v.dayRatio)}% used)`,
+    `Daily loss limit ${limits.maxDailyLossPct}%: $${limits.maxDailyLossAmount.toFixed(2)}`,
     `Account: $${limits.equity} · cap source: ${limits.source}`,
   ];
+  const loss = await dayLossToday();
+  const lossV = checkDailyLoss({ limits, dayPnl: loss.pnl });
+  if (lossV.dayLoss > 0 || lossV.capped) {
+    lines.push(
+      `Loss taken today: $${lossV.dayLoss.toFixed(2)} (${pct(lossV.ratio)}% of the limit)`
+    );
+  }
+  lines.push(...lossBlock(lossV));
   if (v.warn) {
     lines.push(``, `⚠️ *Warning*`, ...v.lines.map((l) => `• ${l}`));
     lines.push(`_The prop rule is 0.5% risk on each trade. No monkey brain closes._`);

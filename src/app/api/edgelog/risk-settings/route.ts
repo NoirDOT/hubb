@@ -27,6 +27,7 @@ export async function PATCH(req: NextRequest) {
     equity: body.equity,
     perTradePct: body.perTradePct,
     maxOpenPct: body.maxOpenPct,
+    maxDailyLossPct: body.maxDailyLossPct,
   });
   return NextResponse.json(limits);
 }

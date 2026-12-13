@@ -14,7 +14,7 @@ import {
   readyScore,
 } from "../src/lib/edgelog/telegram-parse";
 import { tradeFingerprint, isBrokerTicket } from "../src/lib/edgelog/trade-fingerprint";
-import { checkDayRisk } from "../src/lib/edgelog/risk-guard";
+import { checkDayRisk, checkDailyLoss } from "../src/lib/edgelog/risk-guard";
 
 let failures = 0;
 
@@ -156,7 +156,7 @@ fails("ready out of range", parseReadyCommand("ready 9 2 5"));
 
 console.log("Day risk (0.5% prop rule)");
 {
-  const limits = { equity: 10000, perTradePct: 0.5, maxOpenPct: 1.5, perTradeAmount: 50, maxOpenAmount: 150 };
+  const limits = { equity: 10000, perTradePct: 0.5, maxOpenPct: 1.5, maxDailyLossPct: 1.5, perTradeAmount: 50, maxOpenAmount: 150, maxDailyLossAmount: 150 };
   ok("low day risk stays quiet", checkDayRisk({ limits, dayRisk: 20 }).warn, false);
   ok("warns at 80% of the unit", checkDayRisk({ limits, dayRisk: 40 }).warn, true);
   ok("past one unit speaks plainly", checkDayRisk({ limits, dayRisk: 75 }).lines[0]?.includes("past one"), true);
@@ -174,6 +174,17 @@ console.log("Day risk (0.5% prop rule)");
   // Small trade on a quiet day, and a zero-risk trade, stay quiet.
   ok("pre-save small trade stays quiet", checkDayRisk({ limits, dayRisk: 10, extraRisk: 20 }).warn, false);
   ok("pre-save zero risk stays quiet", checkDayRisk({ limits, dayRisk: 10, extraRisk: 0 }).warn, false);
+}
+
+console.log("Daily loss hold (suggestion 5)");
+{
+  const limits2 = { equity: 10000, perTradePct: 0.5, maxOpenPct: 1.5, maxDailyLossPct: 1.5, perTradeAmount: 50, maxOpenAmount: 150, maxDailyLossAmount: 150 };
+  ok("flat day does not hold", checkDailyLoss({ limits: limits2, dayPnl: 0 }).capped, false);
+  ok("winning day does not hold", checkDailyLoss({ limits: limits2, dayPnl: 90 }).capped, false);
+  ok("loss under cap does not hold", checkDailyLoss({ limits: limits2, dayPnl: -100 }).capped, false);
+  ok("loss at cap holds new trades", checkDailyLoss({ limits: limits2, dayPnl: -150 }).capped, true);
+  ok("loss past cap holds new trades", checkDailyLoss({ limits: limits2, dayPnl: -200 }).capped, true);
+  ok("loss at 80% warns only", checkDailyLoss({ limits: limits2, dayPnl: -120 }).warn, true);
 }
 
 console.log("");

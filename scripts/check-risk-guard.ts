@@ -3,7 +3,7 @@
 //
 //   npx --yes tsx@4 scripts/check-risk-guard.ts
 
-import { checkTradeRisk, riskLimitsFromEnv } from "../src/lib/edgelog/risk-guard";
+import { checkTradeRisk, checkDailyLoss, riskLimitsFromEnv } from "../src/lib/edgelog/risk-guard";
 
 let failures = 0;
 
@@ -28,16 +28,20 @@ ok("caps from env", limits, {
   equity: 10000,
   perTradePct: 0.5,
   maxOpenPct: 1.5,
+  maxDailyLossPct: 1.5,
   perTradeAmount: 50,
   maxOpenAmount: 150,
+  maxDailyLossAmount: 150,
 });
 
 ok("defaults when env is empty", riskLimitsFromEnv({}), {
   equity: 10000,
   perTradePct: 0.5,
   maxOpenPct: 1.5,
+  maxDailyLossPct: 1.5,
   perTradeAmount: 50,
   maxOpenAmount: 150,
+  maxDailyLossAmount: 150,
 });
 
 {
@@ -62,7 +66,32 @@ ok("defaults when env is empty", riskLimitsFromEnv({}), {
   ok("exact caps pass", [v.ok, v.totalRisk], [true, 150]);
 }
 
-console.log("");
+console.log("Daily loss (new trades hold at the cap)");
+{
+  const v = checkDailyLoss({ limits, dayPnl: -40 });
+  ok("small loss stays quiet", [v.capped, v.warn, v.dayLoss], [false, false, 40]);
+}
+{
+  const v = checkDailyLoss({ limits, dayPnl: -130 });
+  ok("loss at 80% warns", [v.capped, v.warn, v.dayLoss], [false, true, 130]);
+}
+{
+  const v = checkDailyLoss({ limits, dayPnl: -150 });
+  ok("loss at the cap holds", [v.capped, v.dayLoss, v.cap], [true, 150, 150]);
+}
+{
+  const v = checkDailyLoss({ limits, dayPnl: -210 });
+  ok("loss past the cap holds", [v.capped, v.ratio], [true, 1.4]);
+}
+{
+  const v = checkDailyLoss({ limits, dayPnl: 80 });
+  ok("a winning day never caps", [v.capped, v.warn, v.dayLoss], [false, false, 0]);
+}
+{
+  const v = checkDailyLoss({ limits, dayPnl: 0 });
+  ok("a flat day never caps", [v.capped, v.dayLoss], [false, 0]);
+}
+
 if (failures > 0) {
   console.log(`${failures} check(s) failed.`);
   process.exit(1);

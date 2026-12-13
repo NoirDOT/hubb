@@ -292,6 +292,7 @@ model RiskSetting {
   equity      Float
   perTradePct Float    @default(0.5)
   maxOpenPct  Float    @default(1.5)
+  maxDailyLossPct Float @default(1.5)
   updatedAt   DateTime @updatedAt
 }
 

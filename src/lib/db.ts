@@ -17,7 +17,9 @@ const globalForPrisma = globalThis as unknown as {
   // Bump history: telegram-link added TelegramLink; verified-fingerprint adds
 // Trade.verified, Trade.fingerprint and PreMarketRoutine.readinessScore.
 // forced-flag adds Trade.forced (bot "force" lines, split in /week).
-export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-forced-flag';
+// daily-loss-cap adds RiskSetting.maxDailyLossPct (bot holds new trades
+// after today's closed loss reaches the cap; "force" goes past it).
+export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-daily-loss-cap';
 
 if (
   process.env.NODE_ENV !== 'production' &&
