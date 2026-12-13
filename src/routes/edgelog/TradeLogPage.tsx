@@ -337,6 +337,8 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
         <th className="text-right py-3 px-3 label-mono">Exit</th>
         <th className="text-left py-3 px-3 label-mono">Open</th>
         <th className="text-center py-3 px-3 label-mono">Charts</th>
+        <th className="text-left py-3 px-3 label-mono">During</th>
+        <th className="text-left py-3 px-3 label-mono">After</th>
         <th className="text-left py-3 px-3 label-mono">Session</th>
         <th className="text-left py-3 px-3 label-mono">Setup</th>
         <th className="text-right py-3 px-3 label-mono">P&L</th>
@@ -348,12 +350,12 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
        {loading ? (
         Array.from({ length: 8 }).map((_, i) => (
          <tr key={i}>
-          <td colSpan={12} className="py-4"><div className="skeleton h-8 mx-4"></div></td>
+          <td colSpan={14} className="py-4"><div className="skeleton h-8 mx-4"></div></td>
          </tr>
         ))
        ) : trades.length === 0 ? (
         <tr>
-         <td colSpan={12} className="py-12 text-center">
+         <td colSpan={14} className="py-12 text-center">
           <Database className="w-8 h-8 text-[var(--text-3)] mx-auto mb-2 opacity-40" />
           <p className="text-sm text-[var(--text-2)] mb-1">No trades in your journal yet</p>
           <p className="text-[11px] text-[var(--text-3)] mb-4">
@@ -446,6 +448,34 @@ function FilterChip({
  );
 }
 
+// The bot writes notes as "[14:05 UTC, during] text" and
+// "[16:22 UTC, after close] text" inside the trade note. These helpers pull
+// the newest line of each kind out for the table columns.
+function lastNote(
+ notes: string | null | undefined,
+ tag: "during" | "after close"
+): string | null {
+ if (!notes) return null;
+ const lines = notes.split("\n").filter(l => l.includes(`, ${tag}]`));
+ if (lines.length === 0) return null;
+ return lines[lines.length - 1].replace(/^\[[^\]]*\]\s*/, "").trim() || null;
+}
+
+function NoteCell({ text }: { text: string | null }) {
+ if (!text) {
+  return <span className="text-[10px] text-[var(--text-4)] font-serif">—</span>;
+ }
+ return (
+  <span
+   className="block text-[10px] font-serif text-[var(--text-2)] leading-snug"
+   style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+   title={text}
+  >
+   {text}
+  </span>
+ );
+}
+
 function TradeRow({ trade, onClick, onReplay, isAlt }: {
  trade: Trade;
  onClick: () => void;
@@ -507,6 +537,12 @@ function TradeRow({ trade, onClick, onReplay, isAlt }: {
     ) : (
      <span className="text-[10px] text-[var(--text-4)] font-serif">—</span>
     )}
+   </td>
+   <td className="py-3 px-2 align-top max-w-[150px]">
+    <NoteCell text={lastNote(trade.notes, "during")} />
+   </td>
+   <td className="py-3 px-2 align-top max-w-[150px]">
+    <NoteCell text={lastNote(trade.notes, "after close")} />
    </td>
    <td className="py-3 px-3 text-[11px] text-[var(--text-2)]">{trade.session ?? "—"}</td>
    <td className="py-3 px-3 text-[11px] text-[var(--text-2)]">
