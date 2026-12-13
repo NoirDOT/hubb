@@ -6,6 +6,8 @@ import {
   parseTradeCommand,
   parseProcessCommand,
   parseCloseCommand,
+  parseNoteCommand,
+  parseReviewCommand,
 } from "@/lib/edgelog/telegram-parse";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +22,9 @@ export const maxDuration = 30;
 //        a process entry, or a closed trade.
 //
 // Trade:    long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5
+// During:   note 123456789 price stalled at the Asia low, holding
 // Close:    close 123456789 1.1050
+// Review:   after 123456789 I cut it early, no reason
 // Process:  pre EURUSD calm London sweep of Asia low, clean FVG
 // Queries:  /stats  /week  /help
 //
@@ -187,8 +191,14 @@ async function handleMessage(
       "`buy XAUUSD 2300 SL 2295`",
       "`sell USDJPY 150.00 SL 150.20 lots 0.5`",
       ``,
-      `_Close a trade (use the ticket from the reply):_`,
+      `_Add a note while it runs (use the ticket from the reply):_`,
+      "`note 123456789 price stalled at the Asia low, holding`",
+      ``,
+      `_Close a trade:_`,
       "`close 123456789 1.1050`",
+      ``,
+      `_Save the review after the close:_`,
+      "`after 123456789 I cut it early, no reason`",
       ``,
       `_Log a process entry (before the trade):_`,
       "`pre EURUSD calm London sweep of Asia low, FVG clean`",
@@ -244,6 +254,16 @@ async function handleMessage(
 
   if (/^close\s/i.test(text)) {
     return await closeTrade(text);
+  }
+
+  // Note on a trade that is still open: starts with "note" or "during"
+  if (/^(note|during)\s/i.test(text)) {
+    return await addTradeNote(text);
+  }
+
+  // Review of a closed trade: starts with "after", "review" or "post"
+  if (/^(after|review|post)\s/i.test(text)) {
+    return await addTradeReview(text);
   }
 
   // Trade: starts with long/buy/short/sell
@@ -339,6 +359,78 @@ async function closeTrade(text: string): Promise<string> {
     `R: ${r != null ? (r > 0 ? "+" : "") + r.toFixed(2) + "R" : "—"}`,
     ``,
     `_Now add the reason in the Trade Log. The numbers are done._`,
+  ].join("\n");
+}
+
+// Append one stamped line to a trade's journal note. The note is one rolling
+// log per trade, so a note taken during the trade and the review after the
+// close sit in the order they happened. No new database column is needed.
+async function appendTradeNote(
+  ticket: number,
+  current: string | null,
+  line: string
+): Promise<void> {
+  await db.trade.update({
+    where: { ticket },
+    data: { notes: current ? `${current}\n${line}` : line },
+  });
+}
+
+function utcStamp(): string {
+  return new Date().toISOString().slice(11, 16);
+}
+
+// "note 123456789 price stalled at the Asia low" — a note while it runs.
+async function addTradeNote(text: string): Promise<string> {
+  const parsed = parseNoteCommand(text);
+  if (!parsed.ok) return `⚠️ ${parsed.error}`;
+  const { ticket, body } = parsed.value;
+
+  const trade = await db.trade.findUnique({ where: { ticket } });
+  if (!trade) {
+    return `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.`;
+  }
+  if (trade.status !== "open") {
+    return `⚠️ Trade \`${ticket}\` is closed. Save a review instead: \`after ${ticket} <your text>\``;
+  }
+
+  await appendTradeNote(ticket, trade.notes, `[${utcStamp()} UTC, during] ${body}`);
+
+  return [
+    `📝 *Note added*`,
+    `${trade.direction.toUpperCase()} ${trade.symbol} @ ${trade.openPrice}`,
+    `"${body}"`,
+    `Ticket: \`${ticket}\``,
+    ``,
+    `_Still open. Close it with_ \`close ${ticket} <exit price>\``,
+  ].join("\n");
+}
+
+// "after 123456789 I cut it early, no reason" — the review once it is closed.
+async function addTradeReview(text: string): Promise<string> {
+  const parsed = parseReviewCommand(text);
+  if (!parsed.ok) return `⚠️ ${parsed.error}`;
+  const { ticket, body } = parsed.value;
+
+  const trade = await db.trade.findUnique({ where: { ticket } });
+  if (!trade) {
+    return `⚠️ No trade with ticket \`${ticket}\`. Send \`/open\` to see open trades.`;
+  }
+  if (trade.status !== "closed") {
+    return `⚠️ Trade \`${ticket}\` is still open. Close it first: \`close ${ticket} <exit price>\`. A note now goes with \`note\`.`;
+  }
+
+  await appendTradeNote(ticket, trade.notes, `[${utcStamp()} UTC, after close] ${body}`);
+
+  const r = trade.rMultiple;
+  return [
+    `✅ *Review saved*`,
+    `${trade.direction.toUpperCase()} ${trade.symbol} ${trade.openPrice} → ${trade.closePrice ?? "—"}`,
+    `R: ${r != null ? (r > 0 ? "+" : "") + r.toFixed(2) + "R" : "—"}`,
+    `"${body}"`,
+    `Ticket: \`${ticket}\``,
+    ``,
+    `_The written reason is what the numbers cannot show._`,
   ].join("\n");
 }
 

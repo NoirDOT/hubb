@@ -36,6 +36,12 @@ export interface CloseCommand {
   exit: number;
 }
 
+/** A free-text note tied to one trade ticket (during the trade, or after it). */
+export interface TicketNoteCommand {
+  ticket: number;
+  body: string;
+}
+
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
@@ -140,6 +146,44 @@ export function parseProcessCommand(text: string): ParseResult<ProcessCommand> {
   const emotion = EMOTIONS.find((e) => new RegExp(`\\b${e}\\b`).test(lower)) ?? null;
 
   return { ok: true, value: { instrument, thoughts: rest, emotion } };
+}
+
+// Shared shape for "note <ticket> <text>" and "after <ticket> <text>".
+// The ticket must come first and be a whole number. The body is the rest of
+// the message as typed, so punctuation and line breaks stay as the trader
+// wrote them.
+function parseTicketText(text: string, heads: string[]): ParseResult<TicketNoteCommand> {
+  const tokens = tokenize(text);
+  const head = (tokens[0] ?? "").toLowerCase();
+  if (!heads.includes(head)) {
+    return { ok: false, error: `Start with "${heads[0]}".` };
+  }
+
+  const ticketRaw = tokens[1];
+  if (!ticketRaw || !/^\d+$/.test(ticketRaw)) {
+    return {
+      ok: false,
+      error: `Put the ticket first. Example: ${heads[0]} 123456789 price stalled at the Asia low`,
+    };
+  }
+  const ticket = parseInt(ticketRaw, 10);
+
+  const body = text.trim().split(/\s+/).slice(2).join(" ").trim();
+  if (!body) {
+    return { ok: false, error: `Add the text after the ticket. Example: ${heads[0]} ${ticket} text` };
+  }
+
+  return { ok: true, value: { ticket, body } };
+}
+
+/** "note 123456789 price stalled, I moved nothing" — a note while the trade runs. */
+export function parseNoteCommand(text: string): ParseResult<TicketNoteCommand> {
+  return parseTicketText(text, ["note", "during"]);
+}
+
+/** "after 123456789 I cut it early, no reason" — the review once it is closed. */
+export function parseReviewCommand(text: string): ParseResult<TicketNoteCommand> {
+  return parseTicketText(text, ["after", "review", "post"]);
 }
 
 /** "close 123456 1.0950" → ticket 123456, exit 1.0950 */

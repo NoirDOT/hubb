@@ -7,6 +7,8 @@ import {
   parseTradeCommand,
   parseProcessCommand,
   parseCloseCommand,
+  parseNoteCommand,
+  parseReviewCommand,
 } from "../src/lib/edgelog/telegram-parse";
 
 let failures = 0;
@@ -86,6 +88,29 @@ ok("close by ticket", parseCloseCommand("close 123456789 1.1050"), {
   value: { ticket: 123456789, exit: 1.105 },
 });
 fails("close without exit", parseCloseCommand("close 123456789"));
+
+console.log("Note lines (trade still open)");
+ok("note with body", parseNoteCommand("note 123456789 price stalled at the Asia low, holding"), {
+  ok: true,
+  value: { ticket: 123456789, body: "price stalled at the Asia low, holding" },
+});
+ok("during alias", parseNoteCommand("during 42 second entry, added on the retest"), {
+  ok: true,
+  value: { ticket: 42, body: "second entry, added on the retest" },
+});
+fails("note without text", parseNoteCommand("note 123456789"));
+fails("note without ticket", parseNoteCommand("note price stalled"));
+
+console.log("Review lines (trade closed)");
+ok("after with body", parseReviewCommand("after 123456789 I cut it early, no reason"), {
+  ok: true,
+  value: { ticket: 123456789, body: "I cut it early, no reason" },
+});
+ok("post alias", parseReviewCommand("post 42 good entry, exit was late"), {
+  ok: true,
+  value: { ticket: 42, body: "good entry, exit was late" },
+});
+fails("after without text", parseReviewCommand("after 123456789"));
 
 console.log("");
 if (failures > 0) {

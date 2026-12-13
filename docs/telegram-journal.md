@@ -9,7 +9,9 @@ No page, no form, no typing ten fields.
 | --- | --- |
 | `long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5` | Saves an open trade. Replies with the ticket number and the money at risk. |
 | `buy XAUUSD 2300 SL 2295` | Same. Size defaults to 1.0 lot, and the bot says so. |
+| `note 123456789 price stalled at the Asia low, holding` | Adds a stamped note to an open trade. The note joins the trade journal. |
 | `close 123456789 1.1050` | Closes the ticket. Fills exit, profit, pips and R. |
+| `after 123456789 I cut it early, no reason` | Saves the review of a closed trade. The bot refuses if the trade is still open. |
 | `pre EURUSD calm London sweep of Asia low` | Saves a process entry before the trade. The emotion word is read from the line. |
 | `journal GBPUSD revenge I forced this one` | Same, for a note after the trade. |
 | `/open` | Lists open trades with their tickets. |
@@ -17,6 +19,12 @@ No page, no form, no typing ten fields.
 | `/week` | Trades, win rate and total R for the last 7 days. |
 | `/id` | Your numeric chat id. |
 | `/help` | The command list. |
+
+`during` works in place of `note`. `review` and `post` work in place of `after`.
+The ticket must come first on those two lines. The text after it is saved as typed.
+
+Each note or review is one line in the trade's journal note, with a UTC time and a
+label (`during` or `after close`). So one trade keeps its whole story in order.
 
 The number order does not matter when the keyword comes first: `sl`, `tp`, `lots`.
 A slash in the pair is fine (`gbp/usd` becomes `GBPUSD`).
