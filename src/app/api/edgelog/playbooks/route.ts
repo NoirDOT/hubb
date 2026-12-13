@@ -89,10 +89,15 @@ export async function PUT(req: NextRequest) {
   if (typeof data.rules === "string" || data.rules === null) allowed.rules = data.rules;
   if (typeof data.category === "string" || data.category === null) allowed.category = data.category;
   if (typeof data.color === "string") allowed.color = data.color;
+  // One default at a time. The Telegram bot files a trade without a name here.
+  const isDefault = typeof data.isDefault === "boolean" ? data.isDefault : undefined;
   try {
+    if (isDefault === true) {
+      await db.playbook.updateMany({ data: { isDefault: false } });
+    }
     const playbook = await db.playbook.update({
       where: { id },
-      data: allowed,
+      data: isDefault === undefined ? allowed : { ...allowed, isDefault },
     });
     return NextResponse.json(playbook);
   } catch (e: unknown) {

@@ -19,6 +19,8 @@ interface Playbook {
  rules: string | null;
  category: string | null;
  color: string;
+ /** True when the Telegram bot files unnamed trades here. */
+ isDefault?: boolean;
  createdAt: string;
  stats: any;
  equityCurve: any[];
@@ -61,6 +63,23 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
    }
   } catch (e) {
    toast({ title: "Error", variant: "destructive" });
+  }
+ };
+
+ // Make this playbook the one the Telegram bot uses by default.
+ const handleMakeDefault = async (id: string) => {
+  try {
+   const r = await fetch("/api/edgelog/playbooks", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, isDefault: true }),
+   });
+   if (!r.ok) throw new Error(`HTTP ${r.status}`);
+   setSelected((s) => (s && s.id === id ? { ...s, isDefault: true } : s));
+   toast({ title: "Default playbook set", description: "Unnamed bot trades now go here.", duration: 2500 });
+   load();
+  } catch {
+   toast({ title: "Could not set the default", variant: "destructive" });
   }
  };
 
@@ -125,7 +144,12 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
    )}
 
    {selected && (
-    <PlaybookDetail playbook={selected} onClose={() => setSelected(null)} onNavigate={onNavigate} />
+    <PlaybookDetail
+     playbook={selected}
+     onClose={() => setSelected(null)}
+     onNavigate={onNavigate}
+     onMakeDefault={handleMakeDefault}
+    />
    )}
   </div>
  );
@@ -149,6 +173,9 @@ function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onC
        <span className="pill" style={{ background: `${playbook.color}22`, color: playbook.color }}>
         {playbook.category}
        </span>
+      )}
+      {playbook.isDefault && (
+       <span className="pill bg-[var(--gold-soft)] text-[var(--gold)]">DEFAULT</span>
       )}
      </div>
      <h3 className="text-[16px] font-bold" style={{ fontFamily: "var(--font-newsreader)" }}>
@@ -341,7 +368,12 @@ function CreatePlaybookModal({ onClose, onCreate }: { onClose: () => void; onCre
  );
 }
 
-function PlaybookDetail({ playbook, onClose, onNavigate = () => {} }: { playbook: Playbook; onClose: () => void; onNavigate?: (p: any) => void }) {
+function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefault }: {
+ playbook: Playbook;
+ onClose: () => void;
+ onNavigate?: (p: any) => void;
+ onMakeDefault?: (id: string) => void;
+}) {
  const s = playbook.stats;
  const live = playbook.live;
  const equityData = playbook.equityCurve.map(e => ({ ...e, equity: e.equity }));
@@ -365,6 +397,16 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {} }: { playbook
          <span className="pill bg-[var(--gold-soft)] text-[var(--gold)] flex items-center gap-1">
           <Award className="w-2.5 h-2.5" /> Profitable
          </span>
+        )}
+        {playbook.isDefault ? (
+         <span className="pill bg-[var(--gold-soft)] text-[var(--gold)]">DEFAULT FOR TELEGRAM</span>
+        ) : (
+         <button
+          onClick={() => onMakeDefault?.(playbook.id)}
+          className="pill bg-[var(--bg-3)] border border-[var(--rule)] hover:border-[var(--gold)] hover:text-[var(--gold)] text-[var(--text-3)]"
+         >
+          Make default
+         </button>
         )}
        </div>
        <h2 className="text-[24px] font-bold" style={{ fontFamily: "var(--font-newsreader)" }}>

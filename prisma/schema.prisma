@@ -124,6 +124,9 @@ model Playbook {
   rules       String? // structured checklist as text
   category    String? // "ICT" | "SMC" | "Breakout" | "Reversal" | etc.
   color       String   @default("#00e5a0")
+  // True for the playbook the Telegram bot uses when a trade line does not
+  // name one. Only one row carries it; /api/edgelog/playbooks keeps that true.
+  isDefault   Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   trades      Trade[]

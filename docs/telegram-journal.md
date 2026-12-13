@@ -14,6 +14,9 @@ No page, no form, no typing ten fields.
 | `after 123456789 I cut it early, no reason` | Saves the review of a closed trade. The bot refuses if the trade is still open. |
 | `pre EURUSD calm London sweep of Asia low` | Saves a process entry before the trade. The emotion word is read from the line. |
 | `journal GBPUSD revenge I forced this one` | Same, for a note after the trade. |
+| `pb Merged` | Names the playbook on a trade line. `playbook` and `strategy` also work. |
+| `/playbooks` | Lists the playbooks with their trade counts. The default has a star. |
+| `default Merged` | Makes that playbook the one used when a trade line names none. |
 | `/check` | Live price for every open trade, with pips and R. |
 | `/chart <id>` | Sends a saved screenshot back to the phone. |
 | `/open` | Lists open trades with their tickets and close buttons. |
@@ -30,6 +33,19 @@ label (`during` or `after close`). So one trade keeps its whole story in order.
 
 The number order does not matter when the keyword comes first: `sl`, `tp`, `lots`.
 A slash in the pair is fine (`gbp/usd` becomes `GBPUSD`).
+
+## Playbooks on a trade
+
+A trade line can name its playbook:
+
+```text
+long EURUSD 1.1000 SL 1.0980 pb Merged
+```
+
+The name can be part of the real name (`Merged` finds `Merged Range-Break`).
+A line with no name goes to the default playbook. Set the default with
+`default <name>`, or with the **Make default** button on the playbook page.
+A trade with no playbook still saves, and the reply says so.
 
 ## The risk rule
 

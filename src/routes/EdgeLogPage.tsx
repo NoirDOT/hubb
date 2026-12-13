@@ -34,7 +34,7 @@ const SECTION_LABELS: Record<string, string> = {
   "notify-settings": "Notifications",
   import: "Import",
   "ai-coach": "AI Coach",
-  strategy: "Strategy Stats",
+  strategy: "Playbooks",
   risk: "Account & Risk",
   // Legacy redirects (old bookmarks still work, point to consolidated pages)
   dashboard: "Analytics",

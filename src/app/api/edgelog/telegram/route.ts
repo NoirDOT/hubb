@@ -200,7 +200,11 @@ export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
   const lock = await getLockedChatId();
   const limits = await getRiskLimits();
+  const defaultPlaybook = await db.playbook
+    .findFirst({ where: { isDefault: true }, select: { name: true } })
+    .catch(() => null);
   return NextResponse.json({
+    defaultPlaybook: defaultPlaybook?.name ?? null,
     ok: Boolean(TELEGRAM_BOT_TOKEN && lock.chatId),
     hasToken: Boolean(TELEGRAM_BOT_TOKEN),
     hasChatId: Boolean(lock.chatId),
@@ -352,6 +356,10 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5`",
         "`buy XAUUSD 2300 SL 2295`",
         ``,
+        `_Name the playbook (optional):_`,
+        "`long EURUSD 1.1000 SL 1.0980 pb Merged`",
+        "`/playbooks` — the list · `default <name>` — pick the default",
+        ``,
         `_Add a note while it runs:_`,
         "`note 123456789 price stalled at the Asia low, holding`",
         ``,
@@ -380,6 +388,16 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
   // /check — live price and R for every open trade
   if (lower === "/check" || lower === "check") {
     return await checkOpenTrades();
+  }
+
+  // /playbooks — the list, with the default marked
+  if (lower === "/playbooks" || lower === "/books") {
+    return await listPlaybooks();
+  }
+
+  // default <name> — the playbook used when a trade line names none
+  if (/^default\s/i.test(text)) {
+    return await setDefaultPlaybook(text.replace(/^default\s+/i, "").trim());
   }
 
   // /chart <id> — send a saved screenshot back to the phone
@@ -521,13 +539,97 @@ async function checkOpenTrades(): Promise<Reply> {
   return { text: lines.join("\n"), keyboard: closeKeyboard(open) };
 }
 
+// ── Playbooks ────────────────────────────────────────────────────────────────
+
+async function listPlaybooks(): Promise<Reply> {
+  const books = await db.playbook.findMany({
+    orderBy: { createdAt: "asc" },
+    include: { _count: { select: { trades: true } } },
+  });
+  if (books.length === 0) {
+    return { text: `No playbooks yet. Create one on the Playbooks page.` };
+  }
+  return {
+    text: [
+      `*Playbooks*`,
+      ...books.map(
+        (b) => `${b.isDefault ? "★ " : ""}${b.name} — ${b._count.trades} trades`
+      ),
+      ``,
+      `_Name one on a trade:_ \`pb <name>\``,
+      `_Set the default:_ \`default <name>\``,
+    ].join("\n"),
+  };
+}
+
+async function setDefaultPlaybook(name: string): Promise<Reply> {
+  if (!name) {
+    return { text: `Send \`default <name>\`. Send \`/playbooks\` to see the names.` };
+  }
+  const found = await resolvePlaybook(name);
+  if (!found.id) {
+    return { text: `⚠️ ${found.warn ?? `No playbook called "${name}".`}` };
+  }
+  await db.playbook.updateMany({ data: { isDefault: false } });
+  await db.playbook.update({ where: { id: found.id }, data: { isDefault: true } });
+  return {
+    text: [
+      `✅ *Default playbook: ${found.label}*`,
+      `Trades without a playbook name now go here.`,
+      ``,
+      `_Insert a name:_ \`pb <name>\``,
+    ].join("\n"),
+  };
+}
+
 // ── Trades ──────────────────────────────────────────────────────────────────
+
+// Find the playbook the trade belongs to. A name on the line wins. If the
+// line names nothing, the playbook marked as default is used.
+async function resolvePlaybook(name: string | null): Promise<{
+  id: string | null;
+  label: string;
+  warn: string | null;
+}> {
+  const all = await db.playbook.findMany({
+    select: { id: true, name: true, isDefault: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (all.length === 0) {
+    return { id: null, label: "none", warn: "No playbook exists yet. Create one on the Playbooks page." };
+  }
+
+  if (name) {
+    const lower = name.toLowerCase();
+    const exact = all.find((p) => p.name.toLowerCase() === lower);
+    if (exact) return { id: exact.id, label: exact.name, warn: null };
+    const partial = all.filter((p) => p.name.toLowerCase().includes(lower));
+    if (partial.length === 1) return { id: partial[0].id, label: partial[0].name, warn: null };
+    if (partial.length > 1) {
+      return {
+        id: null,
+        label: "none",
+        warn: `"${name}" matches ${partial.length} playbooks. Send /playbooks and use the full name.`,
+      };
+    }
+    return { id: null, label: "none", warn: `No playbook called "${name}". Saved without one. Send /playbooks.` };
+  }
+
+  const def = all.find((p) => p.isDefault);
+  if (def) return { id: def.id, label: def.name, warn: null };
+  return { id: null, label: "none", warn: "No default playbook. Send default <name> to set one." };
+}
 
 // Log a trade from a text line. A risky trade is saved only when the line
 // starts with "force", so the 0.5% rule stays visible without blocking work.
+// The playbook comes from "pb <name>" on the line, else from the default.
 async function parseTrade(text: string): Promise<Reply> {
   const forcing = /^force\s/i.test(text);
-  const line = forcing ? text.replace(/^force\s+/i, "") : text;
+  let line = forcing ? text.replace(/^force\s+/i, "") : text;
+
+  const pbMatch = line.match(/\s+(?:pb|playbook|strategy)\s+(.+)$/i);
+  const playbookName = pbMatch ? pbMatch[1].trim() : null;
+  if (pbMatch && pbMatch.index != null) line = line.slice(0, pbMatch.index).trim();
 
   const parsed = parseTradeCommand(line);
   if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
@@ -565,6 +667,8 @@ async function parseTrade(text: string): Promise<Reply> {
     };
   }
 
+  const playbook = await resolvePlaybook(playbookName);
+
   const ticket = Date.now() % 1000000000;
   await db.trade.create({
     data: {
@@ -574,6 +678,7 @@ async function parseTrade(text: string): Promise<Reply> {
       status: "open",
       openTime: new Date(),
       session: null,
+      playbookId: playbook.id,
     },
   });
 
@@ -588,8 +693,10 @@ async function parseTrade(text: string): Promise<Reply> {
       `${direction.toUpperCase()} ${symbol} @ ${entry}`,
       `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
       riskLine,
+      `Playbook: ${playbook.label}`,
       `Ticket: \`${ticket}\``,
       ...(lotsGiven ? [] : [``, `_No size given — saved as 1.0 lot._`]),
+      ...(playbook.warn ? [``, `⚠️ ${playbook.warn}`] : []),
       ``,
       `_Close it with the buttons or_ \`close ${ticket} <exit price>\``,
     ].join("\n"),
