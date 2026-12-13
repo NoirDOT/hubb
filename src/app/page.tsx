@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AppShell } from "@/components/layout/AppShell";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -46,11 +46,86 @@ const VALID_PROJECT_IDS: ReadonlySet<string> = new Set(
   projectNav.map((p) => p.id)
 );
 
+// ── Remember the current tab ───────────────────────────────────────────────
+// The saved tab lives in the URL (?project=&section=) and in localStorage.
+// The URL wins on load (a shared/bookmarked link opens the right tab);
+// localStorage is the fallback for a plain refresh. Both are guarded
+// against projectNav so a stale or edited value falls back safely.
+const NAV_STORAGE_KEY = "quant-hub-nav";
+
+interface SavedNav { project: ProjectId; section: string }
+
+function validNav(project: unknown, section: unknown): SavedNav | null {
+  if (typeof project !== "string" || !VALID_PROJECT_IDS.has(project)) return null;
+  const proj = projectNav.find((p) => p.id === project);
+  if (!proj) return null;
+  const sec =
+    typeof section === "string" && proj.sections.some((s) => s.id === section)
+      ? section
+      : proj.sections[0].id;
+  return { project: project as ProjectId, section: sec };
+}
+
+function readUrlNav(): SavedNav | null {
+  try {
+    const url = new URL(window.location.href);
+    return validNav(url.searchParams.get("project"), url.searchParams.get("section"));
+  } catch {
+    return null;
+  }
+}
+
+function readStoredNav(): SavedNav | null {
+  try {
+    const raw = localStorage.getItem(NAV_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { project?: unknown; section?: unknown };
+    return validNav(parsed.project, parsed.section);
+  } catch {
+    return null;
+  }
+}
+
 export default function Home() {
+  // Start on the tab the user was last on (URL params win, then the saved
+  // localStorage value), so a refresh lands back on the same tab. Read
+  // lazily here — during first render, before anything paints — not in an
+  // effect, so there is no flash of the default tab.
+  const [initialNav] = useState<SavedNav | null>(() => {
+    if (typeof window === "undefined") return null;
+    return readUrlNav() ?? readStoredNav();
+  });
   // EdgeLog is the primary goal of this deployment — land on the journal.
-  const [activeProject, setActiveProject] = useState<ProjectId>("edgelog");
+  const [activeProject, setActiveProject] = useState<ProjectId>(
+    initialNav?.project ?? "edgelog"
+  );
   // Land on Process Journal — the start of the journal workflow.
-  const [activeSection, setActiveSection] = useState<string>("daily-routine");
+  const [activeSection, setActiveSection] = useState<string>(
+    initialNav?.section ?? "daily-routine"
+  );
+
+  // Save the current tab on every change (URL + localStorage), so the next
+  // refresh restores it. Skips the first run, so the restored initial tab
+  // is never overwritten before the effect has read it.
+  const navMountedRef = useRef(false);
+  useEffect(() => {
+    if (!navMountedRef.current) {
+      navMountedRef.current = true;
+      return;
+    }
+    try {
+      localStorage.setItem(
+        NAV_STORAGE_KEY,
+        JSON.stringify({ project: activeProject, section: activeSection })
+      );
+      const url = new URL(window.location.href);
+      url.searchParams.set("project", activeProject);
+      url.searchParams.set("section", activeSection);
+      window.history.replaceState({}, "", url.toString());
+    } catch {
+      // Storage/URL unavailable (private mode) — staying on this tab still works.
+    }
+  }, [activeProject, activeSection]);
 
   function handleNavigate(project: ProjectId, section?: string) {
     const proj = projectNav.find((p) => p.id === project);

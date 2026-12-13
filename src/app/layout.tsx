@@ -4,6 +4,11 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { Providers } from "@/components/providers";
 
+// Runs before first paint: put the saved theme class on <html> so the page
+// never flashes the wrong mode, then let useTheme own it afterwards.
+// Same key and same fallback rule as src/hooks/useTheme.ts — keep in sync.
+const themeInitScript = `(function(){try{var t=localStorage.getItem("qm-theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.classList.toggle("dark",t==="dark");}catch(e){}})();`;
+
 const playfair = Playfair_Display({
   variable: "--font-playfair",
   subsets: ["latin"],
@@ -46,8 +51,11 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${playfair.variable} ${inter.variable} ${jetbrainsMono.variable} dark`}
+      className={`${playfair.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="antialiased bg-background text-foreground font-serif">
         <Providers>
           {children}

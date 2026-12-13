@@ -1,23 +1,34 @@
 import { useState, useEffect } from "react";
 
-export function useTheme() {
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
-    if (typeof window === "undefined") return "light";
-    const stored = localStorage.getItem("qm-theme");
+// The one theme source for the whole app. The saved choice lives under
+// "qm-theme"; with no saved choice we follow the device's dark/light setting.
+// layout.tsx runs the same rule in a tiny pre-paint script, so the first
+// paint already has the right mode and this hook never disagrees with it.
+const THEME_KEY = "qm-theme";
+
+function initialTheme(): "light" | "dark" {
+  if (typeof window === "undefined") return "dark";
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
     if (stored === "dark" || stored === "light") return stored;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-  });
+  } catch {
+    // Storage unavailable — fall through to the device setting.
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
+export function useTheme() {
+  const [theme, setTheme] = useState<"light" | "dark">(initialTheme);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.remove("dark");
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Storage unavailable — the mode still applies for this visit.
     }
-    localStorage.setItem("qm-theme", theme);
   }, [theme]);
 
   const toggle = () => setTheme((t) => (t === "dark" ? "light" : "dark"));

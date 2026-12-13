@@ -72,11 +72,12 @@ const CATALOG: CatalogEntry[] = [
   // ── Forex majors ──
   { symbol: "EURUSD", yahoo: "EURUSD=X", displaySymbol: "EUR/USD", name: "Euro / US Dollar", category: "forex", precision: 4 },
   { symbol: "GBPUSD", yahoo: "GBPUSD=X", displaySymbol: "GBP/USD", name: "British Pound / US Dollar", category: "forex", precision: 4 },
-  { symbol: "USDJPY", yahoo: "JPY=X", displaySymbol: "USD/JPY", name: "US Dollar / Japanese Yen", category: "forex", precision: 2 },
+  { symbol: "USDJPY", yahoo: "USDJPY=X", displaySymbol: "USD/JPY", name: "US Dollar / Japanese Yen", category: "forex", precision: 2 },
   { symbol: "AUDUSD", yahoo: "AUDUSD=X", displaySymbol: "AUD/USD", name: "Australian Dollar / US Dollar", category: "forex", precision: 4 },
-  { symbol: "USDCAD", yahoo: "CAD=X", displaySymbol: "USD/CAD", name: "US Dollar / Canadian Dollar", category: "forex", precision: 4 },
-  { symbol: "USDCHF", yahoo: "CHF=X", displaySymbol: "USD/CHF", name: "US Dollar / Swiss Franc", category: "forex", precision: 4 },
+  { symbol: "USDCAD", yahoo: "USDCAD=X", displaySymbol: "USD/CAD", name: "US Dollar / Canadian Dollar", category: "forex", precision: 4 },
+  { symbol: "USDCHF", yahoo: "USDCHF=X", displaySymbol: "USD/CHF", name: "US Dollar / Swiss Franc", category: "forex", precision: 4 },
   { symbol: "NZDUSD", yahoo: "NZDUSD=X", displaySymbol: "NZD/USD", name: "NZ Dollar / US Dollar", category: "forex", precision: 4 },
+  { symbol: "AUDCHF", yahoo: "AUDCHF=X", displaySymbol: "AUD/CHF", name: "Australian Dollar / Swiss Franc", category: "forex", precision: 4 },
 
   // ── Indices ──
   { symbol: "US30",   yahoo: "^DJI",   displaySymbol: "US30",   name: "Dow Jones 30",          category: "index" },

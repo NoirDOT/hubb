@@ -38,10 +38,10 @@ const SYMBOL_MAP: Record<string, string> = {
   // Forex pairs
   "EURUSD": "EURUSD=X",
   "GBPUSD": "GBPUSD=X", 
-  "USDJPY": "JPY=X",
+  "USDJPY": "USDJPY=X",
   "AUDUSD": "AUDUSD=X",
-  "USDCAD": "CAD=X",
-  "USDCHF": "CHF=X",
+  "USDCAD": "USDCAD=X",
+  "USDCHF": "USDCHF=X",
   "NZDUSD": "NZDUSD=X",
   "EURGBP": "EURGBP=X",
   "EURJPY": "EURJPY=X",
@@ -55,9 +55,12 @@ const SYMBOL_MAP: Record<string, string> = {
   "AUDJPY": "AUDJPY=X",
   "AUDCAD": "AUDCAD=X",
   "AUDNZD": "AUDNZD=X",
+  "AUDCHF": "AUDCHF=X",
+  "EURCHF": "EURCHF=X",
+  "NZDCHF": "NZDCHF=X",
   "CADJPY": "CADJPY=X",
   "CHFJPY": "CHFJPY=X",
-  "NzdJPY": "NzdJPY=X",
+  "NZDJPY": "NZDJPY=X",
   
   // Indices
   "US30": "^DJI",
