@@ -284,6 +284,16 @@ model RiskSetting {
   updatedAt   DateTime @updatedAt
 }
 
+// ─── AppSetting ──────────────────────────────────────────────────────────
+// A small key/value store for one-time flags. The key is the flag name. A row
+// that exists means the flag is on. Used by /api/edgelog/playbooks so the
+// one-time sheet attach runs only once: after you remove the tested sheet by
+// hand, the flag stops it from coming back.
+model AppSetting {
+  key       String   @id
+  updatedAt DateTime @updatedAt
+}
+
 // ─── TradeImage ──────────────────────────────────────────────────────────
 // A chart screenshot sent to the Telegram bot. The file lives in the database
 // (bytea on PostgreSQL, BLOB on SQLite) so no extra storage service is needed.

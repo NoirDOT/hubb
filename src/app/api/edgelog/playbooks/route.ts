@@ -13,17 +13,48 @@ export const dynamic = "force-dynamic";
 /** The 687-chart sheet that lives in src/data/strategy-stats.json. */
 const SHEET_KEY = "strategy-687";
 const SHEET_NAME = /merged|range[- ]break/i;
+/** Flag row: the one-time attach has run. After this, your choice wins. */
+const SHEET_SEEDED = "sheet:strategy-687:seeded";
+
+/** True when the one-time attach already ran. */
+async function sheetSeedDone(): Promise<boolean> {
+  try {
+    const row = await db.appSetting.findUnique({ where: { key: SHEET_SEEDED } });
+    return Boolean(row);
+  } catch {
+    // Fail closed: a read error must not re-attach a sheet you removed.
+    return true;
+  }
+}
+
+/** Mark the one-time attach as done, so it never runs again. */
+async function markSheetSeedDone(): Promise<void> {
+  try {
+    await db.appSetting.upsert({
+      where: { key: SHEET_SEEDED },
+      create: { key: SHEET_SEEDED },
+      update: {},
+    });
+  } catch {
+    // A setting write must not fail the request.
+  }
+}
 
 /**
- * Keep the tested sheet on a real playbook row. If no playbook carries a
- * sheet key yet, attach it to the best match. This runs once, then the key
- * stays on the row, so a rename cannot hide the numbers.
+ * Attach the tested sheet to a playbook row, once. If any row already carries
+ * a sheet key, or the flag row exists, this does nothing. After that the key
+ * on the row is the only truth: a rename keeps it, and a removal stays removed.
  */
-async function attachSheetIfMissing<T extends { id: string; name: string; isDefault: boolean; sheetKey: string | null }>(
+async function attachSheetOnce<T extends { id: string; name: string; isDefault: boolean; sheetKey: string | null }>(
   playbooks: T[],
 ): Promise<T[]> {
   if (playbooks.length === 0) return playbooks;
-  if (playbooks.some((p) => p.sheetKey)) return playbooks;
+  if (playbooks.some((p) => p.sheetKey)) {
+    // Somebody chose this already. Record the flag and keep the rows as they are.
+    await markSheetSeedDone();
+    return playbooks;
+  }
+  if (await sheetSeedDone()) return playbooks;
   const target =
     playbooks.find((p) => SHEET_NAME.test(p.name)) ??
     playbooks.find((p) => p.isDefault) ??
@@ -32,9 +63,10 @@ async function attachSheetIfMissing<T extends { id: string; name: string; isDefa
     await db.playbook.update({ where: { id: target.id }, data: { sheetKey: SHEET_KEY } });
     target.sheetKey = SHEET_KEY;
   } catch {
-    // A read must not fail because the attach write failed. The card stays
-    // hidden only until the next load tries again.
+    // A read must not fail because the attach write failed. Try again next load.
+    return playbooks;
   }
+  await markSheetSeedDone();
   return playbooks;
 }
 
@@ -59,8 +91,9 @@ export async function GET() {
     orderBy: { createdAt: "asc" },
   });
 
-  // The tested sheet belongs to the playbook row, not to its name.
-  await attachSheetIfMissing(playbooks);
+  // The tested sheet belongs to the playbook row, not to its name. This runs
+  // one time only, so a sheet you take off stays off.
+  await attachSheetOnce(playbooks);
 
   const result = playbooks.map((p) => {
     const trades = p.trades as TradeWithTags[];
@@ -132,6 +165,9 @@ export async function PUT(req: NextRequest) {
       where: { id },
       data: isDefault === undefined ? allowed : { ...allowed, isDefault },
     });
+    // A hand change to the sheet is a choice. Record the flag so the one-time
+    // attach never puts the sheet back.
+    if ("sheetKey" in data) await markSheetSeedDone();
     return NextResponse.json(playbook);
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);

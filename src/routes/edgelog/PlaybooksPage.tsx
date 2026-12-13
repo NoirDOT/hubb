@@ -86,6 +86,28 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
   }
  };
 
+ // Attach or remove the tested 687-chart sheet on this playbook.
+ // The choice is saved on the row, so it sticks after a reload.
+ const handleSetSheet = async (id: string, sheetKey: string | null) => {
+  try {
+   const r = await fetch("/api/edgelog/playbooks", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, sheetKey }),
+   });
+   if (!r.ok) throw new Error(`HTTP ${r.status}`);
+   setSelected((s) => (s && s.id === id ? { ...s, sheetKey } : s));
+   toast({
+    title: sheetKey ? "Tested sheet attached" : "Tested sheet removed",
+    description: sheetKey ? "The sheet stays on this playbook." : "It will not come back on the next load.",
+    duration: 2500,
+   });
+   load();
+  } catch {
+   toast({ title: "Could not change the sheet", variant: "destructive" });
+  }
+ };
+
  const handleDelete = async (id: string) => {
   if (!confirm("Delete this playbook? Trades tagged to it will keep their setup field.")) return;
   try {
@@ -152,6 +174,7 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
      onClose={() => setSelected(null)}
      onNavigate={onNavigate}
      onMakeDefault={handleMakeDefault}
+     onSetSheet={handleSetSheet}
      showSheet={Boolean(selected.sheetKey)}
     />
    )}
@@ -372,11 +395,13 @@ function CreatePlaybookModal({ onClose, onCreate }: { onClose: () => void; onCre
  );
 }
 
-function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefault, showSheet = false }: {
+function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefault, onSetSheet, showSheet = false }: {
  playbook: Playbook;
  onClose: () => void;
  onNavigate?: (p: any) => void;
  onMakeDefault?: (id: string) => void;
+ /** Attach or remove the tested sheet on this playbook. */
+ onSetSheet?: (id: string, sheetKey: string | null) => void;
  /** Show the tested 687-chart sheet numbers next to the live ones. */
  showSheet?: boolean;
 }) {
@@ -442,7 +467,29 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
      </div>
 
      {/* ── Tested baseline: the 687-chart sheet, the plan on paper ── */}
-     {showSheet && <SheetBaseline />}
+     {showSheet ? <SheetBaseline /> : (
+      <div className="edgelog-card p-4 flex items-center justify-between gap-3">
+       <p className="text-[11px] font-serif text-[var(--text-3)]">
+        No tested sheet on this playbook.
+       </p>
+       <button
+        onClick={() => onSetSheet?.(playbook.id, "strategy-687")}
+        className="pill bg-[var(--bg-3)] border border-[var(--rule)] hover:border-[var(--green)] hover:text-[var(--green)] text-[var(--text-3)] flex-shrink-0"
+       >
+        Attach tested sheet
+       </button>
+      </div>
+     )}
+     {showSheet && (
+      <div className="flex justify-end -mt-3">
+       <button
+        onClick={() => onSetSheet?.(playbook.id, null)}
+        className="text-[10px] font-serif text-[var(--text-4)] hover:text-[var(--red)] underline underline-offset-2"
+       >
+        Remove tested sheet
+       </button>
+      </div>
+     )}
 
      {/* ── Live trades: the strategy as it is running now ── */}
      <div className="edgelog-card p-5">
