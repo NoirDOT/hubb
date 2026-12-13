@@ -131,6 +131,10 @@ model Playbook {
   // True for the playbook the Telegram bot uses when a trade line does not
   // name one. Only one row carries it; /api/edgelog/playbooks keeps that true.
   isDefault   Boolean  @default(false)
+  // Which tested sheet sits with this playbook. The numbers live in
+  // src/data/strategy-stats.json. Null means no sheet. This is a stored key,
+  // not a name test, so a rename cannot hide the numbers.
+  sheetKey    String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   trades      Trade[]

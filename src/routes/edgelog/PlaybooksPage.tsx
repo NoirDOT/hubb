@@ -22,6 +22,8 @@ interface Playbook {
  color: string;
  /** True when the Telegram bot files unnamed trades here. */
  isDefault?: boolean;
+ /** Key of the tested sheet on this playbook. Null or missing = no sheet. */
+ sheetKey?: string | null;
  createdAt: string;
  stats: any;
  equityCurve: any[];
@@ -150,10 +152,7 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
      onClose={() => setSelected(null)}
      onNavigate={onNavigate}
      onMakeDefault={handleMakeDefault}
-     showSheet={
-      /merged|range[- ]break/i.test(selected.name) ||
-      !playbooks.some(p => /merged|range[- ]break/i.test(p.name))
-     }
+     showSheet={Boolean(selected.sheetKey)}
     />
    )}
   </div>

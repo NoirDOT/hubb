@@ -10,6 +10,34 @@ import { buildLiveStats } from "@/lib/edgelog/playbook-live-stats";
 
 export const dynamic = "force-dynamic";
 
+/** The 687-chart sheet that lives in src/data/strategy-stats.json. */
+const SHEET_KEY = "strategy-687";
+const SHEET_NAME = /merged|range[- ]break/i;
+
+/**
+ * Keep the tested sheet on a real playbook row. If no playbook carries a
+ * sheet key yet, attach it to the best match. This runs once, then the key
+ * stays on the row, so a rename cannot hide the numbers.
+ */
+async function attachSheetIfMissing<T extends { id: string; name: string; isDefault: boolean; sheetKey: string | null }>(
+  playbooks: T[],
+): Promise<T[]> {
+  if (playbooks.length === 0) return playbooks;
+  if (playbooks.some((p) => p.sheetKey)) return playbooks;
+  const target =
+    playbooks.find((p) => SHEET_NAME.test(p.name)) ??
+    playbooks.find((p) => p.isDefault) ??
+    playbooks[0];
+  try {
+    await db.playbook.update({ where: { id: target.id }, data: { sheetKey: SHEET_KEY } });
+    target.sheetKey = SHEET_KEY;
+  } catch {
+    // A read must not fail because the attach write failed. The card stays
+    // hidden only until the next load tries again.
+  }
+  return playbooks;
+}
+
 export async function GET() {
   // Security: requireAdmin — caught in AUDIT-EDGELOG. GET returns strategy IP
   // (rules, per-playbook equity curves). Previously unauthenticated.
@@ -30,6 +58,9 @@ export async function GET() {
     },
     orderBy: { createdAt: "asc" },
   });
+
+  // The tested sheet belongs to the playbook row, not to its name.
+  await attachSheetIfMissing(playbooks);
 
   const result = playbooks.map((p) => {
     const trades = p.trades as TradeWithTags[];
@@ -89,6 +120,8 @@ export async function PUT(req: NextRequest) {
   if (typeof data.rules === "string" || data.rules === null) allowed.rules = data.rules;
   if (typeof data.category === "string" || data.category === null) allowed.category = data.category;
   if (typeof data.color === "string") allowed.color = data.color;
+  // Sheets can be moved or removed from a playbook by hand.
+  if (typeof data.sheetKey === "string" || data.sheetKey === null) allowed.sheetKey = data.sheetKey;
   // One default at a time. The Telegram bot files a trade without a name here.
   const isDefault = typeof data.isDefault === "boolean" ? data.isDefault : undefined;
   try {
