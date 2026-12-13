@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Quant Hub">
+  <title>Quant Hub</title>
+  <rect width="64" height="64" rx="14" fill="#047857"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="3"/>
+  <!-- M made from a market line: up, pullback, up again, close -->
+  <path d="M12 46 L23 18 L32 34 L41 18 L52 46" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="52" cy="46" r="4" fill="#fbbf24"/>
+</svg>

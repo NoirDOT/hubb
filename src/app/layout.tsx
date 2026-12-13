@@ -34,8 +34,9 @@ export const metadata: Metadata = {
   keywords: ["Quant Hub", "trading", "backtesting", "algorithmic", "quantitative", "macro"],
   authors: [{ name: "Quant Hub Team" }],
   icons: {
-    icon: "/quant-hub-icon.svg",
-    apple: "/quant-hub-icon.svg",
+    icon: [{ url: "/quant-hub-icon.svg", type: "image/svg+xml" }],
+    shortcut: "/quant-hub-icon.svg",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     title: "Quant Hub — Market Intelligence Terminal",

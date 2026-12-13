@@ -265,8 +265,10 @@ export function AppShell({
         <div className="flex items-center gap-2 shrink-0">
           <img
             src="/quant-hub-icon.svg"
-            alt="Quant Hub"
-            className="w-7 h-7 rounded-md"
+            alt="Quant Hub logo"
+            width={28}
+            height={28}
+            className="w-7 h-7 rounded-md shrink-0"
           />
           <span className="font-serif text-base font-semibold tracking-tight text-foreground">
             Quant Hub
