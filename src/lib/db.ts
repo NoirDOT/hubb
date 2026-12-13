@@ -16,7 +16,8 @@ const globalForPrisma = globalThis as unknown as {
 // AgentBudget, AgentGovernance, AgentGoal, AgentHeartbeat, AgentActivity).
   // Bump history: telegram-link added TelegramLink; verified-fingerprint adds
 // Trade.verified, Trade.fingerprint and PreMarketRoutine.readinessScore.
-export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-verified-fingerprint';
+// forced-flag adds Trade.forced (bot "force" lines, split in /week).
+export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-forced-flag';
 
 if (
   process.env.NODE_ENV !== 'production' &&

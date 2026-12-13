@@ -540,7 +540,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     };
   }
 
-  // /week — this week's summary
+  // /week — this week's summary. Forced trades sit apart.
   if (lower === "/week") {
     const weekAgo = new Date(Date.now() - 7 * 86400000);
     const trades = await db.trade.findMany({
@@ -548,8 +548,24 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     });
     const wins = trades.filter(t => (t.netProfit ?? 0) > 0).length;
     const totalR = trades.reduce((s, t) => s + (t.rMultiple ?? 0), 0);
+    const forcedTrades = trades.filter(t => t.forced);
+    const normalTrades = trades.filter(t => !t.forced);
+    const sumR = (list: typeof trades) => list.reduce((s, t) => s + (t.rMultiple ?? 0), 0);
     return {
-      text: `*Week summary*\nTrades: ${trades.length}\nWins: ${wins} (${trades.length ? Math.round(wins / trades.length * 100) : 0}%)\nTotal R: ${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`,
+      text: [
+        `*Week summary*`,
+        `Trades: ${trades.length}`,
+        `Wins: ${wins} (${trades.length ? Math.round(wins / trades.length * 100) : 0}%)`,
+        `Total R: ${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`,
+        ``,
+        `*Normal trades*`,
+        `• ${normalTrades.length} trades · ${sumR(normalTrades) > 0 ? "+" : ""}${sumR(normalTrades).toFixed(2)}R`,
+        `*Forced trades*`,
+        ...(forcedTrades.length ? [
+          `• ${forcedTrades.length} trades · ${sumR(forcedTrades) > 0 ? "+" : ""}${sumR(forcedTrades).toFixed(2)}R`,
+          `_Forced = saved with_ \`force\` _past a hold._`,
+        ] : [`• none this week`]),
+      ].join("\n"),
     };
   }
 
@@ -849,6 +865,44 @@ async function parseTrade(text: string): Promise<Reply> {
     };
   }
 
+  // Bias and ready score before the save. A trade against today's bias,
+  // or a ready score of 1 or 2, is held. `force` still goes past it.
+  const routineToday = await todayRoutine();
+  const biasNow = routineToday?.biasJson ? parseBiasJson(routineToday.biasJson) : {};
+  const biasForSymbol = biasNow[symbol] ?? biasNow[symbol.toUpperCase()] ?? null;
+  const againstBias =
+    biasForSymbol === "bearish" && direction === "buy"
+      ? true
+      : biasForSymbol === "bullish" && direction === "sell"
+        ? true
+        : false;
+  const readyNow = routineToday?.readinessScore ?? null;
+  const lowReady = readyNow != null && readyNow <= 2;
+  if ((againstBias || lowReady) && !forcing) {
+    const holdLines: string[] = [];
+    if (againstBias) {
+      holdLines.push(
+        `Your bias for ${symbol} is *${biasForSymbol}*, but this trade is ${direction.toUpperCase()}.`,
+        `A trade against your own bias is a warning.`
+      );
+    }
+    if (lowReady) {
+      holdLines.push(
+        `Ready score today is *${readyNow} / 5*. A score of 1 or 2 is a weak day.`,
+        `Paper, or no trade is also a trade.`
+      );
+    }
+    return {
+      text: [
+        `⚠️ *Trade held — not saved*`,
+        ...holdLines,
+        ``,
+        `_To save it anyway, send the same line with_ \`force\` _in front:_`,
+        `\`force ${line}\``,
+      ].join("\n"),
+    };
+  }
+
   const playbook = await resolvePlaybook(playbookName);
 
   // No playbook, no save. A trade without one would leave the live stats
@@ -906,6 +960,7 @@ async function parseTrade(text: string): Promise<Reply> {
       playbookId: fingerprint ? playbook.id : null,
       verified: fingerprint != null,
       fingerprint,
+      forced: forcing,
       book,
     },
   });
@@ -967,6 +1022,26 @@ async function parseTrade(text: string): Promise<Reply> {
     ].join("\n"),
     keyboard,
   };
+}
+
+// Today's routine row (bias + ready score), or null when none exists yet.
+async function todayRoutine() {
+  const dayStart = new Date();
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart.getTime() + 86400000);
+  return db.preMarketRoutine.findFirst({
+    where: { date: { gte: dayStart, lt: dayEnd } },
+    orderBy: { date: "desc" },
+  });
+}
+
+function parseBiasJson(raw: string): Record<string, string> {
+  try {
+    const o = JSON.parse(raw) as Record<string, string>;
+    return o && typeof o === "object" ? o : {};
+  } catch {
+    return {};
+  }
 }
 
 // Risk taken today: every trade opened since UTC midnight.

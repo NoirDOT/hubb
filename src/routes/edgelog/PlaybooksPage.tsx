@@ -251,8 +251,8 @@ function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onC
     </div>
     <div>
      <div className="label-mono mb-1">Avg R</div>
-     <div className={`text-[14px] font-serif font-semibold ${(s.avgRMultiple ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
-      {(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}{(s.avgRMultiple ?? 0).toFixed(2)}R
+     <div className={`text-[14px] font-serif font-semibold ${s.totalTrades > 0 ? ((s.avgRMultiple ?? 0) >= 0 ? "text-profit" : "text-loss") : "text-[var(--text-4)]"}`}>
+      {s.totalTrades > 0 ? `${(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}${(s.avgRMultiple ?? 0).toFixed(2)}R` : "—"}
      </div>
     </div>
    </div>
@@ -475,7 +475,7 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
       <DetailStat label="Total Trades" value={String(s.totalTrades)} tone="neutral" />
       <DetailStat label="Avg Win" value={fmtMoney(s.avgWin)} tone="profit" />
       <DetailStat label="Avg Loss" value={fmtMoney(s.avgLoss)} tone="loss" />
-      <DetailStat label="Avg R" value={`${(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}{(s.avgRMultiple ?? 0).toFixed(2)}R`} tone={(s.avgRMultiple ?? 0) >= 0 ? "profit" : "loss"} />
+      <DetailStat label="Avg R" value={s.totalTrades > 0 ? `${(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}${(s.avgRMultiple ?? 0).toFixed(2)}R` : "—"} tone={s.totalTrades > 0 ? ((s.avgRMultiple ?? 0) >= 0 ? "profit" : "loss") : "neutral"} />
      </div>
 
      {/* ── Tested baseline: the 687-chart sheet, the plan on paper ── */}

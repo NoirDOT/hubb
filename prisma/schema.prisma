@@ -79,6 +79,9 @@ model Trade {
   // An unverified trade has no playbook: it cannot count against an idea.
   verified          Boolean  @default(false)
   fingerprint       String?  @unique
+  // True when the trade line started with "force". /week splits normal and
+  // forced trades, so you can see what the forced ones cost or made.
+  forced            Boolean  @default(false)
   openTime          DateTime
   closeTime         DateTime?
   status            String     @default("closed") // "open" | "closed"
