@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
+import { WeekInReviewCard } from "@/components/edgelog/WeekInReviewCard";
 
 const BELIEFS = [
   "Attachment to short-term wins and losses",
@@ -46,21 +47,22 @@ export function WeekendReviewPage() {
   //     and surface the beliefs behind the thoughts."
   const load = useCallback(async () => {
     try {
-      const [anRes, peRes, dmRes] = await Promise.all([
-        fetch("/api/edgelog/analytics?days=7"),
+      // Same numbers as the bot's `weekend` message and the card below:
+      // this week (Monday to Sunday), trades counted by open time.
+      const [wkRes, peRes, dmRes] = await Promise.all([
+        fetch("/api/edgelog/week-review"),
         fetch("/api/edgelog/process-entries?limit=50&days=7"),
         fetch("/api/edgelog/demons"),
       ]);
-      if (anRes.ok) {
-        const d = await anRes.json();
-        const trades = d.trades || [];
-        const closed = trades.filter((t: any) => t.status === "closed");
-        const totalR = closed.reduce((s: number, t: any) => s + (t.rMultiple || 0), 0);
-        const adhered = closed.filter((t: any) => t.executedAsWritten).length;
+      if (wkRes.ok) {
+        const d = await wkRes.json();
+        const s = d.stats || {};
+        const graded = Number(s.graded) || 0;
+        const broken = Number(s.rulesBroken) || 0;
         setStats({
-          tradesCount: closed.length,
-          totalR: Math.round(totalR * 100) / 100,
-          adherencePct: closed.length ? Math.round((adhered / closed.length) * 100) : 0,
+          tradesCount: Number(s.trades) || 0,
+          totalR: Math.round((Number(s.totalR) || 0) * 100) / 100,
+          adherencePct: graded ? Math.round(((graded - broken) / graded) * 100) : 0,
         });
       }
       if (peRes.ok) {
@@ -131,6 +133,9 @@ export function WeekendReviewPage() {
           </span>
         }
       />
+
+      {/* the short week-in-review form — count and total R already filled in */}
+      <WeekInReviewCard />
 
       {/* intro */}
       <div style={{

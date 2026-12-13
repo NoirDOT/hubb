@@ -17,9 +17,13 @@ import { db } from "@/lib/db";
 const DAY = 86400000;
 
 export interface WeekReviewLine {
+  id: string;
+  ticket: number;
   label: string;
   r: number | null;
   forced: boolean;
+  plan: boolean | null; // plan followed? null = not answered yet
+  error: string | null; // what went wrong on this trade
 }
 
 export interface WeekReviewStats {
@@ -58,6 +62,8 @@ export async function getWeekReview(now: Date = new Date()): Promise<WeekReviewS
     where: { openTime: { gte: monday } },
     orderBy: { openTime: "asc" },
     select: {
+      id: true,
+      ticket: true,
       symbol: true,
       direction: true,
       status: true,
@@ -65,6 +71,7 @@ export async function getWeekReview(now: Date = new Date()): Promise<WeekReviewS
       netProfit: true,
       forced: true,
       executedAsWritten: true,
+      deviations: true,
     },
   });
 
@@ -77,9 +84,13 @@ export async function getWeekReview(now: Date = new Date()): Promise<WeekReviewS
   const forcedTrades = trades.filter((t) => t.forced);
 
   const lines: WeekReviewLine[] = trades.slice(0, 6).map((t) => ({
+    id: t.id,
+    ticket: t.ticket,
     label: `${t.symbol} ${t.direction}`,
     r: t.rMultiple,
     forced: t.forced,
+    plan: t.executedAsWritten,
+    error: t.deviations,
   }));
 
   return {

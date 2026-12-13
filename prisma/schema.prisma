@@ -262,6 +262,9 @@ model WeekendReview {
   totalR          Float    @default(0)
   adherencePct    Float    @default(0) // % of trades executed 100% per rules
   recurringDemons String? // JSON array of { name, count }
+  // Short week-in-review card (same form as the bot's `weekend` message)
+  behaviour       String? // the one pattern that showed up most
+  fixNextWeek     String? // one rule, with a clear check
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

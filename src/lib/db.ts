@@ -19,7 +19,8 @@ const globalForPrisma = globalThis as unknown as {
 // forced-flag adds Trade.forced (bot "force" lines, split in /week).
 // daily-loss-cap adds RiskSetting.maxDailyLossPct (bot holds new trades
 // after today's closed loss reaches the cap; "force" goes past it).
-export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-daily-loss-cap';
+// week-review-card adds WeekendReview.behaviour and WeekendReview.fixNextWeek
+export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-week-review-card';
 
 if (
   process.env.NODE_ENV !== 'production' &&

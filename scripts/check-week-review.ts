@@ -37,9 +37,9 @@ const stats: WeekReviewStats = {
   forced: 1,
   forcedR: -0.5,
   lines: [
-    { label: "EURUSD long", r: -1, forced: false },
-    { label: "JP225 sell", r: -0.7, forced: true },
-    { label: "AUDCHF buy", r: 0.5, forced: false },
+    { id: "t1", ticket: 1, label: "EURUSD long", r: -1, forced: false, plan: false, error: null },
+    { id: "t2", ticket: 2, label: "JP225 sell", r: -0.7, forced: true, plan: null, error: "closed early" },
+    { id: "t3", ticket: 3, label: "AUDCHF buy", r: 0.5, forced: false, plan: true, error: null },
   ],
   more: 0,
 };
