@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/edgelog/period-selector";
 import { fmtMoney, fmtPct, fmtMoneyShort } from "@/lib/analytics";
 import type { LiveStats } from "@/lib/edgelog/playbook-live-stats";
 import { useToast } from "@/hooks/use-toast";
+import sheetStats from "@/data/strategy-stats.json";
 
 interface Playbook {
  id: string;
@@ -149,6 +150,10 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
      onClose={() => setSelected(null)}
      onNavigate={onNavigate}
      onMakeDefault={handleMakeDefault}
+     showSheet={
+      /merged|range[- ]break/i.test(selected.name) ||
+      !playbooks.some(p => /merged|range[- ]break/i.test(p.name))
+     }
     />
    )}
   </div>
@@ -368,11 +373,13 @@ function CreatePlaybookModal({ onClose, onCreate }: { onClose: () => void; onCre
  );
 }
 
-function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefault }: {
+function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefault, showSheet = false }: {
  playbook: Playbook;
  onClose: () => void;
  onNavigate?: (p: any) => void;
  onMakeDefault?: (id: string) => void;
+ /** Show the tested 687-chart sheet numbers next to the live ones. */
+ showSheet?: boolean;
 }) {
  const s = playbook.stats;
  const live = playbook.live;
@@ -434,6 +441,9 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
       <DetailStat label="Avg Loss" value={fmtMoney(s.avgLoss)} tone="loss" />
       <DetailStat label="Avg R" value={`${(s.avgRMultiple ?? 0) >= 0 ? "+" : ""}{(s.avgRMultiple ?? 0).toFixed(2)}R`} tone={(s.avgRMultiple ?? 0) >= 0 ? "profit" : "loss"} />
      </div>
+
+     {/* ── Tested baseline: the 687-chart sheet, the plan on paper ── */}
+     {showSheet && <SheetBaseline />}
 
      {/* ── Live trades: the strategy as it is running now ── */}
      <div className="edgelog-card p-5">
@@ -571,6 +581,93 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
      </button>
     </div>
    </div>
+  </div>
+ );
+}
+
+/**
+ * The backtested numbers from the 687-chart workbook. These do not change
+ * with the journal: they say what the plan scored on paper. The Live trades
+ * block below says what you are doing now.
+ */
+function SheetBaseline() {
+ const h = sheetStats.headline;
+ const t = sheetStats.timing;
+ const s = sheetStats.segments;
+
+ return (
+  <div className="edgelog-card p-5">
+   <div className="flex items-baseline justify-between mb-1">
+    <h3 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-newsreader)" }}>
+     Tested baseline — the 687-chart sheet
+    </h3>
+    <span className="text-[10px] font-serif text-[var(--text-3)]">
+     {h.charts} charts · {h.scoredCharts} scored · as of {sheetStats.asOf}
+    </span>
+   </div>
+   <p className="text-[11px] font-serif text-[var(--text-3)] mb-3">
+    What the plan scored on paper. It does not move with your journal.
+    The Live trades block below is what you do now.
+   </p>
+
+   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+    <MiniStat label="Win rate" value={`${h.winRatePct}%`} good={h.winRatePct >= 50} />
+    <MiniStat label="Expectancy" value={`+${h.expectancyR.toFixed(2)}R`} good />
+    <MiniStat label="Total R" value={`+${h.totalR.toFixed(1)}R`} good />
+    <MiniStat label="Worst loss streak" value={String(h.maxLossStreak)} good={h.maxLossStreak < 4} />
+   </div>
+
+   <div className="overflow-x-auto">
+    <table className="w-full text-[11px] font-serif">
+     <thead>
+      <tr className="text-[var(--text-3)] border-b border-[var(--rule)]">
+       <th className="text-left py-1.5 font-normal">Pair</th>
+       <th className="text-right py-1.5 font-normal">Charts</th>
+       <th className="text-right py-1.5 font-normal">Win %</th>
+       <th className="text-right py-1.5 font-normal">Net R</th>
+       <th className="text-right py-1.5 font-normal">Avg R</th>
+       <th className="text-left py-1.5 font-normal pl-3">Note</th>
+      </tr>
+     </thead>
+     <tbody>
+      {sheetStats.instruments.map(row => (
+       <tr key={row.pair} className="border-b border-[var(--rule)]/50">
+        <td className="py-1.5 font-semibold">{row.pair}</td>
+        <td className="text-right py-1.5">{row.charts}</td>
+        <td className="text-right py-1.5">{row.winRatePct}%</td>
+        <td className={`text-right py-1.5 ${row.netR >= 0 ? "text-[var(--green)]" : "text-[var(--red)]"}`}>
+         {row.netR >= 0 ? "+" : ""}{row.netR.toFixed(1)}R
+        </td>
+        <td className="text-right py-1.5">{row.avgR.toFixed(2)}R</td>
+        <td className="py-1.5 pl-3 text-[var(--text-3)]">{"note" in row ? row.note : row.code}</td>
+       </tr>
+      ))}
+     </tbody>
+    </table>
+   </div>
+
+   <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-serif text-[var(--text-3)]">
+    <span>Short setup {s.shortSetupWinRatePct}%</span>
+    <span>Asia session {s.asiaSessionWinRatePct}%</span>
+    <span>4h entry +{s.fourHourEntryAvgR.toFixed(2)}R</span>
+    <span>Winner had {s.winnerRoomMfeR.toFixed(2)}R room</span>
+    <span>Best day {t.bestWeekday} +{t.bestWeekdayAvgR.toFixed(2)}R</span>
+    <span>Median winner held {t.winnerHoldDaysMedian} days</span>
+   </div>
+
+   <div className="mt-2 flex flex-wrap gap-2">
+    {t.targetsR.map(x => (
+     <span key={x.r} className="pill bg-[var(--bg-3)] border border-[var(--rule)] text-[var(--text-3)]">
+      {x.r}R hit {x.sharePct}%
+     </span>
+    ))}
+   </div>
+
+   <p className="mt-3 text-[10px] font-serif text-[var(--text-3)] leading-relaxed">
+    Honest limits: the charts showed future candles, so 2.5R and 3R are
+    ceilings, not promises. Forecast with {h.winRatePct}%, not the 85.5% chart read.
+    Source: {sheetStats.source}.
+   </p>
   </div>
  );
 }
