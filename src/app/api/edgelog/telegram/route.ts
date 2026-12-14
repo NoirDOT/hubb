@@ -59,7 +59,9 @@ export const maxDuration = 30;
 // ─────────────────────────────────────────────────────────────────────────────
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+// Trim guards a copy-paste space or quote in Vercel. A spaced value would
+// never equal the chat id Telegram sends, and every message would refuse.
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID?.trim().replace(/^["']|["']$/g, "");
 const API = (method: string) => `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`;
 
 // Biggest photo the bot will keep. Telegram allows 20 MB; the database is
@@ -418,7 +420,28 @@ export async function POST(req: NextRequest) {
   if (!lock.chatId) {
     justLocked = await lockChat(chatId, msg.from?.first_name);
   } else if (chatId !== lock.chatId) {
-    console.log("[telegram] refused chat", mask(chatId));
+    console.log("[telegram] refused chat", mask(chatId), "locked", mask(lock.chatId));
+    // Answer /id and /help from any chat. No trade or other command passes.
+    // A silent refusal looks like a dead bot, so tell the wrong chat its
+    // own number and which chat is locked. The user can then fix the
+    // TELEGRAM_CHAT_ID env value (trimmed above) or use the locked chat.
+    const peek = (msg.text ?? "").trim().toLowerCase();
+    if (peek === "/id" || peek === "id") {
+      await sendMessage(chatId, {
+        text:
+          "This chat is not the locked chat, so no trade command will pass here.\n\n" +
+          `Your chat ID: ${chatId}\n` +
+          `Locked chat ends in: ${mask(lock.chatId)}\n\n` +
+          "Send trades from the locked chat. Or set TELEGRAM_CHAT_ID to your chat ID in Vercel, with no spaces and no quotes, then redeploy.",
+      });
+    } else if (peek === "/help" || peek === "help" || peek === "/start") {
+      await sendMessage(chatId, {
+        text:
+          "This chat is not the locked chat, so no trade command will pass here.\n\n" +
+          "Send `/id` here to see your chat ID.\n" +
+          `Locked chat ends in: ${mask(lock.chatId)}`,
+      });
+    }
     return NextResponse.json({ ok: false, error: "Unauthorized chat_id" });
   }
 
