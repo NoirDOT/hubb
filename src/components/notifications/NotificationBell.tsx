@@ -40,8 +40,9 @@ import {
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
-const POLL_UNREAD_INTERVAL_MS = 30_000;
-const REFRESH_OPEN_LIST_INTERVAL_MS = 60_000;
+// Poll less often to save Vercel function calls and DB reads.
+const POLL_UNREAD_INTERVAL_MS = 120_000;
+const REFRESH_OPEN_LIST_INTERVAL_MS = 120_000;
 const BELL_LIST_LIMIT = 20;
 
 interface ListResponse {
@@ -64,7 +65,7 @@ export function NotificationBell() {
   // optimistic local update that hasn't synced yet.
   const dirtyRef = useRef(false);
 
-  // ── Fetch unread count (always — every 30s) ──────────────────────────────
+  // ── Fetch unread count (always — every 2 min) ────────────────────────────
 
   const fetchUnread = useCallback(async () => {
     try {

@@ -228,9 +228,10 @@ export async function GET() {
     const payload = await getQuotes();
     return NextResponse.json(payload, {
       headers: {
-        // Let the browser cache briefly too — but always revalidate so
-        // TanStack Query's 60s refetch picks up fresh data.
-        "Cache-Control": "public, max-age=15, stale-while-revalidate=60",
+        // Let the browser and the edge cache briefly, so a second tab or a
+        // reload does not start a new function run. stale-while-revalidate
+        // lets the CDN answer at once and refresh in the background.
+        "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
       },
     });
   } catch (err) {

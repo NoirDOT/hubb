@@ -142,8 +142,8 @@ function useTickerQuotes() {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return (await r.json()) as QuoteResponse;
     },
-    refetchInterval: 60_000,   // poll every 60s
-    staleTime: 30_000,         // consider fresh for 30s, then refetch in background
+    refetchInterval: 120_000,  // poll every 2 min (was 60s — fewer function calls)
+    staleTime: 60_000,         // consider fresh for 60s, then refetch in background
     gcTime: 5 * 60_000,
     retry: 1,
     refetchOnWindowFocus: false,
