@@ -176,7 +176,12 @@ function plainText(text: string): string {
   return text.replace(/[*_`]/g, "");
 }
 
-async function tgPost(method: string, body: Record<string, unknown>): Promise<TgResult> {
+async function tgPost(
+  method: string,
+  body: Record<string, unknown>,
+  logKey?: string,
+  chatId?: string
+): Promise<TgResult> {
   try {
     const res = await fetch(API(method), {
       method: "POST",
@@ -193,17 +198,46 @@ async function tgPost(method: string, body: Record<string, unknown>): Promise<Tg
       console.error(
         `[telegram] ${method} refused (HTTP ${res.status}, code ${json?.error_code ?? "?"}): ${why}`
       );
+      if (logKey) {
+        const chatLine = chatId ? `Chat: ${mask(chatId)}. ` : "";
+        console.error(
+          `[telegram] ${logKey} reply failed. ${chatLine}${method} was refused: ${why}`
+        );
+      }
       return { ok: false, description: why, errorCode: json?.error_code };
+    }
+    if (logKey) {
+      const chatLine = chatId ? ` to chat ${mask(chatId)}` : "";
+      console.log(`[telegram] ${logKey} reply sent${chatLine}`);
     }
     return { ok: true };
   } catch (e) {
+    const why = e instanceof Error ? e.message : "network error";
     console.error(`[telegram] ${method} failed:`, e);
-    return { ok: false, description: e instanceof Error ? e.message : "network error" };
+    if (logKey) {
+      const chatLine = chatId ? `Chat: ${mask(chatId)}. ` : "";
+      console.error(
+        `[telegram] ${logKey} reply failed. ${chatLine}${why}`
+      );
+    }
+    return { ok: false, description: why };
   }
 }
 
-async function sendMessage(chatId: string, reply: Reply): Promise<void> {
-  if (!TELEGRAM_BOT_TOKEN) return;
+async function sendMessage(
+  chatId: string,
+  reply: Reply,
+  logKey?: string
+): Promise<boolean> {
+  if (!TELEGRAM_BOT_TOKEN) {
+    if (logKey) {
+      console.error(
+        `[telegram] ${logKey} reply NOT sent: no bot token. Chat: ${mask(chatId)}. Text: ${reply.text.slice(0, 120)}`
+      );
+    }
+    return false;
+  }
+  let allSent = true;
   const chunks = splitTelegramText(reply.text);
   for (let i = 0; i < chunks.length; i++) {
     const body: Record<string, unknown> = {
@@ -220,21 +254,28 @@ async function sendMessage(chatId: string, reply: Reply): Promise<void> {
         ),
       };
     }
-    const sent = await tgPost("sendMessage", body);
+    const sent = await tgPost("sendMessage", body, logKey, chatId);
     if (sent.ok) continue;
     // One retry in plain text, no formatting and no buttons. A formatting
     // error then still reaches the trader instead of vanishing.
-    const plain = await tgPost("sendMessage", {
-      chat_id: chatId,
-      text: plainText(chunks[i]),
-      disable_web_page_preview: true,
-    });
+    const plain = await tgPost(
+      "sendMessage",
+      {
+        chat_id: chatId,
+        text: plainText(chunks[i]),
+        disable_web_page_preview: true,
+      },
+      logKey,
+      chatId
+    );
     if (!plain.ok) {
+      allSent = false;
       console.error(
         `[telegram] reply to chat ${mask(chatId)} lost twice. First: ${sent.description}. Plain retry: ${plain.description}`
       );
     }
   }
+  return allSent;
 }
 
 // Take the buttons off a message and add one line of text to it.
@@ -381,6 +422,25 @@ export async function POST(req: NextRequest) {
   }
 
   const name = msg.from?.first_name || "Trader";
+  const incomingText = msg.text?.trim() ?? "";
+  const incomingLower = incomingText.toLowerCase();
+  const isWeekendCommand =
+    incomingLower === "weekend" ||
+    incomingLower === "/weekend" ||
+    incomingLower === "/weekly";
+  const isWeekendNote = /^(?:weekend|weekly|sunday)\s+/i.test(incomingText);
+  const weekendLogKey = isWeekendCommand
+    ? "weekend command"
+    : isWeekendNote
+      ? "weekend note"
+      : undefined;
+  if (weekendLogKey) {
+    // Arrival mark first: when this line is in Vercel logs, the locked
+    // chat's message reached the bot. The refused-chat line never reaches here.
+    console.log(
+      `[telegram] ${weekendLogKey} arrived from locked chat ${mask(chatId)}`
+    );
+  }
   let reply: Reply;
 
   try {
@@ -393,6 +453,12 @@ export async function POST(req: NextRequest) {
     }
   } catch (e) {
     // A failed command must still answer. Silence looks like a dead bot.
+    if (weekendLogKey) {
+      console.error(
+        `[telegram] ${weekendLogKey} failed before a reply was built:`,
+        e
+      );
+    }
     console.error("[telegram] command failed:", e);
     reply = {
       text:
@@ -405,7 +471,18 @@ export async function POST(req: NextRequest) {
   if (justLocked) {
     reply.text += `\n\n🔒 _Locked to this chat. Other chats get no answer._`;
   }
-  await sendMessage(chatId, reply);
+  const replySent = await sendMessage(chatId, reply, weekendLogKey);
+  if (weekendLogKey) {
+    if (replySent) {
+      console.log(
+        `[telegram] ${weekendLogKey} answered. Reply sent and accepted: first line "${reply.text.split("\n")[0].slice(0, 120)}"`
+      );
+    } else {
+      console.error(
+        `[telegram] ${weekendLogKey} reply FAILED to reach locked chat ${mask(chatId)}. Look above for the refused reason.`
+      );
+    }
+  }
 
   return NextResponse.json({ ok: true });
 }
