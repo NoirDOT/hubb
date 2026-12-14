@@ -1,0 +1,210 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { getMacroSnapshot } from "@/lib/quant-macro/persist";
+import { buildGuidedThesis, type GuidedThesis } from "@/lib/quant-macro/guided-thesis";
+import { aggregateTrackRecord, scoreGuidedCall, shadowEquityCurve, type GuidedOutcome } from "@/lib/quant-macro/guided-outcome";
+import { getRiskLimits } from "@/lib/edgelog/risk-settings";
+import { fetchYahooMulti } from "@/lib/quant-macro/yahoo-fetch";
+import { requireAdmin, UnauthorizedError } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
+import bundledSnapshot from "@/data/macro_last_live.json";
+
+export const dynamic = "force-dynamic";
+
+async function loadSnapshot(): Promise<Record<string, any>> {
+  const dbSnapshot = await getMacroSnapshot().catch(() => null);
+  if (dbSnapshot) return dbSnapshot as Record<string, any>;
+  const bundled = bundledSnapshot as { timestamp?: string } | null;
+  if (bundled && typeof bundled.timestamp === "string") {
+    return { ...bundled, _source: "snapshot" };
+  }
+  return { _source: "sample", timestamp: new Date().toISOString() };
+}
+
+function riskUsdOf(row: CallRow & { thesisJson?: string }, fallback: number): number {
+  try {
+    const parsed = row.thesisJson ? JSON.parse(row.thesisJson) : null;
+    const v = Number(parsed?.card?.size?.riskUsd);
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function buildLive(): Promise<{
+  thesis: GuidedThesis;
+  risk: { equity: number; riskPct: number; riskUsd: number; source: string };
+  stats: ReturnType<typeof aggregateTrackRecord> & { shadowEquity: number; shadowCurve: Array<{ dateKey: string; equity: number }> };
+  history: Array<CallRow & { outcome: GuidedOutcome }>;
+  cotStale: { asof: string | null; ageDays: number | null; stale: boolean };
+}> {
+  const snapshot = await loadSnapshot();
+  const limits = await getRiskLimits();
+  const risk = { equity: limits.equity, riskPct: limits.perTradePct, riskUsd: limits.perTradeAmount };
+
+  const rows = await db.guidedMacroCall
+    .findMany({ orderBy: { createdAt: "desc" }, take: 30 })
+    .catch(() => [] as CallRow[]);
+  const history = await withOutcomes(rows as CallRow[]);
+  const baseStats = aggregateTrackRecord(history.map((h) => ({ outcome: h.outcome })));
+  const shadow = shadowEquityCurve(
+    history.map((h) => ({
+      dateKey: h.dateKey,
+      decision: h.decision,
+      riskUsd: riskUsdOf(h as CallRow & { thesisJson?: string }, limits.perTradeAmount),
+      outcome: h.outcome,
+    })),
+    limits.equity,
+  );
+  const stats = { ...baseStats, shadowEquity: shadow.equity, shadowCurve: shadow.curve };
+
+  const thesis = buildGuidedThesis(snapshot, risk, new Date(), {
+    resolved: baseStats.resolved,
+    hitRatePct: baseStats.hitRatePct,
+  });
+
+  const cotAsofRaw = snapshot?.data_quality?.cot_asof;
+  const cotAsof = typeof cotAsofRaw === "string" && cotAsofRaw ? cotAsofRaw.slice(0, 10) : null;
+  const cotAgeDays = cotAsof ? Math.floor((Date.now() - new Date(cotAsof + "T00:00:00Z").getTime()) / 86400000) : null;
+  return {
+    thesis,
+    risk: { ...risk, source: limits.source },
+    stats,
+    history,
+    cotStale: { asof: cotAsof, ageDays: cotAgeDays, stale: cotAgeDays != null && cotAgeDays > 10 },
+  };
+}
+
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+type CallRow = {
+  id: string;
+  dateKey: string;
+  decision: string;
+  pair: string | null;
+  direction: string | null;
+  confidence: string;
+  entry: number | null;
+  stop: number | null;
+  target: number | null;
+  riskReward: number | null;
+  thesisJson?: string;
+  createdAt: Date;
+};
+
+async function withOutcomes(calls: CallRow[]): Promise<Array<CallRow & { outcome: GuidedOutcome }>> {
+  const tickers = new Set<string>();
+  let earliest: Date | null = null;
+  for (const c of calls) {
+    if (c.pair) tickers.add(`${c.pair.replace("/", "")}=X`);
+    const d = new Date(c.dateKey + "T00:00:00Z");
+    if (!earliest || d < earliest) earliest = d;
+  }
+  let prices: Record<string, Array<{ timestamp: number; close: number }>> = {};
+  if (tickers.size > 0 && earliest) {
+    try {
+      const p1 = new Date(earliest.getTime() - 24 * 60 * 60 * 1000);
+      prices = await fetchYahooMulti([...tickers], { period1: p1, period2: new Date(), interval: "1d" });
+    } catch {
+      prices = {};
+    }
+  }
+  return calls.map((c) => {
+    const ticker = c.pair ? `${c.pair.replace("/", "")}=X` : "";
+    const candles = prices[ticker] ?? [];
+    const outcome = scoreGuidedCall(
+      {
+        dateKey: c.dateKey,
+        decision: c.decision,
+        pair: c.pair,
+        direction: c.direction,
+        entry: c.entry,
+        stop: c.stop,
+        target: c.target,
+        riskReward: c.riskReward,
+      },
+      candles,
+    );
+    return { ...c, outcome };
+  });
+}
+
+export async function GET() {
+  try {
+    const { thesis, risk, stats, history, cotStale } = await buildLive();
+    const key = todayKey();
+    const savedTodayRow = await db.guidedMacroCall.findUnique({ where: { dateKey: key } }).catch(() => null);
+    return NextResponse.json({
+      live: thesis,
+      savedToday: savedTodayRow
+        ? { id: savedTodayRow.id, dateKey: savedTodayRow.dateKey, decision: savedTodayRow.decision, pair: savedTodayRow.pair, direction: savedTodayRow.direction, confidence: savedTodayRow.confidence }
+        : null,
+      history: history.map((h) => ({
+        id: h.id,
+        dateKey: h.dateKey,
+        decision: h.decision,
+        pair: h.pair,
+        direction: h.direction,
+        confidence: h.confidence,
+        entry: h.entry,
+        stop: h.stop,
+        target: h.target,
+        outcome: h.outcome,
+      })),
+      stats,
+      cotStale,
+      riskSettings: risk,
+    });
+  } catch (e: unknown) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : String(e) },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    await requireAdmin();
+  } catch (e) {
+    if (e instanceof UnauthorizedError) {
+      return NextResponse.json({ error: e.message }, { status: e.statusCode });
+    }
+    throw e;
+  }
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous";
+  const rl = rateLimit(`post:guided:${ip}`, 5);
+  if (!rl.ok) {
+    return NextResponse.json({ error: "Rate limit exceeded. Retry shortly." }, { status: 429 });
+  }
+  try {
+    const { thesis } = await buildLive();
+    const key = todayKey();
+    const existing = await db.guidedMacroCall.findUnique({ where: { dateKey: key } });
+    if (existing) {
+      return NextResponse.json({ saved: existing, alreadySaved: true, live: thesis });
+    }
+    const saved = await db.guidedMacroCall.create({
+      data: {
+        dateKey: key,
+        decision: thesis.decision,
+        pair: thesis.card?.pair ?? thesis.candidatePair?.replace(/^(Long|Short)\s+/, "") ?? null,
+        direction: thesis.card?.direction ?? thesis.candidateDirection ?? null,
+        confidence: thesis.confidence,
+        entry: thesis.card?.trigger ?? null,
+        stop: thesis.card?.stop ?? null,
+        target: thesis.card?.target ?? null,
+        riskReward: thesis.card?.riskReward ?? null,
+        thesisJson: JSON.stringify(thesis),
+      },
+    });
+    return NextResponse.json({ saved, alreadySaved: false, live: thesis });
+  } catch (e: unknown) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : String(e) },
+      { status: 500 },
+    );
+  }
+}

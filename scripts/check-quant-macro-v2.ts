@@ -21,7 +21,23 @@ import {
   deoverlapStrategyReturns,
   FRED_PUBLICATION_LAG_DAYS,
   shiftIsoDate,
+  swapDiffDailyFromRates,
 } from "../src/lib/quant-macro/backtest-helpers";
+import {
+  firstReleaseSeries,
+  vintageValueAsOf,
+  type VintageObservation,
+} from "../src/lib/quant-macro/fred-vintage";
+import {
+  expectedChange3m,
+  frontSofrContracts,
+  impliedRatesFromFutures,
+} from "../src/lib/quant-macro/implied-path";
+import {
+  buildVolumeProfile,
+  futuresProfileRead,
+  futuresTickerForPair,
+} from "../src/lib/quant-macro/volume-profile";
 import {
   buildReleaseBranches,
   classifyRelease,
@@ -29,6 +45,19 @@ import {
 } from "../src/lib/quant-macro/pre-trade-sheet";
 import { buildCentralBanks } from "../src/lib/quant-macro/central-banks";
 import { normalizeMacroDataSource } from "../src/lib/quant-macro/data-source";
+import { buildGuidedThesis } from "../src/lib/quant-macro/guided-thesis";
+import { aggregateTrackRecord, capConfidenceByTrackRecord, scoreGuidedCall, shadowEquityCurve } from "../src/lib/quant-macro/guided-outcome";
+import { computeMacroFundamentals } from "../src/lib/quant-macro/composite";
+import { classifyRegime, fitMarkov2State } from "../src/lib/fractal/markov";
+import { getV8Catalog } from "../src/lib/fractal/v8-gallery";
+import { getV2YearRoundCatalog } from "../src/lib/fractal/v2-year-round-gallery";
+import {
+  DIAGNOSTIC_QUESTIONS,
+  MODULE_CHECKS,
+  buildFinalAssessment,
+  diagnosticLevelFor,
+  overallPercent,
+} from "../src/data/socratic-study";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -162,6 +191,212 @@ async function main() {
   check("source: snapshot stays snapshot", normalizeMacroDataSource("snapshot") === "snapshot");
   check("source: live stays live", normalizeMacroDataSource("live") === "live");
   check("source: unknown collapses to sample", normalizeMacroDataSource(undefined) === "sample");
+
+  // 10. Swap accrual (free: policy-rate differential already loaded).
+  const diffDaily = swapDiffDailyFromRates(Array(500).fill(5), Array(500).fill(1));
+  check("swap diff = (5-1)/100/360 per day", approx(diffDaily[0]!, 4 / 100 / 360, 1e-12));
+  const noSwap = deoverlapStrategyReturns(signal, pxRets, 5, 50);
+  const withSwap = deoverlapStrategyReturns(signal, pxRets, 5, 50, BACKTEST_ROUND_TRIP_COST_RETURN, diffDaily);
+  check(
+    "swap accrual adds ~5 days of differential per sampled trade",
+    approx(withSwap.returns[0]! - noSwap.returns[0]!, 5 * (4 / 100 / 360), 1e-9),
+    `${withSwap.returns[0]} vs ${noSwap.returns[0]}`,
+  );
+  const negDiff = swapDiffDailyFromRates(Array(500).fill(1), Array(500).fill(5));
+  const withNegSwap = deoverlapStrategyReturns(signal, pxRets, 5, 50, BACKTEST_ROUND_TRIP_COST_RETURN, negDiff);
+  check("negative differential (paying swap) subtracts", withNegSwap.returns[0]! < noSwap.returns[0]! - 0.0004);
+
+  // 11. Vintage FRED first-release construction (free ALFRED data).
+  const vrows: VintageObservation[] = [
+    { date: "2026-01-01", realtimeStart: "2026-02-15", realtimeEnd: "2026-03-14", value: 100 },
+    { date: "2026-01-01", realtimeStart: "2026-03-15", realtimeEnd: "9999-12-31", value: 101 },
+    { date: "2026-02-01", realtimeStart: "2026-03-12", realtimeEnd: "9999-12-31", value: 102 },
+  ];
+  const firstRel = firstReleaseSeries(vrows);
+  check(
+    "vintage: first-release dates + unrevised values",
+    firstRel.length === 2 && firstRel[0]!.date === "2026-02-15" && firstRel[0]!.value === 100 && firstRel[1]!.value === 102,
+    JSON.stringify(firstRel),
+  );
+  const asOfFeb = vintageValueAsOf(vrows, "2026-02-20");
+  const asOfApr = vintageValueAsOf(vrows, "2026-04-01");
+  check("vintage: as-of Feb knows only Jan first release", asOfFeb?.date === "2026-01-01" && asOfFeb?.value === 100, JSON.stringify(asOfFeb));
+  check("vintage: as-of Apr knows revised Jan + Feb", asOfApr?.date === "2026-02-01" && asOfApr?.value === 102, JSON.stringify(asOfApr));
+
+  // 12. Implied path proxy (free SOFR futures).
+  check("SOFR front contracts mid-Dec", frontSofrContracts(new Date(2026, 11, 14), 3).join(",") === "SR3Z26.CME,SR3H27.CME,SR3M27.CME", frontSofrContracts(new Date(2026, 11, 14), 3).join(","));
+  check("SOFR front rolls after mid-month", frontSofrContracts(new Date(2026, 11, 20), 2)[0] === "SR3H27.CME");
+  check("implied rates = 100 - settlement", approx(impliedRatesFromFutures([96, 95.5])[1]!, 4.5));
+  check("expected 3m change deferred-front", approx(expectedChange3m([4, 4.5])!, 0.5));
+  check("monetary pillar with implied component", approx(scoreMonetaryPillar(0, 0, 0.5), 0.3));
+
+  // 13. Futures volume profile (free Yahoo intraday bars).
+  const profCandles = [
+    ...Array.from({ length: 70 }, () => ({ close: 100, high: 100, low: 100, volume: 10 })),
+    ...Array.from({ length: 15 }, () => ({ close: 90, high: 90, low: 90, volume: 1 })),
+    ...Array.from({ length: 15 }, () => ({ close: 110, high: 110, low: 110, volume: 1 })),
+  ];
+  const profile = buildVolumeProfile(profCandles);
+  check("profile POC near the volume centre", !!profile && profile.poc > 99 && profile.poc < 101 && profile.val <= 100 && profile.vah >= 100, JSON.stringify(profile));
+  check("profile null without volume", buildVolumeProfile(profCandles.map((c) => ({ ...c, volume: 0 }))) === null);
+  const bullCandles = [...profCandles, { close: 130, high: 130, low: 130, volume: 5 }];
+  const readLong = futuresProfileRead(bullCandles, "Long", false, "6E=F");
+  const readLongInv = futuresProfileRead(bullCandles, "Long", true, "6J=F");
+  check("profile above value backs spot long (non-inverted)", readLong?.direction_bias === "with" && readLong.acceptance === "above value", JSON.stringify(readLong?.direction_bias));
+  check("profile above value fights inverted pair long", readLongInv?.direction_bias === "against", JSON.stringify(readLongInv?.direction_bias));
+  check("futures ticker map", futuresTickerForPair("EUR", "USD")?.ticker === "6E=F" && futuresTickerForPair("USD", "JPY")?.invert === true && futuresTickerForPair("EUR", "GBP") === null);
+
+  // 14. Guided thesis builder (pseudo-Level-4): aligned evidence -> guided trade.
+  const ind = (current: number) => ({ current, unit: "%" });
+  const guidedSnapshot: Record<string, unknown> = {
+    timestamp: "2026-12-14 10:00:00 UTC",
+    _source: "live",
+    regime: { regime_label: "RISK_ON", vix: 15, hy_oas: 3.5, spx_chg: 1, gold_chg: 0, data_complete: true },
+    economic_data: {
+      USD: { indicators: { "GDP Growth": ind(3), "CPI YoY": ind(3.5), "Policy Rate": ind(5), "10Y Yield": ind(4.5), Unemployment: ind(4) } },
+      JPY: { indicators: { "GDP Growth": ind(0.5), "CPI YoY": ind(2), "Policy Rate": ind(0), "10Y Yield": ind(1), Unemployment: ind(2.5) } },
+    },
+    central_banks: [
+      { currency: "USD", bias: "HAWKISH" },
+      { currency: "JPY", bias: "DOVISH" },
+    ],
+    implied_path_usd: { expected_change_3m_pp: 0.25 },
+    cot: {
+      USD: { cot_score: 0.4, net_pct: 5, crowded: false },
+      JPY: { cot_score: -0.3, net_pct: -5, crowded: false },
+    },
+    calendar: [{ date: "2026-12-15", time: "08:30", currency: "USD", event: "CPI m/m", importance: "high", forecast: "0.3%", previous: "0.2%", actual: "" }],
+    data_quality: { fred_key_present: true, fred_currencies_live: 8 },
+    best_pairs: [{
+      pair: "Long USD/JPY",
+      score_diff: 30,
+      confidence: "Medium",
+      ticket: {
+        pair: "USD/JPY", direction: "Long", entry: 160, stop: 159, target: 162,
+        risk_reward: 2, lots: 0.1, units: 10000, risk_usd: 100,
+        invalidation: "Exit if price closes through 159.", expires: "2026-12-21",
+        action: "Trade", state: "Continuation", auction_state: "imbalance", auction_reason: "accepted",
+        futures_profile: { ticker: "6J=F", poc: 0.0062, vah: 0.0063, val: 0.0061, acceptance: "below value" },
+      },
+    }],
+  };
+  const guidedNow = new Date("2026-12-14T10:00:00");
+  const guided = buildGuidedThesis(guidedSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: aligned evidence -> guided_trade", guided.decision === "guided_trade" && guided.card?.pair === "USD/JPY", guided.headline);
+  check("guided: confidence High on 7/7 links", guided.confidence === "High" && guided.links.length === 7 && guided.links.every((l) => l.verdict === "supports"), JSON.stringify(guided.links.map((l) => l.verdict)));
+  check("guided: all gates pass", guided.gates.every((g) => g.passed), JSON.stringify(guided.gates.filter((g) => !g.passed)));
+  check("guided: card sizing from journal settings", guided.card?.size.riskUsd === 100 && guided.card?.size.lots === 0.1, JSON.stringify(guided.card?.size));
+  check("guided: sunday checklist has 5 MacroTrench items", guided.sundayChecklist.length === 5 && guided.sundayChecklist[0]!.key === "cb_expectations" && guided.sundayChecklist[4]!.key === "invalidation");
+
+  const guidedSmall = buildGuidedThesis(guidedSnapshot, { equity: 10000, riskPct: 0.5, riskUsd: 50 }, guidedNow);
+  check("guided: sizing scales lots with riskUsd", guidedSmall.card?.size.lots === 0.05 && guidedSmall.card?.size.riskUsd === 50, JSON.stringify(guidedSmall.card?.size));
+
+  const unknownSnapshot = { ...guidedSnapshot, regime: { regime_label: "UNKNOWN", vix: 23, hy_oas: 0, data_complete: false } };
+  const guidedUnknown = buildGuidedThesis(unknownSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: UNKNOWN regime -> stand aside", guidedUnknown.decision === "stand_aside" && guidedUnknown.card === null && guidedUnknown.blockers.includes("data_complete"), guidedUnknown.headline);
+
+  const waitSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  waitSnapshot.best_pairs[0].ticket.action = "Wait";
+  const guidedWait = buildGuidedThesis(waitSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: Wait ticket -> stand aside", guidedWait.decision === "stand_aside" && guidedWait.card === null);
+
+  const nullSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  nullSnapshot.economic_data.USD.indicators["GDP Growth"].current = null;
+  nullSnapshot.economic_data.JPY.indicators["GDP Growth"].current = null;
+  const guidedNull = buildGuidedThesis(nullSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: null fundamentals read unclear, not 0.00%", guidedNull.links.find((l) => l.key === "growth")?.verdict === "unclear" && guidedNull.links.find((l) => l.key === "growth")!.evidence.includes("missing"));
+
+  const fallbackSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  fallbackSnapshot.data_quality = {
+    fred_key_present: false,
+    field_sources: {
+      USD: { current_rate: "fallback", policy_path_3m: "fallback", gdp_yoy: "missing", cpi_yoy: "missing", yield10y: "missing" },
+      JPY: { current_rate: "fallback", policy_path_3m: "fallback", gdp_yoy: "missing", cpi_yoy: "missing", yield10y: "missing" },
+    },
+  };
+  const guidedFallback = buildGuidedThesis(fallbackSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: fallback policy rates never read as evidence", guidedFallback.links.find((l) => l.key === "rates")?.verdict === "unclear" && guidedFallback.links.find((l) => l.key === "growth")?.verdict === "unclear");
+
+  const soonSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  soonSnapshot.calendar = [{ date: "2026-12-14", time: "10:15", currency: "USD", event: "CPI m/m", importance: "high", forecast: "0.3%", previous: "0.2%", actual: "" }];
+  const guidedSoon = buildGuidedThesis(soonSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: release within 30min blocks trade", guidedSoon.decision === "stand_aside" && guidedSoon.blockers.includes("news_window"), JSON.stringify(guidedSoon.blockers));
+
+  // 15. Outcome scoring + track record aggregation.
+  const dayCandles = (closes: number[], startIso = "2026-12-14") =>
+    closes.map((close, i) => ({ timestamp: Date.parse(startIso + "T00:00:00Z") / 1000 + i * 86400, close }));
+  const tradeCall = { dateKey: "2026-12-14", decision: "guided_trade", pair: "USD/JPY", direction: "Long", entry: 160, stop: 159, target: 162, riskReward: 2 };
+  const oTarget = scoreGuidedCall(tradeCall, dayCandles([160.5, 161, 162.5]));
+  check("outcome: target hit = +2R", oTarget.status === "target_hit" && oTarget.rMultiple === 2, JSON.stringify(oTarget));
+  const oStop = scoreGuidedCall(tradeCall, dayCandles([160.2, 158.9]));
+  check("outcome: stopped = -1R", oStop.status === "stopped_out" && oStop.rMultiple === -1, JSON.stringify(oStop));
+  const oOpen = scoreGuidedCall(tradeCall, dayCandles(Array(25).fill(160.5).concat([161])));
+  check("outcome: 20d completion at last close", oOpen.status === "completed_20d" && oOpen.rMultiple === 1, JSON.stringify(oOpen));
+  const oNoTrade = scoreGuidedCall({ ...tradeCall, decision: "stand_aside", pair: null, direction: null, entry: null, stop: null, target: null }, dayCandles([161]));
+  check("outcome: stand-aside = no_trade", oNoTrade.status === "no_trade" && oNoTrade.rMultiple === null);
+  const stats = aggregateTrackRecord([{ outcome: oTarget }, { outcome: oStop }, { outcome: oOpen }, { outcome: oNoTrade }]);
+  check("track record aggregates", stats.calls === 4 && stats.tradeCalls === 3 && stats.resolved === 3 && stats.wins === 2 && approx(stats.hitRatePct!, 66.7, 0.1) && approx(stats.avgR!, 0.67, 0.01), JSON.stringify(stats));
+
+  // 16. Socratic study data integrity (mapped onto the 13 StudyGuide modules).
+  const moduleIds = Object.keys(MODULE_CHECKS).map(Number).sort((x, y) => x - y);
+  check("socratic: checks exist for all 13 modules", moduleIds.length === 13 && moduleIds.every((m, i) => m === i), moduleIds.join(","));
+  check(
+    "socratic: every question well-formed",
+    [...Object.values(MODULE_CHECKS).flat(), ...DIAGNOSTIC_QUESTIONS].every(
+      (qq) => qq.options.length >= 3 && qq.correctIndex >= 0 && qq.correctIndex < qq.options.length && qq.hint.length > 0 && qq.explanation.length > 0,
+    ),
+  );
+  check("socratic: diagnostic has 5 questions", DIAGNOSTIC_QUESTIONS.length === 5);
+  const finalQs = buildFinalAssessment();
+  check("socratic: final covers 13 modules + integrative", finalQs.length === 14 && finalQs.slice(0, 13).every((qq, i) => qq.module === i) && finalQs[13]!.module === -1, finalQs.map((qq) => qq.module).join(","));
+  check("socratic: overall percent maths", overallPercent({ 0: 5, 1: 3 }, 13) === 12);
+  check("socratic: diagnostic seeds level 2 (easy) / 3 (hard)", diagnosticLevelFor(0, true) === 2 && diagnosticLevelFor(5, true) === 3 && diagnosticLevelFor(10, false) === 0);
+
+  // 17. Markov-switching regime probability (fractal fit reused for macro regime).
+  const downRets = Array.from({ length: 300 }, (_, i) => (i % 5 === 0 ? -0.02 : i % 5 === 1 ? -0.004 : 0.001));
+  const downFit = fitMarkov2State(downRets, { minLen: 120 });
+  const downCls = downFit.status === "ok" ? classifyRegime(downFit) : null;
+  check("markov: sustained downtrend reads bear-leaning", !!downCls && downCls.currentBearProb > downCls.currentBullProb, JSON.stringify(downCls));
+  const upRets = Array.from({ length: 300 }, (_, i) => (i % 9 === 0 ? -0.001 : 0.0015 + (i % 4) * 0.0005));
+  const upFit = fitMarkov2State(upRets, { minLen: 120 });
+  const upCls = upFit.status === "ok" ? classifyRegime(upFit) : null;
+  check("markov: sustained uptrend reads bull-leaning", !!upCls && upCls.currentBullProb > upCls.currentBearProb, JSON.stringify(upCls));
+
+  // 18. Nowcast-lite fields from fundamentals.
+  const cpiLevels = Array.from({ length: 36 }, (_, i) => 100 * Math.pow(1.003, i));
+  const gdpLevels = Array.from({ length: 24 }, (_, i) => 100 * Math.pow(1.006, i));
+  const funds = await computeMacroFundamentals({
+    USD: {
+      rate: [{ date: "2026-09-01", value: 4 }, { date: "2026-12-01", value: 4.25 }],
+      cpi: cpiLevels.map((value, i) => ({ date: `2024-${String((i % 12) + 1).padStart(2, "0")}-01`, value })),
+      gdp: gdpLevels.map((value, i) => ({ date: `${2020 + Math.floor(i / 4)}-${String((i % 4) * 3 + 1).padStart(2, "0")}-01`, value })),
+    } } as never);
+  check("nowcast: CPI 3m pace ~0.3%/mo", funds.details.USD?.cpi_mom3_avg != null && Math.abs((funds.details.USD.cpi_mom3_avg as number) - 0.3) < 0.02, JSON.stringify(funds.details.USD));
+  check("nowcast: GDP trend-next present and finite", funds.details.USD?.gdp_yoy_next_trend != null && Number.isFinite(funds.details.USD.gdp_yoy_next_trend as number));
+  check("fundamentals: per-field as-of captured", funds.asOf?.USD?.cpi != null && funds.asOf?.USD?.gdp != null, JSON.stringify(funds.asOf?.USD));
+
+  // 19. Calibration cap + shadow equity.
+  const capped = capConfidenceByTrackRecord("High", { resolved: 20, hitRatePct: 30 });
+  check("calibration: losing record caps High->Medium", capped.confidence === "Medium" && !!capped.reason);
+  check("calibration: thin record never caps", capConfidenceByTrackRecord("High", { resolved: 5, hitRatePct: 0 }).confidence === "High");
+  check("calibration: winning record never upgrades", capConfidenceByTrackRecord("Low", { resolved: 20, hitRatePct: 80 }).confidence === "Low");
+  const guidedCapped = buildGuidedThesis(guidedSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow, { resolved: 20, hitRatePct: 30 });
+  check("guided: track record caps confidence with reason", guidedCapped.confidence === "Medium" && guidedCapped.confidenceReasons.some((r) => r.includes("track record")), `${guidedCapped.confidence} ${guidedCapped.confidenceReasons.join(" | ")}`);
+  check("guided: card carries auction state", guided.card?.auctionState === "imbalance", JSON.stringify(guided.card));
+  const shadow = shadowEquityCurve(
+    [
+      { dateKey: "2026-12-10", decision: "guided_trade", riskUsd: 50, outcome: { status: "target_hit" as const, rMultiple: 2, daysObserved: 4 } },
+      { dateKey: "2026-12-11", decision: "stand_aside", riskUsd: 50, outcome: { status: "no_trade" as const, rMultiple: null, daysObserved: 0 } },
+      { dateKey: "2026-12-12", decision: "guided_trade", riskUsd: 50, outcome: { status: "stopped_out" as const, rMultiple: -1, daysObserved: 2 } },
+    ],
+    10000,
+  );
+  check("shadow equity compounds resolved R only", shadow.equity === 10050 && shadow.resolvedTrades === 2, JSON.stringify(shadow));
+
+  // 20. Fractal catalogs back the new API routes.
+  check("fractal: V8 catalog non-empty", getV8Catalog().length > 0);
+  const v2cat = getV2YearRoundCatalog() as unknown as Record<string, unknown>;
+  check("fractal: V2 catalog has strategies/portfolios", Array.isArray(v2cat.strategies) && Array.isArray(v2cat.portfolios), Object.keys(v2cat).join(","));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

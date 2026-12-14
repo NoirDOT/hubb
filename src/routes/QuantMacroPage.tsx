@@ -31,9 +31,11 @@ const OnchainPanel = d(() => import("@/components/dashboard/OnchainPanel").then(
 const SentimentPanel = d(() => import("@/components/dashboard/SentimentPanel").then(m => ({ default: m.SentimentPanel })));
 const SocialSentimentPanel = d(() => import("@/routes/quantmacro/SocialSentimentPanel").then(m => ({ default: m.SocialSentimentPanel })));
 const StudyGuidePage = d(() => import("@/routes/quantmacro/StudyGuidePage").then(m => ({ default: m.StudyGuidePage })));
+const GuidedBriefPage = d(() => import("@/routes/quantmacro/GuidedBriefPage").then(m => ({ default: m.GuidedBriefPage })));
 
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
+  guided: "Today's Guided Brief",
   regime: "Regime & Sentiment",
   "currency-strength": "Currency Strength",
   cot: "COT Positioning",
@@ -85,6 +87,8 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
 
   function renderSection() {
     switch (section) {
+      case "guided":
+        return <GuidedBriefPage />;
       case "regime":
         return <RegimePage />;
       case "currency-strength":

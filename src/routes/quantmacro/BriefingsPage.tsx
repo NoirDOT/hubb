@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { FollowUpQuestion } from "@/routes/quantmacro/FollowUpQuestion";
+import { AiTrackRecordPanel } from "@/routes/quantmacro/AiTrackRecordPanel";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -191,6 +192,8 @@ export function BriefingsPage() {
           classifies the regime, validates the engine, and synthesizes a directional briefing with concrete trade setups.
         </p>
       </div>
+
+      <AiTrackRecordPanel />
 
       {/* Generate control */}
       <div className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)] mb-5">

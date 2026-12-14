@@ -10,8 +10,8 @@ export { BestPairsPage } from "./BestPairsPage";
 export { PairAnalysisPage } from "./PairAnalysisPage";
 export { FeatureEdgePage } from "./FeatureEdgePage";
 export { FeatureComboPage } from "./FeatureComboPage";
-export { AiAnalysisPage } from "./AiAnalysisPage";
-export { VariantsPage } from "./VariantsPage";
+// AiAnalysisPage / VariantsPage intentionally not exported: BriefingsPage is
+// the single AI-briefing UI (duplicates removed in the all-improvements round).
 export { BriefingsPage } from "./BriefingsPage";
 
 export { FractalRegimesPage } from "./FractalRegimesPage";

@@ -22,6 +22,7 @@
 import { db } from "@/lib/db";
 import { fetchYahooMulti } from "./yahoo-fetch";
 import { fetchFredSeries } from "./fred";
+import { fetchFredFirstReleaseSeries } from "./fred-vintage";
 import { loadCot } from "./cot";
 import { COT_CONTRACTS, FRED_SERIES } from "./constants";
 import { saveMacroRun, updateMacroRun } from "./persist";
@@ -32,6 +33,10 @@ import {
   computeStats,
   computeStrategyReturns,
   deoverlapStrategyReturns,
+  BACKTEST_ROUND_TRIP_COST_RETURN,
+  swapDiffDailyFromRates,
+  probabilisticSharpe,
+  secondHalfSharpe,
   forwardReturns,
   FRED_PUBLICATION_LAG_DAYS,
   shiftIsoDate,
@@ -95,6 +100,7 @@ export interface EdgeBacktestSummaryRow {
   pairs_tested: number;
   pairs_with_edge: number;
   mean_sharpe: number;
+  mean_oos_sharpe: number;
   median_sharpe: number;
   mean_win_rate: number;
   mean_ic: number;
@@ -108,6 +114,8 @@ export interface EdgeBacktestBestPerPair {
   pair: string;
   feature: string;
   sharpe: number;
+  oos_sharpe: number | null;
+  psr: number | null;
   win_rate: number;
   ic: number | null;
   perm_p: number;
@@ -121,6 +129,8 @@ export interface EdgeBacktestTopEdge {
   feature: string;
   hold_days: number;
   sharpe: number;
+  oos_sharpe: number | null;
+  psr: number | null;
   win_rate: number;
   ic: number | null;
   perm_p: number;
@@ -144,6 +154,11 @@ export interface EdgeBacktestRow {
   ic: number | null;
   perm_p: number;
   q_value?: number;
+  /** Second-half (out-of-sample) Sharpe on the de-overlapped series. */
+  oos_sharpe: number | null;
+  oos_n: number;
+  /** Probabilistic Sharpe P(true SR > 0) on the de-overlapped series. */
+  psr: number | null;
   edge: boolean;
 }
 
@@ -185,10 +200,20 @@ async function loadFredDataForBacktest(): Promise<FredDataMap> {
     while (cursor < tasks.length) {
       const i = cursor++;
       const { ccy, factor, sid } = tasks[i]!;
-      const series: FredSeries = await fetchFredSeries(sid, {
-        observationStart: START_DATE,
-        useCache: false, // bypass cache to ensure 2015+ window
-      });
+      // CPI: point-in-time first-release (ALFRED vintage) series when the
+      // free FRED key allows it — removes publication + revision lookahead.
+      // Falls back to the plain series (publication-lag shifted at align).
+      let series: FredSeries = [];
+      if (factor === "cpi") {
+        const vintage = await fetchFredFirstReleaseSeries(sid, { observationStart: START_DATE });
+        if (vintage.length > 24) series = vintage;
+      }
+      if (series.length === 0) {
+        series = await fetchFredSeries(sid, {
+          observationStart: START_DATE,
+          useCache: false, // bypass cache to ensure 2015+ window
+        });
+      }
       if (series.length > 0) {
         data[ccy]![factor] = series;
       }
@@ -604,7 +629,13 @@ function runSingleFeatureBacktest(
   // Overlapping hold-period returns treated as independent daily returns
   // inflate Sharpe/t-stats; sampling every holdDays-th trade fixes that,
   // and the round-trip cost constant stops 1-pip ghosts passing as edges.
-  const deover = deoverlapStrategyReturns(signal, pxRets, holdDays, MIN_OBSERVATIONS);
+  // Swap accrual from policy-rate differential (free FRED data already
+  // loaded): long base earns ~(r_base − r_quote)/360 per day held.
+  const swapDiff = swapDiffDailyFromRates(
+    getFredSeriesAligned(base, "rate", ctx.fredData, ctx.asOfDates),
+    getFredSeriesAligned(quote, "rate", ctx.fredData, ctx.asOfDates),
+  );
+  const deover = deoverlapStrategyReturns(signal, pxRets, holdDays, MIN_OBSERVATIONS, BACKTEST_ROUND_TRIP_COST_RETURN, swapDiff);
   if (deover.returns.length < MIN_OBSERVATIONS) return null;
   const stats = computeStats(deover.returns, { periodsPerYear: 252 / holdDays });
   if (!stats) return null;
@@ -617,8 +648,9 @@ function runSingleFeatureBacktest(
   // Permutation inputs use the de-overlapped chain: lagged positions vs the
   // gross hold-period forward return at those same indices.
   const fwdByIdx = forwardReturns(pxRets, holdDays);
+  const swapSums = forwardReturns(swapDiff, holdDays);
   const permSignal = deover.positions;
-  const permForward = deover.indices.map((idx) => fwdByIdx[idx] ?? 0);
+  const permForward = deover.indices.map((idx) => (fwdByIdx[idx] ?? 0) + (swapSums[idx] ?? 0));
 
   // Permutation test (skip when sharpe <= 0 — no edge possible).
   // Caught in audit-Q2: the old permutationTestSharpe shuffles RETURNS,
@@ -642,7 +674,11 @@ function runSingleFeatureBacktest(
     }
   }
 
-  const edge = perm_p < 0.05 && stats.sharpe > 0.3;
+  // Out-of-sample guard: second chronological half of the de-overlapped
+  // series must also be positive — in-sample-only edges don't count.
+  const oos = secondHalfSharpe(deover.returns, 252 / holdDays);
+  const psr = probabilisticSharpe(deover.returns);
+  const edge = perm_p < 0.05 && stats.sharpe > 0.3 && (oos.sharpe ?? 0) > 0;
 
   return {
     pair,
@@ -650,6 +686,9 @@ function runSingleFeatureBacktest(
     hold_days: holdDays,
     n_obs: stats.n_obs,
     sharpe: stats.sharpe,
+    oos_sharpe: oos.sharpe,
+    oos_n: oos.n,
+    psr,
     win_rate: stats.win_rate,
     cagr: stats.cagr,
     max_dd: stats.max_dd,
@@ -835,7 +874,7 @@ export async function runFeatureEdgeBacktest(opts?: {
     const qValues = benjaminiHochberg(allResults.map((r) => r.perm_p));
     allResults.forEach((row, i) => {
       row.q_value = round(qValues[i]!, 4);
-      row.edge = qValues[i]! < 0.05 && row.sharpe > 0.3;
+      row.edge = qValues[i]! < 0.05 && row.sharpe > 0.3 && (row.oos_sharpe ?? 0) > 0;
     });
     const rawEdgeCount = allResults.filter((r) => r.perm_p < 0.05 && r.sharpe > 0.3).length;
     const correctedEdgeCount = allResults.filter((r) => r.edge).length;
@@ -878,6 +917,9 @@ export async function runFeatureEdgeBacktest(opts?: {
           ic: row.ic,
           permP: row.perm_p,
           qValue: row.q_value,
+          oosSharpe: row.oos_sharpe,
+          oosN: row.oos_n,
+          psr: row.psr,
           edge: row.edge,
           generatedAt: generatedAtDate,
         },
@@ -894,6 +936,9 @@ export async function runFeatureEdgeBacktest(opts?: {
           ic: row.ic,
           permP: row.perm_p,
           qValue: row.q_value,
+          oosSharpe: row.oos_sharpe,
+          oosN: row.oos_n,
+          psr: row.psr,
           edge: row.edge,
           generatedAt: generatedAtDate,
         },
@@ -955,6 +1000,7 @@ function buildSummary(
         pairs_tested: sub.length,
         pairs_with_edge: pairsWithEdge,
         mean_sharpe: round(mean(sharpes), 4),
+        mean_oos_sharpe: round(mean(sub.map((r) => r.oos_sharpe ?? 0)), 4),
         median_sharpe: round(median(sharpes), 3),
         mean_win_rate: round(mean(sub.map((r) => r.win_rate)), 4),
         mean_ic: round(ics.length > 0 ? mean(ics) : 0, 4),
@@ -988,6 +1034,8 @@ function buildBestPerPair(rows: EdgeBacktestRow[]): EdgeBacktestBestPerPair[] {
       pair: r.pair,
       feature: r.feature,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       win_rate: r.win_rate,
       ic: r.ic,
       perm_p: r.perm_p,
@@ -1008,6 +1056,8 @@ function buildTopEdges(rows: EdgeBacktestRow[]): EdgeBacktestTopEdge[] {
       feature: r.feature,
       hold_days: r.hold_days,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       win_rate: r.win_rate,
       ic: r.ic,
       perm_p: r.perm_p,

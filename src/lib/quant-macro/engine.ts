@@ -57,6 +57,8 @@ import {
   saveMacroRun,
   updateMacroRun,
 } from "./persist";
+import { fetchImpliedPathProxy } from "./implied-path";
+import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { maybeNotifyBoth } from "./notifier-discord";
 import type {
   EconomicDataCcy,
@@ -135,6 +137,17 @@ export async function runMacroPipeline(): Promise<{
       `  [COMM] commodity scores: ${JSON.stringify(commodityScores)}`
     );
 
+    // 6b. Implied policy-path proxy (USD, free SOFR futures via Yahoo).
+    // Null is fine — USD monetary then uses realised path + real rate only.
+    const impliedPathUsd = await fetchImpliedPathProxy().catch(() => null);
+    if (impliedPathUsd) {
+      console.log(
+        `  [IMPLIED] USD front ${impliedPathUsd.implied_rates_pct[0]}% → deferred ${impliedPathUsd.implied_rates_pct[1]}% (expected 3m change ${impliedPathUsd.expected_change_3m_pp}pp, proxy)`,
+      );
+    } else {
+      console.log("  [IMPLIED] USD path proxy unavailable this run — using realised path only");
+    }
+
     // 7. Macro fundamentals
     console.log("\n[6] Computing macro fundamentals from FRED...");
     const {
@@ -143,8 +156,11 @@ export async function runMacroPipeline(): Promise<{
       growth_sc,
       details,
       sources: fieldSources,
+      asOf: fieldAsOf,
       warnings: dataWarnings,
-    } = await computeMacroFundamentals(fredData);
+    } = await computeMacroFundamentals(fredData, {
+      usdImpliedPath3m: impliedPathUsd?.expected_change_3m_pp ?? null,
+    });
 
     // 8. Composite
     console.log("\n[7] Building composite scores (5-pillar weighted)...");
@@ -201,6 +217,9 @@ export async function runMacroPipeline(): Promise<{
           ? details[ccy]?.current_rate ?? null
           : null;
     }
+    // Sizing from the journal's own risk settings (DB → env → $10k/0.5%
+    // default), so tickets and the guided card always agree on risk.
+    const riskLimits = await getRiskLimits().catch(() => null);
     const ticketedPairs = await attachPairTickets(bestPairs, {
       attribution: attribution as unknown as Record<string, Record<string, number>>,
       composite,
@@ -209,7 +228,7 @@ export async function runMacroPipeline(): Promise<{
       flowFactors,
       guards,
       previousStates,
-    });
+    }, riskLimits ? { accountEquity: riskLimits.equity, riskPct: riskLimits.perTradePct } : {});
     const ticketCount = ticketedPairs.filter((p) => p.ticket).length;
     console.log(`  [TICKET] ${ticketCount}/${ticketedPairs.length} pairs have a ticket`);
 
@@ -293,11 +312,15 @@ export async function runMacroPipeline(): Promise<{
           Sentiment: 0,
         },
         indicators: {
-          "CPI YoY": { current: d.cpi_yoy ?? 0, unit: "%" },
-          "GDP Growth": { current: d.gdp_yoy ?? 0, unit: "%" },
-          Unemployment: { current: d.unemp ?? 0, unit: "%" },
+          // Missing fundamentals are null ("n/a" in the UI), never 0 — a
+          // fabricated 0.0% CPI/GDP read as real data in every consumer.
+          "CPI YoY": { current: d.cpi_yoy ?? null, unit: "%" },
+          "GDP Growth": { current: d.gdp_yoy ?? null, unit: "%" },
+          Unemployment: { current: d.unemp ?? null, unit: "%" },
           "Policy Rate": { current: d.current_rate ?? 0, unit: "%" },
-          "10Y Yield": { current: d.yield10y ?? 0, unit: "%" },
+          "10Y Yield": { current: d.yield10y ?? null, unit: "%" },
+          "CPI m/m pace": { current: d.cpi_mom3_avg ?? null, unit: "%/mo" },
+          "GDP trend next": { current: d.gdp_yoy_next_trend ?? null, unit: "%" },
           "Policy Path (3M)": {
             current: Math.round((d.policy_path_3m ?? 0) * 1000) / 10,
             unit: "bp",
@@ -317,6 +340,7 @@ export async function runMacroPipeline(): Promise<{
         spx_chg: regime.spx_chg,
         gold_chg: regime.gold_chg,
         data_complete: regime.data_complete ?? true,
+        p_risk_off: regime.p_risk_off ?? null,
       },
       composite,
       attribution,
@@ -338,12 +362,17 @@ export async function runMacroPipeline(): Promise<{
       liquidity: liquidity ?? undefined,
       pair_states: pairStates,
       _cotSource: cotSource,
+      implied_path_usd: impliedPathUsd ?? null,
       data_quality: {
         fred_key_present: fredApiKeyPresent,
         fred_currencies_live: CURRENCIES.filter((c) =>
           Object.values(fieldSources[c] ?? {}).includes("fred")
         ).length,
         field_sources: fieldSources,
+        field_asof: fieldAsOf,
+        cot_asof: cotRecords.length
+          ? cotRecords.reduce((m, r) => (String(r.date).slice(0, 10) > m ? String(r.date).slice(0, 10) : m), "")
+          : undefined,
         pillars:
           "composite: monetary, inflation, growth, sentiment. liquidity is read as a backdrop (free FRED), not in the composite.",
         warnings: dataWarnings,

@@ -59,6 +59,9 @@ export async function getFeatureEdgeResults(): Promise<EdgeBacktestResult | null
     significant: r.significant,
     ic: r.ic,
     perm_p: r.permP,
+    oos_sharpe: r.oosSharpe ?? null,
+    oos_n: r.oosN ?? 0,
+    psr: r.psr ?? null,
     edge: r.edge,
   }));
 
@@ -113,6 +116,7 @@ function buildEdgeSummary(
         pairs_tested: sub.length,
         pairs_with_edge: pairsWithEdge,
         mean_sharpe: round(mean(sharpes), 4),
+        mean_oos_sharpe: round(mean(sub.map((r) => r.oos_sharpe ?? 0)), 4),
         median_sharpe: round(median(sharpes), 3),
         mean_win_rate: round(mean(sub.map((r) => r.win_rate)), 4),
         mean_ic: round(ics.length > 0 ? mean(ics) : 0, 4),
@@ -144,6 +148,8 @@ function buildEdgeBestPerPair(rows: EdgeBacktestRow[]): EdgeBacktestBestPerPair[
       pair: r.pair,
       feature: r.feature,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       win_rate: r.win_rate,
       ic: r.ic,
       perm_p: r.perm_p,
@@ -164,6 +170,8 @@ function buildEdgeTopEdges(rows: EdgeBacktestRow[]): EdgeBacktestTopEdge[] {
       feature: r.feature,
       hold_days: r.hold_days,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       win_rate: r.win_rate,
       ic: r.ic,
       perm_p: r.perm_p,
@@ -202,6 +210,9 @@ export async function getFeatureComboResults(): Promise<ComboBacktestResult | nu
     significant: false,
     ic: r.ic,
     perm_p: r.permP,
+    oos_sharpe: r.oosSharpe ?? null,
+    oos_n: r.oosN ?? 0,
+    psr: r.psr ?? null,
     edge: r.edge,
     beats_single: r.beatsSingle,
     best_single_sharpe: r.bestSingleSharpe,
@@ -241,6 +252,8 @@ export async function getFeatureComboResults(): Promise<ComboBacktestResult | nu
       method: r.method,
       hold_days: r.holdDays,
       sharpe: r.sharpe,
+      oos_sharpe: r.oosSharpe ?? null,
+      psr: r.psr ?? null,
       best_single_sharpe: r.bestSingleSharpe,
       lift: round(r.sharpe - r.bestSingleSharpe, 3),
       ic: r.ic,
@@ -262,6 +275,8 @@ export async function getFeatureComboResults(): Promise<ComboBacktestResult | nu
       method: r.method,
       hold_days: r.holdDays,
       sharpe: r.sharpe,
+      oos_sharpe: r.oosSharpe ?? null,
+      psr: r.psr ?? null,
       best_single_sharpe: r.bestSingleSharpe,
       ic: r.ic,
       perm_p: r.permP,
@@ -350,6 +365,9 @@ export interface PythonEdgePayload {
     significant: boolean;
     ic: number;
     perm_p: number;
+    oos_sharpe?: number | null;
+    oos_n?: number;
+    psr?: number | null;
     edge: boolean;
   }>;
 }
@@ -491,6 +509,9 @@ export async function saveEdgeResult(
           significant: Boolean(row.significant),
           ic: safeNum(row.ic),
           permP: safeNum(row.perm_p),
+          oosSharpe: safeNum((row as any).oos_sharpe),
+          oosN: (row as any).oos_n != null ? Number((row as any).oos_n) : null,
+          psr: safeNum((row as any).psr),
           edge: Boolean(row.edge),
           generatedAt: generatedAtDate,
         },
@@ -506,6 +527,9 @@ export async function saveEdgeResult(
           significant: Boolean(row.significant),
           ic: safeNum(row.ic),
           permP: safeNum(row.perm_p),
+          oosSharpe: safeNum((row as any).oos_sharpe),
+          oosN: (row as any).oos_n != null ? Number((row as any).oos_n) : null,
+          psr: safeNum((row as any).psr),
           edge: Boolean(row.edge),
           generatedAt: generatedAtDate,
         },
@@ -606,6 +630,9 @@ export async function saveComboResult(
           lift: Number(row.lift) || 0,
           ic: Number(row.ic) || 0,
           permP: Number(row.perm_p) || 0,
+          oosSharpe: (row as any).oos_sharpe != null ? Number((row as any).oos_sharpe) : null,
+          oosN: (row as any).oos_n != null ? Number((row as any).oos_n) : null,
+          psr: (row as any).psr != null ? Number((row as any).psr) : null,
           edge: Boolean(row.edge),
           beatsSingle: Boolean(row.beats_single),
           sharpeRiskOn: row.sharpe_risk_on ?? null,
@@ -623,6 +650,9 @@ export async function saveComboResult(
           lift: Number(row.lift) || 0,
           ic: Number(row.ic) || 0,
           permP: Number(row.perm_p) || 0,
+          oosSharpe: (row as any).oos_sharpe != null ? Number((row as any).oos_sharpe) : null,
+          oosN: (row as any).oos_n != null ? Number((row as any).oos_n) : null,
+          psr: (row as any).psr != null ? Number((row as any).psr) : null,
           edge: Boolean(row.edge),
           beatsSingle: Boolean(row.beats_single),
           sharpeRiskOn: row.sharpe_risk_on ?? null,

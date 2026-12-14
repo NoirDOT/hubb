@@ -30,6 +30,10 @@ import {
   computeStats,
   computeStrategyReturns,
   deoverlapStrategyReturns,
+  BACKTEST_ROUND_TRIP_COST_RETURN,
+  swapDiffDailyFromRates,
+  probabilisticSharpe,
+  secondHalfSharpe,
   forwardReturns,
   FRED_PUBLICATION_LAG_DAYS,
   shiftIsoDate,
@@ -60,6 +64,7 @@ import {
   type EdgeBacktestResult,
 } from "./backtest-edge";
 import { fetchFredSeries } from "./fred";
+import { fetchFredFirstReleaseSeries } from "./fred-vintage";
 
 // ─── CONFIG ─────────────────────────────────────────────────────────────────
 const CORR_THRESHOLD = 0.60;
@@ -101,6 +106,9 @@ export interface ComboBacktestRow {
   method: string;
   hold_days: number;
   sharpe: number;
+  oos_sharpe: number | null;
+  oos_n: number;
+  psr: number | null;
   win_rate: number;
   cagr: number;
   max_dd: number;
@@ -128,6 +136,8 @@ export interface ComboBacktestBestPerPair {
   method: string;
   hold_days: number;
   sharpe: number;
+  oos_sharpe: number | null;
+  psr: number | null;
   best_single_sharpe: number;
   lift: number;
   ic: number;
@@ -144,6 +154,8 @@ export interface ComboBacktestTop {
   method: string;
   hold_days: number;
   sharpe: number;
+  oos_sharpe: number | null;
+  psr: number | null;
   best_single_sharpe: number;
   ic: number;
   perm_p: number;
@@ -178,10 +190,19 @@ async function loadFredDataForCombo(): Promise<FredDataMap> {
     while (cursor < tasks.length) {
       const i = cursor++;
       const { ccy, factor, sid } = tasks[i]!;
-      const series: FredSeries = await fetchFredSeries(sid, {
-        observationStart: START_DATE,
-        useCache: false,
-      });
+      // CPI: ALFRED first-release vintage series when available (free),
+      // else plain series with publication-lag alignment downstream.
+      let series: FredSeries = [];
+      if (factor === "cpi") {
+        const vintage = await fetchFredFirstReleaseSeries(sid, { observationStart: START_DATE });
+        if (vintage.length > 24) series = vintage;
+      }
+      if (series.length === 0) {
+        series = await fetchFredSeries(sid, {
+          observationStart: START_DATE,
+          useCache: false,
+        });
+      }
       if (series.length > 0) {
         data[ccy]![factor] = series;
       }
@@ -665,6 +686,12 @@ export async function runFeatureComboBacktest(
 
     console.log(`\n── ${pair} ──────────────────────────────────────────`);
 
+    // Swap accrual from the policy-rate differential (free FRED series).
+    const swapDiff = swapDiffDailyFromRates(
+      getFredSeriesAligned(base, "rate", fredData, asOfFinal),
+      getFredSeriesAligned(quote, "rate", fredData, asOfFinal),
+    );
+
     const matrix = buildSignalMatrix(base, quote, fredData, cotRecords, prices, asOfFinal, ticker);
     if (Object.keys(matrix).length === 0) {
       console.log(`  ⚠ No signals built for ${pair} — skipping`);
@@ -743,7 +770,7 @@ export async function runFeatureComboBacktest(
 
             // De-overlapped, cost-adjusted chain for stats/permutation/regime
             // splits (see deoverlapStrategyReturns in backtest-helpers).
-            const deover = deoverlapStrategyReturns(composite, pxRets, holdDays, MIN_OBS);
+            const deover = deoverlapStrategyReturns(composite, pxRets, holdDays, MIN_OBS, BACKTEST_ROUND_TRIP_COST_RETURN, swapDiff);
             if (deover.returns.length < MIN_OBS) continue;
             const stats = computeStats(deover.returns, { periodsPerYear: 252 / holdDays });
             if (!stats) continue;
@@ -754,7 +781,8 @@ export async function runFeatureComboBacktest(
             const pxRetsAligned = fullIndices.map((idx) => pxRets[idx] ?? 0);
             const icVal = icCombo(compositeAligned, pxRetsAligned);
             const fwdAll = forwardReturns(pxRets, holdDays);
-            const permForward = deover.indices.map((idx) => fwdAll[idx] ?? 0);
+            const swapSums = forwardReturns(swapDiff, holdDays);
+            const permForward = deover.indices.map((idx) => (fwdAll[idx] ?? 0) + (swapSums[idx] ?? 0));
 
             // Permutation test.
             // Caught in audit-Q2: the old permutationTestSharpe shuffles RETURNS,
@@ -773,8 +801,10 @@ export async function runFeatureComboBacktest(
             }
 
             const regStats = regimeConditionalStats(deover.returns, deover.indices, regime);
+            const oos = secondHalfSharpe(deover.returns, 252 / holdDays);
+            const psr = probabilisticSharpe(deover.returns);
 
-            const isEdge = perm_p < 0.05 && stats.sharpe > 0.3;
+            const isEdge = perm_p < 0.05 && stats.sharpe > 0.3 && (oos.sharpe ?? 0) > 0;
             const beatsSingle = stats.sharpe > bestSingleSharpe;
 
             const row: ComboBacktestRow = {
@@ -785,6 +815,9 @@ export async function runFeatureComboBacktest(
               method,
               hold_days: holdDays,
               sharpe: stats.sharpe,
+              oos_sharpe: oos.sharpe,
+              oos_n: oos.n,
+              psr,
               win_rate: stats.win_rate,
               cagr: stats.cagr,
               max_dd: stats.max_dd,
@@ -835,7 +868,7 @@ export async function runFeatureComboBacktest(
     const qValues = benjaminiHochberg(comboResults.map((r) => r.perm_p));
     comboResults.forEach((row, i) => {
       row.q_value = round(qValues[i]!, 4);
-      row.edge = qValues[i]! < 0.05 && row.sharpe > 0.3;
+      row.edge = qValues[i]! < 0.05 && row.sharpe > 0.3 && (row.oos_sharpe ?? 0) > 0;
     });
     const rawEdgeCount = comboResults.filter((r) => r.perm_p < 0.05 && r.sharpe > 0.3).length;
     const correctedEdgeCount = comboResults.filter((r) => r.edge).length;
@@ -876,6 +909,9 @@ export async function runFeatureComboBacktest(
           ic: row.ic,
           permP: row.perm_p,
           qValue: row.q_value,
+          oosSharpe: row.oos_sharpe,
+          oosN: row.oos_n,
+          psr: row.psr,
           edge: row.edge,
           beatsSingle: row.beats_single,
           sharpeRiskOn: row.sharpe_risk_on,
@@ -894,6 +930,9 @@ export async function runFeatureComboBacktest(
           ic: row.ic,
           permP: row.perm_p,
           qValue: row.q_value,
+          oosSharpe: row.oos_sharpe,
+          oosN: row.oos_n,
+          psr: row.psr,
           edge: row.edge,
           beatsSingle: row.beats_single,
           sharpeRiskOn: row.sharpe_risk_on,
@@ -959,6 +998,8 @@ function buildBestPerPair(rows: ComboBacktestRow[]): ComboBacktestBestPerPair[] 
       method: r.method,
       hold_days: r.hold_days,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       best_single_sharpe: r.best_single_sharpe,
       lift: round(r.sharpe - r.best_single_sharpe, 3),
       ic: r.ic,
@@ -982,6 +1023,8 @@ function buildTopCombos(rows: ComboBacktestRow[]): ComboBacktestTop[] {
       method: r.method,
       hold_days: r.hold_days,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       best_single_sharpe: r.best_single_sharpe,
       ic: r.ic,
       perm_p: r.perm_p,

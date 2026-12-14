@@ -12,6 +12,14 @@
     {
       "path": "/api/cron/weekend-review",
       "schedule": "0 16 * * 5"
+    },
+    {
+      "path": "/api/cron/guided-brief",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/health-check",
+      "schedule": "30 12 * * *"
     }
   ]
 }

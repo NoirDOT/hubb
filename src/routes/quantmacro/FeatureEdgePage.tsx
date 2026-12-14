@@ -2,6 +2,12 @@
 import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+
+const FeatureComboPage = dynamic(
+  () => import("./FeatureComboPage").then((m) => m.FeatureComboPage),
+  { ssr: false },
+);
 import { Loader2, Play, RotateCw } from "lucide-react";
 import type { FeatureEdgeResults } from "@/types/quant-macro";
 import { cn } from "@/lib/utils";
@@ -126,6 +132,7 @@ export function FeatureEdgePage() {
   const [showFullSummary, setShowFullSummary] = useState(false);
   const [running, setRunning] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [tab, setTab] = useState<"edge" | "combo">("edge");
 
   const loadData = useCallback(async () => {
     setLoadingData(true);
@@ -302,6 +309,28 @@ export function FeatureEdgePage() {
         </div>
       </div>
 
+      {/* Tabs: single-feature edges vs combinations (combos build on edge results) */}
+      <div className="flex gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => setTab("edge")}
+          className={cn("text-xs uppercase tracking-wider px-3 py-1.5 border", tab === "edge" ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground")}
+        >
+          Single features
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("combo")}
+          className={cn("text-xs uppercase tracking-wider px-3 py-1.5 border", tab === "combo" ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground")}
+        >
+          Combinations
+        </button>
+      </div>
+
+      {tab === "combo" ? (
+        <FeatureComboPage />
+      ) : (
+      <>
       {/* Toast */}
       {toast && (
         <div
@@ -535,6 +564,8 @@ export function FeatureEdgePage() {
       <p className="text-[11px] text-muted-foreground border-t border-border pt-3">
         Generated at {data.generated_at} · Walk-forward backtest (signal lagged 1d, no lookahead)
       </p>
+      </>
+      )}
     </div>
   );
 }

@@ -30,6 +30,14 @@ export interface MacroData {
     string,
     { state: 'Continuation' | 'Ranging' | 'Reversal Risk'; pending?: { state: string; count: number } }
   >;
+  /** USD implied policy path proxy from SOFR futures (free, delayed). */
+  implied_path_usd?: {
+    source: string;
+    contracts: string[];
+    implied_rates_pct: number[];
+    expected_change_3m_pp: number | null;
+    asof: string;
+  } | null;
   _source?: string;
   _generatedAt?: string; // ISO timestamp of when the DB row was last written
   _empty?: boolean;
@@ -42,6 +50,10 @@ export interface MacroDataQuality {
   fred_currencies_live: number;
   /** Per currency, per field: "fred" | "fallback" | "missing". */
   field_sources?: Record<string, Record<string, string>>;
+  /** Latest FRED observation date per currency × factor. */
+  field_asof?: Record<string, Record<string, string>>;
+  /** Latest COT record date in the snapshot (YYYY-MM-DD). */
+  cot_asof?: string;
   /** Which pillars the composite uses. */
   pillars?: string;
   /** Plain-text warnings about stale or missing inputs. */
@@ -65,6 +77,8 @@ export interface MacroRegime {
   gold_chg?: number;
   /** False ⇒ label is UNKNOWN because VIX/HY inputs were missing. */
   data_complete?: boolean;
+  /** Markov-switching bear probability on SPX daily returns (0–1). */
+  p_risk_off?: number | null;
   confidence?: number;
   startDate?: string;
   endDate?: string;
@@ -130,6 +144,14 @@ export interface PairTicket {
   /** Daily-close auction acceptance verdict (imbalance/balance/failed/unknown). */
   auction_state?: string;
   auction_reason?: string;
+  /** Free futures volume profile (Yahoo intraday, front contract) when available. */
+  futures_profile?: {
+    ticker: string;
+    poc: number;
+    vah: number;
+    val: number;
+    acceptance: string;
+  } | null;
 }
 
 export interface FlowLeg {
@@ -197,6 +219,7 @@ export interface Regime {
   gold_chg?: number;
   hy_oas?: number;
   data_complete?: boolean;
+  p_risk_off?: number | null;
 }
 
 export interface NewsItem {
