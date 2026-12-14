@@ -37,7 +37,9 @@ export async function GET(
       );
     }
 
-    // Always generate synthetic data as fallback (this always works)
+    // Generate the synthetic scaffold (meta/events base) — used ONLY to
+    // structure the real-data response. Synthetic candles are never served:
+    // replay is real-or-unavailable (see below).
     let syntheticData;
     try {
       syntheticData = generatePlayback(trade, timeframe);
@@ -251,30 +253,35 @@ export async function GET(
         return NextResponse.json(responseWithRealData);
       }
 
-      // Real data not available - return synthetic with note
-      console.log(`[Playback] ⚠️ Using synthetic data: ${enriched.error}`);
-      
-      return NextResponse.json({
-        ...syntheticData,
-        _meta: {
-          source: "synthetic" as const,
+      // Real data not available — say so. Never serve simulated candles
+      // as if they were the trade's price history.
+      console.log(`[Playback] ⚠️ No real data: ${enriched.error}`);
+
+      return NextResponse.json(
+        {
+          error: "No real price history available for this trade and timeframe",
+          code: "NO_REAL_DATA",
+          symbol: trade.symbol,
+          timeframe,
           reason: enriched.error || "Market data unavailable",
-          fallback: true,
-        }
-      });
+        },
+        { status: 404 },
+      );
 
     } catch (marketError) {
-      // Error fetching real data - return synthetic only
-      console.warn(`[Playback] Market data fetch failed, using synthetic:`, marketError);
-      
-      return NextResponse.json({
-        ...syntheticData,
-        _meta: {
-          source: "synthetic" as const,
+      // Error fetching real data — same honest unavailable response.
+      console.warn(`[Playback] Market data fetch failed:`, marketError);
+
+      return NextResponse.json(
+        {
+          error: "No real price history available for this trade and timeframe",
+          code: "NO_REAL_DATA",
+          symbol: trade.symbol,
+          timeframe,
           reason: marketError instanceof Error ? marketError.message : "Market data unavailable",
-          fallback: true,
-        }
-      });
+        },
+        { status: 404 },
+      );
     }
 
   } catch (error) {

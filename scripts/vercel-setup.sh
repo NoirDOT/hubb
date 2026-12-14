@@ -55,5 +55,5 @@ DATABASE_URL="$PUSH_URL" DIRECT_URL="$PUSH_URL" bunx prisma db push --accept-dat
   echo "[vercel:setup] ⚠ prisma db push failed (tables may already exist or DB unreachable)."
   echo "[vercel:setup]   Build will continue. If the app errors at runtime, run:"
   echo "[vercel:setup]     curl -X POST <your-url>/api/edgelog/seed-process"
-  echo "[vercel:setup]     curl -X POST <your-url>/api/quant-macro/seed-macro"
+  echo "[vercel:setup]     curl -X POST <your-url>/api/quant-macro/run-macro"
 }

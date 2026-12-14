@@ -39,6 +39,7 @@ interface GuidedResponse {
     shadowCurve?: Array<{ dateKey: string; equity: number }>;
   };
   cotStale?: { asof: string | null; ageDays: number | null; stale: boolean };
+  snapshotInfo?: { at: string | null; source: string; ageHours: number | null; stale: boolean };
   riskSettings: { equity: number; riskPct: number; riskUsd: number; source: string };
 }
 
@@ -250,10 +251,19 @@ export function GuidedBriefPage() {
         </p>
       </div>
 
+      {data.snapshotInfo?.stale && (
+        <div className="border border-red-500/50 bg-red-500/5 p-3 mb-4 text-xs text-foreground">
+          ⚠️ Macro data is stale — snapshot from {data.snapshotInfo.at ?? "unknown"} ({data.snapshotInfo.source} source
+          {data.snapshotInfo.ageHours != null ? `, ${data.snapshotInfo.ageHours}h old` : ""}). The daily refresh may have failed;
+          treat today&apos;s levels with caution. A health alert fires automatically when this happens.
+        </div>
+      )}
+
       {data.cotStale?.stale && (
         <div className="border border-amber-500/50 bg-amber-500/5 p-3 mb-4 text-xs text-foreground">
-          COT positioning data is {data.cotStale.ageDays} days old (as of {data.cotStale.asof ?? "unknown"}) — upload the latest CSV on the{" "}
-          <a className="underline" href="?project=quantmacro&section=cot">COT Positioning page</a> so positioning evidence stays current.
+          COT positioning data is {data.cotStale.ageDays} days old (as of {data.cotStale.asof ?? "unknown"}) — the automatic
+          fetch failed this cycle. You can upload the latest CSV on the{" "}
+          <a className="underline" href="?project=quantmacro&section=cot">COT Positioning page</a> as an override.
         </div>
       )}
 

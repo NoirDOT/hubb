@@ -5,7 +5,7 @@ import {
   Play, Pause, SkipBack, SkipForward, Rewind, FastForward,
   ChevronLeft, ChevronRight, Trophy, TrendingDown, Target,
   Activity, Clock, Zap, Bookmark, BarChart3, ArrowRight,
-  ZoomIn, ZoomOut, Maximize2, MousePointer2, Move,
+  ZoomIn, ZoomOut, Maximize2, MousePointer2, Move, AlertTriangle,
 } from "lucide-react";
 import { CandleChart } from "@/components/edgelog/trade/candle-chart";
 import type { PlaybackData, PlaybackEvent } from "@/lib/playback";
@@ -61,6 +61,8 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
   const [selectedId, setSelectedId] = useState<string | null>(initialTradeId ?? null);
   const [data, setData] = useState<PlaybackData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
@@ -121,9 +123,18 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
       setLoading(true);
       setPlaying(false);
       setData(null); // Clear previous data while loading
+      setLoadError(null);
       try {
         const r = await fetch(`/api/edgelog/trades/${selectedId}/playback?timeframe=${timeframe}`);
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        if (!r.ok) {
+          const errText = await r.text().catch(() => "");
+          let msg = `HTTP ${r.status}`;
+          try {
+            const ej = JSON.parse(errText);
+            msg = ej?.error ? `${ej.error}${ej?.reason ? ` — ${ej.reason}` : ""}` : msg;
+          } catch { /* keep HTTP status message */ }
+          throw new Error(msg);
+        }
         
         // Check if response has content before parsing JSON
         const text = await r.text();
@@ -150,13 +161,16 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
         setCurrent(j.meta?.entryIndex ?? 0);
       } catch (e) {
         console.error('[Playback] Load error:', e);
-        if (!cancelled) setData(null);
+        if (!cancelled) {
+          setData(null);
+          setLoadError(e instanceof Error ? e.message : "Failed to load replay");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedId, timeframe]);
+  }, [selectedId, timeframe, retryNonce]);
 
   // Playback loop
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -328,7 +342,47 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
         <div className="space-y-4 min-w-0">
           {/* Chart Card */}
           <div className="edgelog-card p-3 md:p-4">
-            {loading || !data ? (
+            {loading ? (
+              <div className="h-[460px] flex items-center justify-center text-[var(--text-3)]">
+                <div className="text-center"><div className="skeleton w-full h-[460px]" /></div>
+              </div>
+            ) : loadError ? (
+              <div className="h-[460px] flex items-center justify-center">
+                <div className="text-center max-w-md px-4">
+                  <AlertTriangle className="w-8 h-8 mx-auto mb-3 text-amber-500" />
+                  <div className="text-[15px] font-semibold tracking-tight mb-1" style={{ fontFamily: "var(--font-newsreader)" }}>
+                    No real price history for this trade
+                  </div>
+                  <p className="text-[12px] text-[var(--text-3)] mb-4">
+                    {loadError}. Replay only serves real market bars — it never fabricates candles.
+                    Try a different timeframe (Daily usually reaches furthest back), or retry if the provider is temporarily unavailable.
+                  </p>
+                  <div className="flex items-center justify-center gap-1.5 mb-4 flex-wrap">
+                    {TIMEFRAMES.map(tf => {
+                      const available = !selectedTrade || isRealTimeframeAvailable(tf.value, selectedTrade.openTime);
+                      return (
+                        <button
+                          key={tf.value}
+                          disabled={!available}
+                          onClick={() => setTimeframe(tf.value)}
+                          className={`px-2.5 py-1.5 edgelog-card text-[11px] font-serif font-semibold transition ${
+                            timeframe === tf.value ? "text-[var(--green)]" : "text-[var(--text-2)]"
+                          } ${!available ? "opacity-40 cursor-not-allowed" : "hover:border-[var(--rule)]"}`}
+                        >
+                          {tf.value}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    onClick={() => setRetryNonce(n => n + 1)}
+                    className="edgelog-card px-3 py-2 text-[12px] hover:border-[var(--rule)] transition"
+                  >
+                    Retry
+                  </button>
+                </div>
+              </div>
+            ) : !data ? (
               <div className="h-[460px] flex items-center justify-center text-[var(--text-3)]">
                 <div className="text-center"><div className="skeleton w-full h-[460px]" /></div>
               </div>
