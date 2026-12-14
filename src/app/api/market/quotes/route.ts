@@ -231,7 +231,11 @@ export async function GET() {
         // Let the browser and the edge cache briefly, so a second tab or a
         // reload does not start a new function run. stale-while-revalidate
         // lets the CDN answer at once and refresh in the background.
+        // The two CDN-* headers are what Vercel reads for its own cache, so
+        // the CDN keeps the answer even when the route is dynamic.
         "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
+        "CDN-Cache-Control": "max-age=60, stale-while-revalidate=300",
+        "Vercel-CDN-Cache-Control": "max-age=60, stale-while-revalidate=300",
       },
     });
   } catch (err) {
