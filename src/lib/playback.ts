@@ -61,6 +61,11 @@ export interface PlaybackData {
     volatility: number;
     entryPrice: number;
     exitPrice: number;
+    /** Broker-logged fills. entryPrice/exitPrice are the chart-line prices,
+     *  which equal the logged fills when they're on the same scale. */
+    loggedEntryPrice?: number;
+    loggedExitPrice?: number | null;
+    fillAnchored?: boolean;
     slPrice: number | null;
     tpPrice: number | null;
     direction: "buy" | "sell";
@@ -78,9 +83,37 @@ const TF_MAP: Record<string, { label: string; seconds: number }> = {
   M15: { label: "15m", seconds: 900 },
   M30: { label: "30m", seconds: 1800 },
   H1:  { label: "1h",  seconds: 3600 },
-  H4:  { label: "4h",  seconds: 14400 },
+  // Yahoo has no 4h interval: H4 requests are served as daily bars, so
+  // they are labelled 1d (86400s), never "4h". Kept for API compatibility.
+  H4:  { label: "1d",  seconds: 86400 },
   D1:  { label: "1d",  seconds: 86400 },
 };
+
+/** Days Yahoo Finance retains bars per timeframe. Older trades have no
+ *  real bars at that timeframe and fall back to simulated candles. */
+export const TF_RETENTION_DAYS: Record<string, number> = {
+  M1: 7,
+  M5: 60,
+  M15: 60,
+  M30: 60,
+  H1: 730,
+  H4: 3650, // served as daily bars
+  D1: 3650,
+  W1: 3650,
+};
+
+/** True when Yahoo still holds real bars for a trade opened at openTime. */
+export function isRealTimeframeAvailable(
+  timeframe: string,
+  openTime: Date | string,
+  nowMs: number = Date.now(),
+): boolean {
+  const days = TF_RETENTION_DAYS[timeframe.toUpperCase()];
+  if (days == null) return true;
+  const openMs = new Date(openTime).getTime();
+  if (Number.isNaN(openMs)) return true;
+  return openMs >= nowMs - days * 24 * 60 * 60 * 1000;
+}
 
 // ─── Deterministic PRNG ─────────────────────────────────────────
 
@@ -156,7 +189,7 @@ function chooseTimeframe(durationMinutes: number): { label: string; seconds: num
   if (durationMinutes <= 240)  return { label: "5m",  seconds: 300 };
   if (durationMinutes <= 720)  return { label: "15m", seconds: 900 };
   if (durationMinutes <= 1440) return { label: "1h",  seconds: 3600 };
-  if (durationMinutes <= 4320) return { label: "4h",  seconds: 14400 };
+  if (durationMinutes <= 4320) return { label: "1d",  seconds: 86400 };
   return { label: "1d", seconds: 86400 };
 }
 
@@ -814,7 +847,7 @@ export function generatePlaybackFromRealData(
     900: "15m",
     1800: "30m",
     3600: "1h",
-    14400: "4h",
+    14400: "1d", // no 4h bars exist; daily bars are what gets served
     86400: "1d",
   };
   const tfLabel = tfMap[Math.round(avgInterval / 1000) * 1000] || `${Math.round(avgInterval / 60000)}m`;

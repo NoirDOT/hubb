@@ -9,17 +9,22 @@ import {
 } from "lucide-react";
 import { CandleChart } from "@/components/edgelog/trade/candle-chart";
 import type { PlaybackData, PlaybackEvent } from "@/lib/playback";
-import { fmtPrice, fmtTime, fmtClock } from "@/lib/playback";
+import {
+  fmtPrice, fmtTime, fmtClock,
+  isRealTimeframeAvailable, TF_RETENTION_DAYS,
+} from "@/lib/playback";
 
 /* ── Timeframe options ──────────────────────────────────────── */
 
+// No H4 option: Yahoo has no 4h bars, so "H4" was silently daily candles
+// mislabelled as 4-hour. Daily replays live under D1 (the API still maps
+// legacy H4 requests to 1d honestly).
 const TIMEFRAMES = [
   { value: "M1",  label: "1 min" },
   { value: "M5",  label: "5 min" },
   { value: "M15", label: "15 min" },
   { value: "M30", label: "30 min" },
   { value: "H1",  label: "1 hour" },
-  { value: "H4",  label: "4 hour" },
   { value: "D1",  label: "Daily" },
 ] as const;
 
@@ -214,6 +219,30 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
     return data.events.find(e => e.index === current) || null;
   }, [data, current]);
 
+  // Selected trade's times (list item first, loaded trade as fallback) —
+  // drives which timeframes Yahoo can still serve real bars for.
+  const selectedTrade = useMemo(() => {
+    const fromList = tradeList.find(t => t.id === selectedId);
+    if (fromList) return fromList;
+    if (data) {
+      return {
+        openTime: data.trade.openTime as unknown as string,
+        closeTime: data.trade.closeTime as unknown as string | null,
+      };
+    }
+    return undefined;
+  }, [tradeList, selectedId, data]);
+
+  // If the current timeframe has no real bars at this trade's age, jump
+  // to the best available one (H1 preferred, then Daily).
+  useEffect(() => {
+    if (!selectedTrade) return;
+    if (isRealTimeframeAvailable(timeframe, selectedTrade.openTime)) return;
+    const preference: Timeframe[] = ["H1", "D1", "M30", "M15", "M5", "M1"];
+    const fallback = preference.find(v => isRealTimeframeAvailable(v, selectedTrade.openTime));
+    if (fallback) setTimeframe(fallback);
+  }, [selectedTrade, timeframe]);
+
   const goPrevTrade = useCallback(() => {
     if (!selectedId || !filteredList.length) return;
     const idx = filteredList.findIndex(t => t.id === selectedId);
@@ -334,15 +363,18 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                   <div className="flex items-center gap-3 text-[12px]">
                     <div className="text-right">
                       <div className="label-mono">Entry</div>
-                      <div className="font-serif font-semibold text-[var(--gold)]">
-                        {fmtPrice(data.meta.entryPrice, data.meta.pipSize)}
+                      <div className="font-serif font-semibold text-[var(--gold)]"
+                        title={data.meta.fillAnchored === false
+                          ? "Logged fill is on a different scale — chart line uses the market price"
+                          : "Your logged fill price"}>
+                        {fmtPrice(data.meta.loggedEntryPrice ?? data.meta.entryPrice, data.meta.pipSize)}
                       </div>
                     </div>
                     <ArrowRight className="w-3 h-3 text-[var(--text-3)]" />
                     <div className="text-right">
                       <div className="label-mono">Exit</div>
                       <div className={`font-serif font-semibold ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
-                        {fmtPrice(data.meta.exitPrice, data.meta.pipSize)}
+                        {fmtPrice(data.meta.loggedExitPrice ?? data.meta.exitPrice, data.meta.pipSize)}
                       </div>
                     </div>
                     <div className="text-right pl-3 border-l border-[var(--rule)]">
@@ -426,19 +458,27 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                           <div className="px-3 py-1.5 text-[9px] font-serif text-[var(--text-3)] uppercase tracking-wider border-b border-[var(--rule)]">
                             Timeframe
                           </div>
-                          {TIMEFRAMES.map(tf => (
-                            <button
-                              key={tf.value}
-                              onClick={() => { setTimeframe(tf.value); setTfOpen(false); }}
-                              className={`block w-full px-3 py-2 text-[11px] font-serif text-left hover:bg-[var(--bg-4)] transition ${
-                                timeframe === tf.value
-                                  ? "text-[var(--green)] font-semibold bg-[var(--green-soft)]"
-                                  : "text-[var(--text-2)]"
-                              }`}
-                            >
-                              {tf.value} <span className="text-[var(--text-3)] ml-1">{tf.label}</span>
-                            </button>
-                          ))}
+                          {TIMEFRAMES.map(tf => {
+                            const available = !selectedTrade || isRealTimeframeAvailable(tf.value, selectedTrade.openTime);
+                            const days = TF_RETENTION_DAYS[tf.value];
+                            return (
+                              <button
+                                key={tf.value}
+                                disabled={!available}
+                                title={available ? tf.label : `No real ${tf.label} bars for a trade this old (Yahoo keeps ~${days} days)`}
+                                onClick={() => { setTimeframe(tf.value); setTfOpen(false); }}
+                                className={`block w-full px-3 py-2 text-[11px] font-serif text-left transition ${
+                                  !available
+                                    ? "opacity-40 cursor-not-allowed text-[var(--text-3)]"
+                                    : timeframe === tf.value
+                                      ? "text-[var(--green)] font-semibold bg-[var(--green-soft)] hover:bg-[var(--bg-4)]"
+                                      : "text-[var(--text-2)] hover:bg-[var(--bg-4)]"
+                                }`}
+                              >
+                                {tf.value} <span className="text-[var(--text-3)] ml-1">{available ? tf.label : "no real data"}</span>
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -673,10 +713,10 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                 <div className="pt-2 border-t border-[var(--rule)]">
                   <div className="label-mono mb-1.5">Open → Close</div>
                   <div className="font-serif text-[11px] text-[var(--text-2)]">
-                    {fmtPrice(data.meta.entryPrice, data.meta.pipSize)} → {fmtPrice(data.meta.exitPrice, data.meta.pipSize)}
+                    {fmtPrice(data.meta.loggedEntryPrice ?? data.meta.entryPrice, data.meta.pipSize)} → {fmtPrice(data.meta.loggedExitPrice ?? data.meta.exitPrice, data.meta.pipSize)}
                     <span className={`ml-2 ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
-                      ({((data.meta.exitPrice - data.meta.entryPrice) * (data.meta.direction === "buy" ? 1 : -1) >= 0 ? "+" : "")}
-                      {((data.meta.exitPrice - data.meta.entryPrice) * (data.meta.direction === "buy" ? 1 : -1)).toFixed(data.meta.pipSize >= 1 ? 2 : data.meta.pipSize >= 0.01 ? 3 : 5)})
+                      ({(((data.meta.loggedExitPrice ?? data.meta.exitPrice) - (data.meta.loggedEntryPrice ?? data.meta.entryPrice)) * (data.meta.direction === "buy" ? 1 : -1) >= 0 ? "+" : "")}
+                      {(((data.meta.loggedExitPrice ?? data.meta.exitPrice) - (data.meta.loggedEntryPrice ?? data.meta.entryPrice)) * (data.meta.direction === "buy" ? 1 : -1)).toFixed(data.meta.pipSize >= 1 ? 2 : data.meta.pipSize >= 0.01 ? 3 : 5)})
                     </span>
                   </div>
                 </div>

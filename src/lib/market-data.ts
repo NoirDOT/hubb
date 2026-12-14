@@ -111,7 +111,7 @@ export const TIMEFRAME_MAP: Record<string, TFConfig> = {
   "M30": { yahooInterval: "30m", label: "30m", seconds: 1800,  maxRangeDays: 60 },
   "H1":  { yahooInterval: "1h",  label: "1h",  seconds: 3600,  maxRangeDays: 730 },
   "H2":  { yahooInterval: "2h",  label: "2h",  seconds: 7200,  maxRangeDays: 730 },
-  "H4":  { yahooInterval: "1d",  label: "4h",  seconds: 14400, maxRangeDays: 730 }, // Fallback to daily
+  "H4":  { yahooInterval: "1d",  label: "1d",  seconds: 86400, maxRangeDays: 1825 }, // Yahoo has no 4h interval: served + labelled as daily bars
   "D1":  { yahooInterval: "1d",  label: "1d",  seconds: 86400, maxRangeDays: 1825 },
   "W1":  { yahooInterval: "1wk", label: "1wk", seconds: 604800, maxRangeDays: 3650 },
 };

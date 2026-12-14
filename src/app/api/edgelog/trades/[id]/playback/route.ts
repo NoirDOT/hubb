@@ -74,6 +74,46 @@ export async function GET(
           index: i,
         }));
 
+        // ── Anchor chart lines to the logged fills ──
+        // When the broker fill sits on the same price scale as the market
+        // candles (within 5%), the entry/exit lines use the exact logged
+        // prices and the entry/exit candles' open/close are adjusted to
+        // include them. When the fill is on a wildly different scale
+        // (bad symbol mapping), using it would crush every candle to a
+        // 1px line, so the market price stays on the chart and the logged
+        // fill is still reported separately (loggedEntryPrice etc.).
+        const entryIdx = Math.min(enriched.entryIndex, realCandles.length - 1);
+        const exitIdx = Math.min(enriched.exitIndex, realCandles.length - 1);
+        const realEntryOpen = realCandles[entryIdx]?.o;
+        const realExitClose = realCandles[exitIdx]?.c;
+        const withinScale = (
+          logged: number | null | undefined,
+          market: number | undefined,
+        ) =>
+          logged != null &&
+          market != null &&
+          market !== 0 &&
+          Math.abs(logged - market) / Math.abs(market) < 0.05;
+        const entryAnchored = withinScale(trade.openPrice, realEntryOpen);
+        const exitAnchored =
+          trade.closePrice != null && withinScale(trade.closePrice, realExitClose);
+        const anchoredEntryPrice = entryAnchored
+          ? trade.openPrice
+          : realEntryOpen ?? syntheticData.meta.entryPrice;
+        const anchoredExitPrice = exitAnchored
+          ? (trade.closePrice as number)
+          : realExitClose ?? syntheticData.meta.exitPrice;
+        if (entryAnchored && realCandles[entryIdx]) {
+          realCandles[entryIdx].o = anchoredEntryPrice;
+          realCandles[entryIdx].h = Math.max(realCandles[entryIdx].h, anchoredEntryPrice);
+          realCandles[entryIdx].l = Math.min(realCandles[entryIdx].l, anchoredEntryPrice);
+        }
+        if (exitAnchored && realCandles[exitIdx]) {
+          realCandles[exitIdx].c = anchoredExitPrice;
+          realCandles[exitIdx].h = Math.max(realCandles[exitIdx].h, anchoredExitPrice);
+          realCandles[exitIdx].l = Math.min(realCandles[exitIdx].l, anchoredExitPrice);
+        }
+
         // Build response with real data merged into the synthetic structure
         const responseWithRealData = {
           ...syntheticData,
@@ -82,28 +122,31 @@ export async function GET(
           meta: {
             ...syntheticData.meta,
             // Update indices to match real data
-            entryIndex: Math.min(enriched.entryIndex, realCandles.length - 1),
-            exitIndex: Math.min(enriched.exitIndex, realCandles.length - 1),
-            // FIX: override entryPrice/exitPrice with the actual candle prices
-            // at entry/exit indices. The trade's openPrice may be from a different
-            // data source (e.g. broker at 0.098 vs Yahoo at 1.16) — without this
-            // override the chart's y-scale includes both scales and all candles
-            // render as 1px-tall lines.
-            entryPrice: realCandles[Math.min(enriched.entryIndex, realCandles.length - 1)]?.o ?? syntheticData.meta.entryPrice,
-            exitPrice: realCandles[Math.min(enriched.exitIndex, realCandles.length - 1)]?.c ?? syntheticData.meta.exitPrice,
+            entryIndex: entryIdx,
+            exitIndex: exitIdx,
+            // H4 is served as daily bars — never claim 4h in meta.
+            timeframe: timeframe === "H4" ? "1d" : syntheticData.meta.timeframe,
+            timeframeSeconds:
+              timeframe === "H4" ? 86400 : syntheticData.meta.timeframeSeconds,
+            // Chart-line prices: the exact logged fills when they're on
+            // the same scale as the candles, else the market candle price
+            // (see anchoring block above).
+            entryPrice: anchoredEntryPrice,
+            exitPrice: anchoredExitPrice,
+            loggedEntryPrice: trade.openPrice,
+            loggedExitPrice: trade.closePrice ?? null,
+            fillAnchored: entryAnchored,
             // FIX: drop slPrice/tpPrice when they're >20% away from the real
             // entry price (clearly from a different price scale). This prevents
             // the chart y-scale from being compressed by invalid SL/TP values.
             slPrice: (() => {
-              const realEntry = realCandles[Math.min(enriched.entryIndex, realCandles.length - 1)]?.o;
               const sl = syntheticData.meta.slPrice;
-              if (realEntry != null && sl != null && Math.abs(sl - realEntry) / realEntry < 0.2) return sl;
+              if (sl != null && Math.abs(sl - anchoredEntryPrice) / anchoredEntryPrice < 0.2) return sl;
               return undefined;
             })(),
             tpPrice: (() => {
-              const realEntry = realCandles[Math.min(enriched.entryIndex, realCandles.length - 1)]?.o;
               const tp = syntheticData.meta.tpPrice;
-              if (realEntry != null && tp != null && Math.abs(tp - realEntry) / realEntry < 0.2) return tp;
+              if (tp != null && Math.abs(tp - anchoredEntryPrice) / anchoredEntryPrice < 0.2) return tp;
               return undefined;
             })(),
             // Mark that this is real data
@@ -113,12 +156,21 @@ export async function GET(
             currency: enriched.marketData.currency,
             totalRealCandles: realCandles.length,
           },
+          // Entry/exit events point at the real-candle indices and the
+          // anchored (logged-fill) prices, not the synthetic timeline.
+          events: syntheticData.events.map((e) => {
+            if (e.type === "entry") return { ...e, index: entryIdx, price: anchoredEntryPrice };
+            if (e.type === "exit") return { ...e, index: exitIdx, price: anchoredExitPrice };
+            return e;
+          }),
           // Add metadata about data source
           _meta: {
             source: "real" as const,
             provider: enriched.marketData.provider || "Yahoo Finance",
             candlesFetched: enriched.marketData.candles.length,
             timeframeUsed: enriched.timeframeUsed,
+            entryFillAnchored: entryAnchored,
+            exitFillAnchored: exitAnchored,
           }
         };
 
