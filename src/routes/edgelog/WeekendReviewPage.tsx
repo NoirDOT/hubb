@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { WeekInReviewCard } from "@/components/edgelog/WeekInReviewCard";
+import { WeekReviewLog } from "@/components/edgelog/WeekReviewLog";
 
 const BELIEFS = [
   "Attachment to short-term wins and losses",
@@ -132,6 +133,10 @@ export function WeekendReviewPage() {
       if (res.ok) {
         // Keep the answers on screen so the trader can read them back.
         toast({ title: "Weekend review saved.", duration: 2500 });
+        // The saved-weeks list below reloads and shows this week.
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("weekend-review-saved"));
+        }
       }
     } finally {
       setSubmitting(false);
@@ -155,6 +160,9 @@ export function WeekendReviewPage() {
 
       {/* the short week-in-review form — count and total R already filled in */}
       <WeekInReviewCard />
+
+      {/* every saved week: the dates, the numbers and what you wrote */}
+      <WeekReviewLog />
 
       {/* intro */}
       <div style={{

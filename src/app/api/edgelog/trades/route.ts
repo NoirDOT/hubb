@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { computeTradeMetrics } from "@/lib/edgelog/compute";
+import { newsNear } from "@/lib/edgelog/news-guard";
+import { lastCalendarStatus } from "@/lib/edgelog/news-calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -187,30 +189,23 @@ export async function POST(req: NextRequest) {
     include: { tags: true, playbook: true },
   });
 
-  // ── News-aware warning (#2): check economic calendar for high-impact
-  // events within ±30 min of the trade open time. Warns the user if they
-  // traded into news (which the Trading Ops Manual says to avoid).
-  let newsWarning: { hasNews: boolean; events: any[] } = { hasNews: false, events: [] };
+  // ── News-aware warning (#2): high or medium releases within ±30 min of the
+  // trade open time. Reads the live ForexFactory weekly feed, not the macro
+  // snapshot (which can hold sample events).
+  let newsWarning: { hasNews: boolean; events: any[]; source: string | null } = {
+    hasNews: false,
+    events: [],
+    source: null,
+  };
   try {
-    const macroRes = await fetch(`${req.nextUrl.origin}/api/quant-macro/macro-data`, { cache: "no-store" });
-    if (macroRes.ok) {
-      const macro = await macroRes.json();
-      const calendar = macro.calendar || [];
-      const tradeTime = trade.openTime.getTime();
-      // Match by currency: EURUSD → USD + EUR news
-      const currencies = [symbol.slice(0, 3), symbol.slice(3, 5)].filter(c => c.length === 3);
-      const nearby = calendar.filter((e: any) => {
-        if (!e.date || !e.currency) return false;
-        if (!currencies.includes(e.currency)) return false;
-        const eventTime = new Date(e.date).getTime();
-        return Math.abs(eventTime - tradeTime) < 30 * 60 * 1000; // ±30 min
-      }).filter((e: any) => e.impact === "High" || e.impact === "Medium");
-      if (nearby.length > 0) {
-        newsWarning = { hasNews: true, events: nearby };
-      }
-    }
+    const nearby = await newsNear(symbol, trade.openTime, 30);
+    newsWarning = {
+      hasNews: nearby.length > 0,
+      events: nearby,
+      source: lastCalendarStatus()?.note ?? null,
+    };
   } catch {
-    // macro-data unavailable — skip warning silently
+    // calendar unavailable — skip warning silently
   }
 
   return NextResponse.json({ ...trade, newsWarning });

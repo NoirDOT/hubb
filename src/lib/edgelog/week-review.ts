@@ -53,13 +53,31 @@ export function fmtR(r: number | null | undefined): string {
   return `${r > 0 ? "+" : ""}${r.toFixed(2)}R`;
 }
 
-/** Read this week's trades and add up the numbers. */
-export async function getWeekReview(now: Date = new Date()): Promise<WeekReviewStats> {
-  const monday = mondayOf(now);
+/**
+ * Read one week's trades and add up the numbers.
+ *
+ * A trade belongs to the week when it was opened OR closed in that week.
+ * A trade opened Friday and closed Monday is this week's trade too, so the
+ * short form never shows "no trades" while the trade log shows fills.
+ *
+ * `weekOf` moves the window: any date inside the week you want.
+ */
+export async function getWeekReview(
+  now: Date = new Date(),
+  weekOf?: Date | string | null
+): Promise<WeekReviewStats> {
+  const anchor = weekOf ? new Date(weekOf) : now;
+  const monday = mondayOf(isFinite(anchor.getTime()) ? anchor : now);
   const sunday = new Date(monday.getTime() + 6 * DAY);
+  const nextMonday = new Date(monday.getTime() + 7 * DAY);
 
   const trades = await db.trade.findMany({
-    where: { openTime: { gte: monday } },
+    where: {
+      OR: [
+        { openTime: { gte: monday, lt: nextMonday } },
+        { closeTime: { gte: monday, lt: nextMonday } },
+      ],
+    },
     orderBy: { openTime: "asc" },
     select: {
       id: true,
@@ -142,7 +160,46 @@ export function weekReviewText(s: WeekReviewStats): string {
   return out.join("\n");
 }
 
+/** What the journal holds, so an empty week can explain itself. */
+export interface JournalSummary {
+  trades: number;
+  latestOpen: string | null; // ISO date of the newest trade
+  oldestOpen: string | null;
+}
+
+export async function journalSummary(): Promise<JournalSummary> {
+  const [trades, newest, oldest] = await Promise.all([
+    db.trade.count(),
+    db.trade.findFirst({ orderBy: { openTime: "desc" }, select: { openTime: true } }),
+    db.trade.findFirst({ orderBy: { openTime: "asc" }, select: { openTime: true } }),
+  ]);
+  return {
+    trades,
+    latestOpen: newest?.openTime?.toISOString() ?? null,
+    oldestOpen: oldest?.openTime?.toISOString() ?? null,
+  };
+}
+
+/** One line that says why a week is empty. Empty when the week has trades. */
+export function emptyWeekNote(s: WeekReviewStats, journal: JournalSummary): string {
+  if (s.trades > 0) return "";
+  if (journal.trades === 0) return "_The journal has no trades yet._";
+  const newest = journal.latestOpen ? journal.latestOpen.slice(0, 10) : "—";
+  return `_The journal has ${journal.trades} trades. Newest one is ${newest}. Use the arrows to pick that week._`;
+}
+
 /** Read the week and build the message in one call. */
-export async function buildWeekReview(now: Date = new Date()): Promise<string> {
-  return weekReviewText(await getWeekReview(now));
+export async function buildWeekReview(
+  now: Date = new Date(),
+  weekOf?: Date | string | null
+): Promise<string> {
+  const stats = await getWeekReview(now, weekOf);
+  const text = weekReviewText(stats);
+  if (stats.trades > 0) return text;
+  try {
+    const note = emptyWeekNote(stats, await journalSummary());
+    return note ? `${text}\n${note}` : text;
+  } catch {
+    return text;
+  }
 }

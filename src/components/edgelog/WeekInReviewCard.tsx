@@ -10,6 +10,9 @@ import { useToast } from "@/hooks/use-toast";
 //   • plan followed? → Trade.executedAsWritten
 //   • what went wrong → Trade.deviations
 //   • behaviour / fix → WeekendReview.behaviour / fixNextWeek
+//
+// The arrows move the window one week back or forward, so a week with no
+// trades is never a dead end: you can always look at the week that has them.
 
 interface WeekLine {
   id: string;
@@ -39,6 +42,11 @@ function fmtR(r: number | null | undefined) {
   return `${r > 0 ? "+" : ""}${r.toFixed(2)}R`;
 }
 
+function shiftWeek(weekStart: string, weeks: number): string {
+  const d = new Date(`${weekStart}T00:00:00.000Z`);
+  return new Date(d.getTime() + weeks * 7 * 86400000).toISOString().slice(0, 10);
+}
+
 export function WeekInReviewCard() {
   const [stats, setStats] = useState<WeekStats | null>(null);
   const [lines, setLines] = useState<WeekLine[]>([]);
@@ -46,22 +54,31 @@ export function WeekInReviewCard() {
   const [fixNextWeek, setFixNextWeek] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  // null = this week. A YYYY-MM-DD (a Monday) = the week you picked.
+  const [week, setWeek] = useState<string | null>(null);
+  const [emptyNote, setEmptyNote] = useState<string | null>(null);
   const { toast } = useToast();
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/edgelog/week-review");
+      const res = await fetch(
+        `/api/edgelog/week-review${week ? `?week=${week}` : ""}`,
+        { cache: "no-store" }
+      );
       if (!res.ok) return;
       const d = await res.json();
-      setStats(d.stats);
+      setStats(d.stats ?? null);
       setLines(d.stats?.lines ?? []);
+      setEmptyNote(d.empty ?? null);
       setBehaviour(d.review?.behaviour ?? "");
       setFixNextWeek(d.review?.fixNextWeek ?? "");
-      if (d.review) setSavedNote(`Saved ${new Date(d.review.updatedAt).toLocaleString()}`);
+      setSavedNote(
+        d.review ? `Saved ${new Date(d.review.updatedAt ?? d.review.createdAt).toLocaleString()}` : null
+      );
     } catch {
       // leave the card empty — the rest of the page still works
     }
-  }, []);
+  }, [week]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -112,6 +129,8 @@ export function WeekInReviewCard() {
       if (res.ok) {
         toast({ title: "Week review saved.", duration: 2500 });
         setSavedNote(`Saved ${new Date().toLocaleString()}`);
+        void load();
+        window.dispatchEvent(new Event("weekend-review-saved"));
       } else {
         toast({ title: "Could not save the week review.", duration: 2500 });
       }
@@ -134,7 +153,25 @@ export function WeekInReviewCard() {
             {stats ? `${stats.from} to ${stats.to}` : "loading…"}
           </div>
         </div>
-        <span style={{ fontSize: 10, color: "var(--text-3)" }}>same form the bot sends on Friday</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <button
+            onClick={() => setWeek(stats ? shiftWeek(stats.from, -1) : null)}
+            aria-label="Previous week"
+            style={navBtn}
+          >
+            ‹
+          </button>
+          <button onClick={() => setWeek(null)} style={{ ...navBtn, width: "auto", padding: "0 8px" }}>
+            this week
+          </button>
+          <button
+            onClick={() => setWeek(stats ? shiftWeek(stats.from, 1) : null)}
+            aria-label="Next week"
+            style={navBtn}
+          >
+            ›
+          </button>
+        </div>
       </div>
 
       {stats && (
@@ -157,7 +194,9 @@ export function WeekInReviewCard() {
         </p>
 
         {lines.length === 0 && (
-          <p style={{ fontSize: 12, color: "var(--text-3)" }}>No trades opened this week.</p>
+          <p style={{ fontSize: 12, color: "var(--text-3)", margin: 0 }}>
+            {emptyNote ?? "No trades in this week."}
+          </p>
         )}
 
         {lines.map((l, i) => (
@@ -243,6 +282,12 @@ export function WeekInReviewCard() {
     </div>
   );
 }
+
+const navBtn: React.CSSProperties = {
+  width: 26, height: 24, display: "flex", alignItems: "center", justifyContent: "center",
+  border: "1px solid var(--rule)", background: "var(--paper-2)", color: "var(--text-2)",
+  fontSize: 12, cursor: "pointer", borderRadius: 0,
+};
 
 function Pill({ label, value }: { label: string; value: string }) {
   return (

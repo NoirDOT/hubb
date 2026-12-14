@@ -7,9 +7,13 @@
 // gives the bot the same check.
 //
 // It only warns. It never holds a trade.
+//
+// Where the events come from: the live ForexFactory weekly feed, read through
+// news-calendar.ts. The old version read the macro snapshot, which can hold
+// sample events. That is gone: no live feed, no news line.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { getMacroSnapshot } from "@/lib/quant-macro/persist";
+import { liveCalendarEvents, lastCalendarStatus, freshText } from "./news-calendar";
 
 export interface NearbyNews {
   event: string;
@@ -18,15 +22,6 @@ export interface NearbyNews {
   date: string;
   /** Minutes from the trade time to the event. Negative means the event is past. */
   minutes: number;
-}
-
-interface CalendarRow {
-  event?: string;
-  title?: string;
-  name?: string;
-  currency?: string;
-  impact?: string;
-  date?: string;
 }
 
 /** Currencies to watch for a symbol: EURUSD → EUR + USD. */
@@ -45,7 +40,7 @@ export function currenciesOf(symbol: string): string[] {
 
 /**
  * High or medium news for this symbol within `windowMin` minutes of `when`.
- * Returns [] when the calendar is empty or the snapshot cannot be read.
+ * Returns [] when no live event is close, or when the feed cannot be read.
  */
 export async function newsNear(
   symbol: string,
@@ -55,27 +50,26 @@ export async function newsNear(
   const currencies = currenciesOf(symbol);
   if (currencies.length === 0) return [];
 
-  let calendar: CalendarRow[] = [];
+  let events;
   try {
-    const snap = (await getMacroSnapshot()) as { calendar?: CalendarRow[] } | null;
-    calendar = Array.isArray(snap?.calendar) ? snap!.calendar! : [];
+    ({ events } = await liveCalendarEvents());
   } catch {
     return [];
   }
 
   const whenMs = when.getTime();
   const found: NearbyNews[] = [];
-  for (const row of calendar) {
-    if (!row?.date || !row?.currency) continue;
-    if (!currencies.includes(row.currency.toUpperCase())) continue;
-    if (row.impact !== "High" && row.impact !== "Medium") continue;
+  for (const row of events) {
+    if (!currencies.includes(row.currency)) continue;
+    const impact = row.impact.toLowerCase();
+    if (impact !== "high" && impact !== "medium") continue;
     const eventMs = new Date(row.date).getTime();
     if (!isFinite(eventMs)) continue;
     const minutes = Math.round((eventMs - whenMs) / 60000);
     if (Math.abs(minutes) > windowMin) continue;
     found.push({
-      event: row.event || row.title || row.name || "news release",
-      currency: row.currency.toUpperCase(),
+      event: row.event,
+      currency: row.currency,
       impact: row.impact,
       date: row.date,
       minutes,
@@ -84,9 +78,26 @@ export async function newsNear(
   return found.sort((a, b) => Math.abs(a.minutes) - Math.abs(b.minutes));
 }
 
-/** Two or three short lines for a bot reply. Empty when no news is near. */
+/** One line that says where the events came from and how fresh they are. */
+export function newsSourceLine(): string {
+  const s = lastCalendarStatus();
+  if (!s) return "";
+  const fresh = freshText(s.fetchedAt);
+  if (!s.live && s.events === 0) {
+    return `_News calendar: ${s.note}_`;
+  }
+  return `_News calendar: ForexFactory · read ${fresh}_`;
+}
+
+/**
+ * Two or three short lines for a bot reply, then the source line.
+ * Always shows the source line, so you can see what the check read.
+ */
 export function newsLines(list: NearbyNews[]): string[] {
-  if (list.length === 0) return [];
+  const source = newsSourceLine();
+  if (list.length === 0) {
+    return source ? ["", source] : [];
+  }
   const out = ["", "📰 *News near this trade*"];
   for (const n of list.slice(0, 3)) {
     const when =
@@ -98,5 +109,6 @@ export function newsLines(list: NearbyNews[]): string[] {
     out.push(`• ${n.currency} ${n.impact}: ${n.event} — ${when}`);
   }
   out.push("_Do not enter on the release. Wait 30 minutes, then trade the confirmed move._");
+  if (source) out.push(source);
   return out;
 }

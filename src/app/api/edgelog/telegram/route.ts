@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Trade } from "@prisma/client";
+import sharp from "sharp";
 import { db } from "@/lib/db";
 import { computeTradeMetrics, detectInstrument, pipsBetween } from "@/lib/edgelog/compute";
 import {
@@ -1462,6 +1463,13 @@ async function savePhoto(photo: TgPhoto[], caption: string, _messageId: number):
     return { text: `⚠️ The picture download failed. Try again.` };
   }
 
+  // Shrink the picture before it goes in the database. A phone screenshot is
+  // often 2 to 4 MB; the same chart at 1400 px and quality 78 is about 150 to
+  // 400 KB. This keeps the database small and the /chart reply fast.
+  const shrunk = await shrinkImage(bytes);
+  bytes = shrunk.bytes;
+  const savedKb = shrunk.savedKb;
+
   const openTrade = await db.trade.findFirst({
     where: { status: "open" },
     orderBy: { openTime: "desc" },
@@ -1504,13 +1512,35 @@ async function savePhoto(photo: TgPhoto[], caption: string, _messageId: number):
       `🖼 *Screenshot saved*`,
       `Tied to ${where}`,
       caption ? `"${caption}"` : ``,
-      `Size: ${Math.round(bytes.byteLength / 1024)} KB`,
+      `Size: ${Math.round(bytes.byteLength / 1024)} KB${savedKb > 0 ? ` (was ${savedKb} KB larger)` : ""}`,
       ``,
       `_Open it:_ \`/chart ${image.id}\``,
     ]
       .filter(Boolean)
       .join("\n"),
   };
+}
+
+// Make the chart picture smaller before it goes in the database. The same
+// chart at 1400 px and quality 78 is often 5 to 10 times smaller than the
+// phone screenshot, and it still reads fine on a phone screen.
+async function shrinkImage(input: Buffer): Promise<{ bytes: Buffer; savedKb: number }> {
+  try {
+    const out = await sharp(input)
+      .rotate()
+      .resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 78 })
+      .toBuffer();
+    if (out.byteLength < input.byteLength) {
+      return {
+        bytes: out,
+        savedKb: Math.round((input.byteLength - out.byteLength) / 1024),
+      };
+    }
+  } catch (e) {
+    console.warn("[telegram] picture resize skipped:", e);
+  }
+  return { bytes: input, savedKb: 0 };
 }
 
 // /chart <id> — send the picture back, useful on a phone.
