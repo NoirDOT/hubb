@@ -27,6 +27,11 @@ import { isAuthEnabled, getAuthSecret } from "@/lib/auth-env";
  *     public so the Vercel CDN can keep the answer. A 401 from this gate
  *     removes the cache header, and then every ticker poll runs a function.
  *
+ * Cron routes (`/api/cron/*`) pass only with a valid `CRON_SECRET` bearer
+ * token (Vercel Cron sends one; the route re-checks it). Without a
+ * configured secret they stay behind the normal sign-in gate — previously
+ * every cron was 401'd here when auth was on, secret or not.
+ *
  * IMPORTANT: only import from `@/lib/auth-env` here (Edge-safe helpers). Do
  * NOT import from `@/lib/auth` — it pulls `openid-client` into the Edge
  * bundle and crashes Next.js 16 + Turbopack.
@@ -52,6 +57,13 @@ function isRead(method: string): boolean {
   return method === "GET" || method === "HEAD" || method === "OPTIONS";
 }
 
+function hasValidCronSecret(req: NextRequest): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const auth = req.headers.get("authorization") || "";
+  return auth.replace(/^Bearer\s+/i, "") === secret;
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -59,6 +71,9 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
   if (isPublic(pathname)) {
+    return NextResponse.next();
+  }
+  if (pathname.startsWith("/api/cron/") && hasValidCronSecret(req)) {
     return NextResponse.next();
   }
 
