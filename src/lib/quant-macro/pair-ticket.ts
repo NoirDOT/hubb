@@ -296,6 +296,14 @@ export async function attachPairTickets(
     // direction forces Wait; acceptance beyond the prior level counts with flow.
     const auction = evaluateAuctionAcceptance(candles, d.direction);
 
+    // News gate (hard block): a live high-impact guard for either currency
+    // forces Wait — no fresh entries into the print (Capital_Hungry rule),
+    // matching the guided gate and the EdgeLog bot guard.
+    const eventWarnings: string[] = [];
+    if (ctx.guards?.[d.base]) eventWarnings.push(ctx.guards[d.base]);
+    if (ctx.guards?.[d.quote]) eventWarnings.push(ctx.guards[d.quote]);
+    const newsBlocked = eventWarnings.length > 0;
+
     // State + action. Holds the old state until a new one confirms.
     const read = readPairState({
       direction: d.direction,
@@ -304,6 +312,7 @@ export async function attachPairTickets(
       flowScore: flow.score,
       previous: ctx.previousStates?.[`${d.base}/${d.quote}`],
       auction: { state: auction.state, direction_bias: auction.direction_bias, reason: auction.reason },
+      newsBlocked,
     });
 
     // Futures volume-profile verdict (free intraday futures bars).
@@ -319,11 +328,8 @@ export async function attachPairTickets(
       }
     }
 
-    const eventWarnings: string[] = [];
-    if (ctx.guards?.[d.base]) eventWarnings.push(ctx.guards[d.base]);
-    if (ctx.guards?.[d.quote]) eventWarnings.push(ctx.guards[d.quote]);
-
     drivers.push(`Flows ${flow.score > 0 ? "+" : ""}${flow.score} — ${flow.label}`);
+    if (newsBlocked) drivers.push(`News gate: BLOCKED — ${eventWarnings.join(" ")}`);
     drivers.push(`Auction ${auction.state} — ${auction.reason} (${auction.basis})`);
     if (futuresRead && ft) {
       drivers.push(`Futures profile ${ft.ticker}: ${futuresRead.reason}`);

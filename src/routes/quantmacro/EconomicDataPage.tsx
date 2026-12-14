@@ -1,5 +1,5 @@
 "use client";
-import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
+import { useMacroData } from "@/lib/quant-macro/use-macro-data";
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -72,30 +72,10 @@ function formatValue(v: number | null, unit: string): string {
 }
 
 export function EconomicDataPage() {
-  const [data, setData] = useState<MacroData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
 
-  async function loadData() {
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await fetch("/api/quant-macro/macro-data", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      setData(json as MacroData);
-      setDataSource(normalizeMacroDataSource(json._source));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const { data, loading: macroLoading, error: macroError, source: dataSource, refetch } = useMacroData();
+  const loading = macroLoading && !data;
+  const error = macroError != null;
 
   if (loading) {
     return (
@@ -132,7 +112,7 @@ export function EconomicDataPage() {
             Failed to load data — try refreshing
           </p>
           <button
-            onClick={loadData}
+            onClick={() => refetch()}
             className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
           >
             Retry
@@ -170,6 +150,7 @@ export function EconomicDataPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-0 border border-border mb-8">
         {CCY_ORDER.map((ccy) => {
           const ed = economic?.[ccy];
+          const fieldAsOf = data?.data_quality?.field_asof?.[ccy];
           if (!ed) return null;
           return (
             <div
@@ -217,6 +198,18 @@ export function EconomicDataPage() {
                   );
                 })}
               </div>
+              {fieldAsOf && (
+                <p className="text-[10px] text-muted-foreground mt-2 font-tabular">
+                  FRED as of{" "}
+                  {["cpi", "gdp", "rate", "unemp", "yield10y"]
+                    .map((k) => {
+                      const v = fieldAsOf[k];
+                      return v ? `${k === "yield10y" ? "10Y" : k.toUpperCase()} ${v}` : null;
+                    })
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
             </div>
           );
         })}

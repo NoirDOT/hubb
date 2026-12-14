@@ -219,6 +219,30 @@ export function AppShell({
     return () => window.removeEventListener("quant-hub:open-login", handler);
   }, []);
 
+  // Socratic spaced-review due count (Study Guide progress in localStorage).
+  // Read once on mount — the badge is a nudge, not a live subscription.
+  const [reviewDueCount, setReviewDueCount] = useState(0);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("quant-hub-study-socratic-v1");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        levels?: Record<string, number>;
+        lastReviewAt?: Record<string, string>;
+        level3At?: Record<string, string>;
+      };
+      let due = 0;
+      for (const [mod, lvl] of Object.entries(parsed.levels ?? {})) {
+        if (Number(lvl) < 3) continue;
+        const ref = parsed.lastReviewAt?.[mod] ?? parsed.level3At?.[mod];
+        if (ref && Date.now() - new Date(ref).getTime() >= 7 * 86400000) due++;
+      }
+      setReviewDueCount(due);
+    } catch {
+      // storage unavailable/corrupt — no badge
+    }
+  }, []);
+
   // Consume the ?login=1 param (if any) from the URL after the initial
   // render — the dialog is already open thanks to the lazy initializer
   // above, this just keeps the address bar tidy. No setState here.
@@ -411,7 +435,15 @@ export function AppShell({
                           {getIcon(section.icon, 14)}
                         </span>
                         <span>{section.label}</span>
-                        {isActive && (
+                        {section.id === "study-guide" && reviewDueCount > 0 && (
+                          <span
+                            className="ml-auto text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 border border-amber-500/40"
+                            title={`${reviewDueCount} skill(s) due for spaced review`}
+                          >
+                            {reviewDueCount} review
+                          </span>
+                        )}
+                        {isActive && reviewDueCount === 0 && (
                           <ChevronRight size={12} className="ml-auto opacity-50" />
                         )}
                       </button>

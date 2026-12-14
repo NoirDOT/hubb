@@ -1,11 +1,12 @@
 "use client";
-import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
+import { useMacroData } from "@/lib/quant-macro/use-macro-data";
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { CalendarEvent, MacroData } from "@/types/quant-macro";
 import { cn } from "@/lib/utils";
 import { PreTradeSheet } from "./PreTradeSheet";
+import { ReleaseReactionsPanel } from "./ReleaseReactionsPanel";
 
 const currencyText: Record<string, string> = {
   USD: "text-sky-600 dark:text-sky-400",
@@ -44,31 +45,11 @@ function formatDateHeader(dateStr: string): string {
 }
 
 export function CalendarPage() {
-  const [data, setData] = useState<MacroData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
   const [filter, setFilter] = useState<Filter>("all");
 
-  async function loadData() {
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await fetch("/api/quant-macro/macro-data", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      setData(json as MacroData);
-      setDataSource(normalizeMacroDataSource(json._source));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const { data, loading: macroLoading, error: macroError, source: dataSource, refetch } = useMacroData();
+  const loading = macroLoading && !data;
+  const error = macroError != null;
 
   const events = data?.calendar ?? [];
   const todayDate = (data?.timestamp ?? "").slice(0, 10);
@@ -139,7 +120,7 @@ export function CalendarPage() {
             Failed to load data — try refreshing
           </p>
           <button
-            onClick={loadData}
+            onClick={() => refetch()}
             className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
           >
             Retry
@@ -199,6 +180,8 @@ export function CalendarPage() {
       </div>
 
       <PreTradeSheet events={events} />
+
+      <ReleaseReactionsPanel />
 
       <div className="border border-border max-h-[75vh] overflow-y-auto">
         {/* ── Column headers ─────────────────────────────────────────────── */}

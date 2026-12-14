@@ -8,9 +8,10 @@
 // All other logic (thresholds, score, label) is faithful to Python.
 
 import { fetchYahooMulti } from "./yahoo-fetch";
+import { classifyRegime, fitMarkov2State } from "@/lib/fractal/markov";
 import type { FredDataMap, RegimeResult, RiskSentimentResult } from "./types";
 
-const FETCH_PERIOD_DAYS = 10; // matches Python `period="10d"`
+const FETCH_PERIOD_DAYS = 260; // ~180 trading days: levels use the tail, Markov fit uses the series
 
 function safeLast(values: number[]): number {
   for (let i = values.length - 1; i >= 0; i--) {
@@ -30,6 +31,7 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
   let hyOas = 0.0;
   let vix = 17.0;
   let vixAvailable = false;
+  let pRiskOff: number | null = null;
   let spxChg = 0.0;
   let goldChg = 0.0;
 
@@ -76,6 +78,29 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
       const back = spxCandles[spxCandles.length - 5].close;
       if (back && Number.isFinite(last) && Number.isFinite(back) && back !== 0) {
         spxChg = Math.round((last / back - 1) * 10000) / 100;
+      }
+    }
+
+    // Markov-switching bear probability on SPX daily log-returns (same
+    // Hamilton-filter machinery as the fractal module). With <120 returns
+    // or a failed fit this stays null and the threshold label stands alone.
+    if (spxCandles.length >= 130) {
+      const spxReturns: number[] = [];
+      for (let i = 1; i < spxCandles.length; i++) {
+        const prev = spxCandles[i - 1]!.close;
+        const cur = spxCandles[i]!.close;
+        if (prev > 0 && cur > 0 && Number.isFinite(prev) && Number.isFinite(cur)) {
+          spxReturns.push(Math.log(cur / prev));
+        }
+      }
+      try {
+        const fit = fitMarkov2State(spxReturns, { minLen: 120 });
+        if (fit.status === "ok") {
+          const cls = classifyRegime(fit);
+          if (cls) pRiskOff = Math.round(Math.min(1, Math.max(0, cls.currentBearProb)) * 1000) / 1000;
+        }
+      } catch {
+        pRiskOff = null;
       }
     }
 
@@ -126,6 +151,7 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
     spx_chg: spxChg,
     gold_chg: goldChg,
     data_complete: dataComplete,
+    p_risk_off: pRiskOff,
   };
 }
 

@@ -25,6 +25,7 @@
 // route; outcome scoring in guided-outcome.ts.
 
 import { futuresTickerForPair } from "./volume-profile";
+import { capConfidenceByTrackRecord } from "./guided-outcome";
 
 export type GuidedVerdict = "supports" | "against" | "unclear";
 export type GuidedConfidence = "High" | "Medium" | "Low" | "Stand aside";
@@ -62,6 +63,7 @@ export interface GuidedCard {
     note: string;
   };
   invalidation: string;
+  auctionState: string | null;
 }
 
 export interface SundayChecklistItem {
@@ -110,7 +112,22 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const FIELD_BY_INDICATOR: Record<string, string> = {
+  "GDP Growth": "gdp_yoy",
+  "GDP trend next": "gdp_yoy_chg_1y",
+  "CPI YoY": "cpi_yoy",
+  "CPI m/m pace": "cpi_mom3_avg",
+  "Policy Rate": "current_rate",
+  "10Y Yield": "yield10y",
+  Unemployment: "unemp",
+};
+
 function indicator(snapshot: AnyRecord, ccy: string, name: string): number | null {
+  // Provenance gate: fallback/missing FRED fields must never read as evidence
+  // (the engine displays KNOWN_RATES fallbacks for policy rates).
+  const field = FIELD_BY_INDICATOR[name];
+  const src = field ? snapshot?.data_quality?.field_sources?.[ccy]?.[field] : undefined;
+  if (src && src !== "fred") return null;
   const econ = snapshot?.economic_data?.[ccy];
   const ind = econ?.indicators?.[name];
   return ind ? num(ind.current) : null;
@@ -131,6 +148,7 @@ export function buildGuidedThesis(
   snapshot: AnyRecord,
   risk: GuidedRiskSettings,
   now: Date = new Date(),
+  trackRecord?: { resolved: number; hitRatePct: number | null } | null,
 ): GuidedThesis {
   const pairs: AnyRecord[] = Array.isArray(snapshot?.best_pairs) ? snapshot.best_pairs : [];
   const topParsed = pairs.length > 0 ? parseDirectionalPair(pairs[0]!.pair) : null;
@@ -166,11 +184,13 @@ export function buildGuidedThesis(
     const b = indicator(snapshot, base, "GDP Growth");
     const q = indicator(snapshot, quote, "GDP Growth");
     const diff = b != null && q != null ? sign * (b - q) : null;
+    const gTrendB = indicator(snapshot, base, "GDP trend next");
+    const gTrendQ = indicator(snapshot, quote, "GDP trend next");
     links.push({
       key: "growth",
       label: "Growth — which economy is expanding faster?",
       verdict: verdictFromDiff(diff, 0.3),
-      evidence: b != null && q != null ? `${base} GDP ${b.toFixed(1)}% vs ${quote} ${q.toFixed(1)}% (year-on-year)` : "GDP growth data missing for this pair",
+      evidence: b != null && q != null ? `${base} GDP ${b.toFixed(1)}% vs ${quote} ${q.toFixed(1)}% (year-on-year)${gTrendB != null && gTrendQ != null ? ` · trend nowcast next ~${gTrendB.toFixed(1)}% vs ~${gTrendQ.toFixed(1)}%` : ""}` : "GDP growth data missing for this pair",
       plain: "Faster growth usually pulls money in. But growth levels differ by country for structural reasons, so this link alone never decides the trade.",
       whatWouldChange: "A new GDP print, or growth momentum (not just level) flipping sign.",
     });
@@ -181,11 +201,13 @@ export function buildGuidedThesis(
     const b = indicator(snapshot, base, "CPI YoY");
     const q = indicator(snapshot, quote, "CPI YoY");
     const diff = b != null && q != null ? sign * (b - q) : null;
+    const paceB = indicator(snapshot, base, "CPI m/m pace");
+    const paceQ = indicator(snapshot, quote, "CPI m/m pace");
     links.push({
       key: "inflation",
       label: "Inflation — where is price pressure hotter?",
       verdict: verdictFromDiff(diff, 0.3),
-      evidence: b != null && q != null ? `${base} CPI ${b.toFixed(1)}% vs ${quote} ${q.toFixed(1)}% year-on-year` : "CPI data missing for this pair",
+      evidence: b != null && q != null ? `${base} CPI ${b.toFixed(1)}% vs ${quote} ${q.toFixed(1)}% year-on-year${paceB != null && paceQ != null ? ` · recent monthly pace ~${paceB.toFixed(2)}% vs ~${paceQ.toFixed(2)}%` : ""}` : "CPI data missing for this pair",
       plain: "Hotter inflation usually means that central bank is expected to keep rates higher for longer — which supports its currency. The surprise vs forecast matters more than the level.",
       whatWouldChange: "The next CPI print coming in above or below forecast.",
     });
@@ -242,16 +264,23 @@ export function buildGuidedThesis(
     });
   }
 
-  // Risk mood (regime).
+  // Risk mood (regime label + Markov-switching probability when available).
   {
     let verdict: GuidedVerdict = "unclear";
-    if (regimeLabel === "RISK_ON") verdict = SAFE_HAVENS.has(tradeCcy) ? "against" : "supports";
-    else if (regimeLabel === "RISK_OFF") verdict = SAFE_HAVENS.has(tradeCcy) || tradeCcy === "USD" ? "supports" : "against";
+    const pRiskOff = num(regime.p_risk_off);
+    const riskOffVerdict = (off: boolean): GuidedVerdict =>
+      off
+        ? SAFE_HAVENS.has(tradeCcy) || tradeCcy === "USD" ? "supports" : "against"
+        : SAFE_HAVENS.has(tradeCcy) ? "against" : "supports";
+    if (pRiskOff != null && pRiskOff >= 0.6) verdict = riskOffVerdict(true);
+    else if (pRiskOff != null && pRiskOff <= 0.4) verdict = riskOffVerdict(false);
+    else if (regimeLabel === "RISK_ON") verdict = riskOffVerdict(false);
+    else if (regimeLabel === "RISK_OFF") verdict = riskOffVerdict(true);
     links.push({
       key: "risk",
       label: "Risk mood — calm markets or stressed markets?",
       verdict,
-      evidence: `Regime: ${regimeLabel}${regime.vix != null ? ` · VIX ${regime.vix}` : ""}${regime.hy_oas != null ? ` · credit spread (HY) ${regime.hy_oas}%` : ""}`,
+      evidence: `Regime: ${regimeLabel}${regime.vix != null ? ` · VIX ${regime.vix}` : ""}${regime.hy_oas != null ? ` · credit spread (HY) ${regime.hy_oas}%` : ""}${num(regime.p_risk_off) != null ? ` · Markov risk-off probability ${Math.round((num(regime.p_risk_off) as number) * 100)}%` : ""}`,
       plain: "When markets are calm, money chases growth currencies. When stressed, it hides in safe ones (yen, franc, dollar). The trade must not fight the weather.",
       whatWouldChange: "Volatility (VIX) or credit spreads jumping or calming — the regime label flipping.",
     });
@@ -396,6 +425,12 @@ export function buildGuidedThesis(
     confidenceReasons.push("capped at Medium: positioning is crowded");
   }
   if (!dataComplete) confidenceReasons.push("capped by incomplete data (regime UNKNOWN)");
+  // Self-calibration: a losing guide history caps confidence (never raises it).
+  const capped = capConfidenceByTrackRecord(confidence, trackRecord ?? null);
+  if (capped.reason) {
+    confidence = capped.confidence;
+    confidenceReasons.push(capped.reason);
+  }
 
   // ── Decision + card ──────────────────────────────────────────────────────
   const blockers = gates.filter((g) => !g.passed).map((g) => g.key);
@@ -428,6 +463,7 @@ export function buildGuidedThesis(
         note: `Sized from journal settings ($${risk.riskUsd.toFixed(2)} risk = ${risk.riskPct}% of $${risk.equity.toLocaleString()}), scaled from the ticket (was $${ticketRiskUsd.toFixed(2)}). One guided trade per day.`,
       },
       invalidation: String(ticket.invalidation ?? `Exit if price closes through ${stop}.`),
+      auctionState: ticket.auction_state ? String(ticket.auction_state) : null,
     };
   }
 
@@ -506,7 +542,7 @@ function buildSundayChecklist(
       key: "positioning",
       question: "Review positioning",
       answer: `${cotText(base)} · ${cotText(quote)}`,
-      detail: "Weekly COT report (Tuesday data). Crowded = everyone already in; less room to run.",
+      detail: `Weekly COT report (Tuesday data)${snapshot?.data_quality?.cot_asof ? ` · data as of ${String(snapshot.data_quality.cot_asof).slice(0, 10)}` : ""}. Crowded = everyone already in; less room to run.`,
     },
     {
       key: "catalysts",

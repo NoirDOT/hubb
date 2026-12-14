@@ -1,5 +1,5 @@
 "use client";
-import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
+import { useMacroData } from "@/lib/quant-macro/use-macro-data";
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -103,32 +103,12 @@ const CANONICAL_CCYS = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "NZD", "CHF"];
 const SENTIMENTS = ["Bullish", "Neutral", "Bearish"] as const;
 
 export function NewsfeedPage() {
-  const [data, setData] = useState<MacroData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
   const [ccyFilter, setCcyFilter] = useState<string>("All");
   const [sentimentFilter, setSentimentFilter] = useState<string>("All");
 
-  async function loadData() {
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await fetch("/api/quant-macro/macro-data", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      setData(json as MacroData);
-      setDataSource(normalizeMacroDataSource(json._source));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const { data, loading: macroLoading, error: macroError, source: dataSource, refetch } = useMacroData();
+  const loading = macroLoading && !data;
+  const error = macroError != null;
 
   const news = data?.news ?? [];
 
@@ -180,7 +160,7 @@ export function NewsfeedPage() {
             Failed to load data — try refreshing
           </p>
           <button
-            onClick={loadData}
+            onClick={() => refetch()}
             className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
           >
             Retry

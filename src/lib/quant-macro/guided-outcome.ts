@@ -81,6 +81,59 @@ export interface TrackRecordStats {
   avgR: number | null;
 }
 
+/**
+ * Self-calibration: if the guide's resolved calls are losing (hit rate
+ * <40% over ≥10 resolved), downgrade the confidence bucket one step and
+ * say so. Never upgrades — a good streak does not inflate confidence.
+ */
+export function capConfidenceByTrackRecord(
+  confidence: "High" | "Medium" | "Low" | "Stand aside",
+  stats: Pick<TrackRecordStats, "resolved" | "hitRatePct"> | null | undefined,
+): { confidence: "High" | "Medium" | "Low" | "Stand aside"; reason: string | null } {
+  if (!stats || stats.resolved < 10 || stats.hitRatePct == null) return { confidence, reason: null };
+  if (stats.hitRatePct >= 40) return { confidence, reason: null };
+  const downgrade: Record<string, "High" | "Medium" | "Low" | "Stand aside"> = {
+    High: "Medium",
+    Medium: "Low",
+    Low: "Stand aside",
+    "Stand aside": "Stand aside",
+  };
+  const next = downgrade[confidence] ?? confidence;
+  return {
+    confidence: next,
+    reason: `capped by track record: ${stats.resolved} resolved guided calls at ${stats.hitRatePct}% hit rate (<40%)`,
+  };
+}
+
+export interface ShadowPoint {
+  dateKey: string;
+  equity: number;
+}
+
+/**
+ * Shadow (paper) equity curve from scored guided calls: start at
+ * startingEquity, add R × riskUsd per resolved trade call in date order.
+ * Stand-aside days and unresolved calls don't move equity.
+ */
+export function shadowEquityCurve(
+  scored: Array<{ dateKey: string; decision: string; riskUsd: number; outcome: GuidedOutcome }>,
+  startingEquity: number,
+): { equity: number; curve: ShadowPoint[]; resolvedTrades: number } {
+  const ordered = [...scored].sort((a, b) => (a.dateKey < b.dateKey ? -1 : 1));
+  let equity = startingEquity;
+  let resolvedTrades = 0;
+  const curve: ShadowPoint[] = [{ dateKey: ordered[0]?.dateKey ?? "", equity: Math.round(equity * 100) / 100 }];
+  for (const s of ordered) {
+    const final = s.outcome.status === "target_hit" || s.outcome.status === "stopped_out" || s.outcome.status === "completed_20d";
+    if (s.decision === "guided_trade" && final && s.outcome.rMultiple != null) {
+      equity += s.outcome.rMultiple * s.riskUsd;
+      resolvedTrades++;
+      curve.push({ dateKey: s.dateKey, equity: Math.round(equity * 100) / 100 });
+    }
+  }
+  return { equity: Math.round(equity * 100) / 100, curve, resolvedTrades };
+}
+
 export function aggregateTrackRecord(
   scored: Array<{ outcome: GuidedOutcome }>,
 ): TrackRecordStats {

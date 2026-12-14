@@ -55,6 +55,8 @@ const DETAIL_FIELDS: Array<keyof CurrencyDetails> = [
   "yield10y",
   "cpi_yoy_chg_3m",
   "gdp_yoy_chg_1y",
+  "cpi_mom3_avg",
+  "gdp_yoy_next_trend",
 ];
 
 // ─── helpers ──────────────────────────────────────────────────────────────
@@ -205,6 +207,7 @@ export async function computeMacroFundamentals(
   const growthSc: Record<string, number> = {};
   const details: DetailsMap = {};
   const sources: Record<string, CurrencyFieldSources> = {};
+  const asOfMap: Record<string, Record<string, string>> = {};
   const warnings: string[] = [];
 
   for (const ccy of CURRENCIES) {
@@ -262,6 +265,17 @@ export async function computeMacroFundamentals(
         const yoy3mAgo = yoyAtMs(cpiSeries, lastMs - 3 * 30 * 24 * 60 * 60 * 1000);
         if (yoy3mAgo != null) det.cpi_yoy_chg_3m = round(det.cpi_yoy - yoy3mAgo, 3);
       }
+      // Nowcast-lite: average of the last 3 monthly CPI changes (trend pace,
+      // not a forecast model — labelled as trend wherever surfaced).
+      if (cpiSeries.length >= 4) {
+        const mom: number[] = [];
+        for (let i = cpiSeries.length - 3; i < cpiSeries.length; i++) {
+          const prev = cpiSeries[i - 1]?.value;
+          const cur = cpiSeries[i]?.value;
+          if (prev && cur && Number.isFinite(prev) && Number.isFinite(cur)) mom.push((cur / prev - 1) * 100);
+        }
+        if (mom.length === 3) det.cpi_mom3_avg = round(mom.reduce((s, v) => s + v, 0) / 3, 3);
+      }
     }
 
     // ── Unemployment + 6m change ──
@@ -296,7 +310,11 @@ export async function computeMacroFundamentals(
       }
       if (det.gdp_yoy != null) {
         const yoy1yAgo = yoyAtMs(gdpSeries, oneYearAgoMs);
-        if (yoy1yAgo != null) det.gdp_yoy_chg_1y = round(det.gdp_yoy - yoy1yAgo, 3);
+        if (yoy1yAgo != null) {
+          det.gdp_yoy_chg_1y = round(det.gdp_yoy - yoy1yAgo, 3);
+          // Nowcast-lite: damped trend extrapolation (labelled trend, not a forecast model).
+          det.gdp_yoy_next_trend = round(det.gdp_yoy + det.gdp_yoy_chg_1y / 4, 3);
+        }
       }
     }
 
@@ -319,6 +337,15 @@ export async function computeMacroFundamentals(
 
     details[ccy] = det;
     sources[ccy] = src;
+    // Per-field as-of: latest observation date actually used per factor.
+    const asOfCcy: Record<string, string> = {};
+    for (const [factor, series] of Object.entries(d)) {
+      if (Array.isArray(series) && series.length > 0) {
+        const lastDate = String((series[series.length - 1] as { date?: string })?.date ?? "").slice(0, 10);
+        if (lastDate) asOfCcy[factor] = lastDate;
+      }
+    }
+    asOfMap[ccy] = asOfCcy;
 
     // ── Scores ──
     // A hardcoded rate is not a live rate. Scoring the KNOWN_RATES fallback
@@ -362,6 +389,7 @@ export async function computeMacroFundamentals(
     growth_sc: growthSc,
     details,
     sources,
+    asOf: asOfMap,
     warnings,
   };
 }

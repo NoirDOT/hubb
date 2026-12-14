@@ -68,7 +68,17 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
   const [importMsg, setImportMsg] = useState<string | null>(null);
 
   // Load persisted Socratic progress (localStorage) once on mount.
+  // Also honour ?module=N deep links (e.g. Guided page "Learn this").
   useEffect(() => {
+    try {
+      const modParam = new URLSearchParams(window.location.search).get("module");
+      const modNum = modParam != null ? Number(modParam) : NaN;
+      if (Number.isInteger(modNum) && modNum >= 0 && modNum < STUDY_MODULES.length) {
+        setExpanded(modNum);
+      }
+    } catch {
+      // ignore malformed URL
+    }
     try {
       const raw = window.localStorage.getItem(STUDY_STORAGE_KEY);
       if (raw) {

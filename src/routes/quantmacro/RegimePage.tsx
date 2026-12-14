@@ -430,6 +430,25 @@ export function RegimePage() {
             <Stat label="Gold %chg" value={regime.gold_chg ?? 0} suffix="%" colored />
           </div>
         </div>
+        {regime.p_risk_off != null && (
+          <div className="mt-4">
+            <div className="flex items-baseline justify-between mb-1">
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                Markov-switching risk-off probability
+              </span>
+              <span className="font-tabular text-xs text-foreground">{Math.round(regime.p_risk_off * 100)}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-[var(--rule)]/30 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{ width: `${Math.round(regime.p_risk_off * 100)}%`, background: "hsl(0, 72%, 51%)" }}
+              />
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Two-state model on S&amp;P 500 daily returns — a probability, not a label. Older snapshots predate this field.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Fear & Greed gauge */}

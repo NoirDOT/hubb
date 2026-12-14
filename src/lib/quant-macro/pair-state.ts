@@ -66,8 +66,10 @@ function baseState(
 function pickAction(
   state: PairStateLabel,
   flowScore: number,
-  auctionBias?: "with" | "against" | "neutral"
+  auctionBias?: "with" | "against" | "neutral",
+  newsBlocked?: boolean
 ): PairAction {
+  if (newsBlocked) return "Wait";
   if (state === "Ranging") return "Wait";
   // Failed auction in the trade direction = rejection verdict (Seb/Rida rule):
   // never promote a rejected breakout to full size, whatever the flow says.
@@ -88,8 +90,10 @@ export function readPairState(args: {
   previous?: { state: PairStateLabel; pending?: PendingState };
   /** Daily-close auction acceptance verdict for this pair/direction. */
   auction?: { state: string; direction_bias: "with" | "against" | "neutral"; reason: string };
+  /** High-impact release within the entry window — hard block (Capital_Hungry rule). */
+  newsBlocked?: boolean;
 }): PairStateRead {
-  const { direction, gapPoints, trend20dPct, flowScore, previous, auction } = args;
+  const { direction, gapPoints, trend20dPct, flowScore, previous, auction, newsBlocked } = args;
   const fresh = baseState(direction, gapPoints, trend20dPct);
 
   let state = fresh;
@@ -126,7 +130,7 @@ export function readPairState(args: {
 
   return {
     state,
-    action: pickAction(state, flowScore, auction?.direction_bias),
+    action: pickAction(state, flowScore, auction?.direction_bias, newsBlocked),
     reason: auction ? `${reason} Auction ${auction.state}: ${auction.reason}.` : reason,
     changed,
     pending,

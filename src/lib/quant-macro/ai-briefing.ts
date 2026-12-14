@@ -1100,7 +1100,9 @@ reader needs to understand the trade deeply enough to commit capital to it.`;
 
   const { content, modelUsed } = await callLLM(
     [{ role: "user", content: prompt }],
-    { pool: "extraction", temperature: 0.45, maxOutputTokens: 4096 }
+    // Synthesis is the flagship reasoning pass — chat pool (stronger models),
+    // not the lite extraction pool used for the background passes.
+    { pool: "chat", temperature: 0.45, maxOutputTokens: 4096 }
   );
 
   // Split briefing markdown from the JSON setup block.

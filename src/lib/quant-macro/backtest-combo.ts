@@ -32,6 +32,8 @@ import {
   deoverlapStrategyReturns,
   BACKTEST_ROUND_TRIP_COST_RETURN,
   swapDiffDailyFromRates,
+  probabilisticSharpe,
+  secondHalfSharpe,
   forwardReturns,
   FRED_PUBLICATION_LAG_DAYS,
   shiftIsoDate,
@@ -104,6 +106,9 @@ export interface ComboBacktestRow {
   method: string;
   hold_days: number;
   sharpe: number;
+  oos_sharpe: number | null;
+  oos_n: number;
+  psr: number | null;
   win_rate: number;
   cagr: number;
   max_dd: number;
@@ -131,6 +136,8 @@ export interface ComboBacktestBestPerPair {
   method: string;
   hold_days: number;
   sharpe: number;
+  oos_sharpe: number | null;
+  psr: number | null;
   best_single_sharpe: number;
   lift: number;
   ic: number;
@@ -147,6 +154,8 @@ export interface ComboBacktestTop {
   method: string;
   hold_days: number;
   sharpe: number;
+  oos_sharpe: number | null;
+  psr: number | null;
   best_single_sharpe: number;
   ic: number;
   perm_p: number;
@@ -792,8 +801,10 @@ export async function runFeatureComboBacktest(
             }
 
             const regStats = regimeConditionalStats(deover.returns, deover.indices, regime);
+            const oos = secondHalfSharpe(deover.returns, 252 / holdDays);
+            const psr = probabilisticSharpe(deover.returns);
 
-            const isEdge = perm_p < 0.05 && stats.sharpe > 0.3;
+            const isEdge = perm_p < 0.05 && stats.sharpe > 0.3 && (oos.sharpe ?? 0) > 0;
             const beatsSingle = stats.sharpe > bestSingleSharpe;
 
             const row: ComboBacktestRow = {
@@ -804,6 +815,9 @@ export async function runFeatureComboBacktest(
               method,
               hold_days: holdDays,
               sharpe: stats.sharpe,
+              oos_sharpe: oos.sharpe,
+              oos_n: oos.n,
+              psr,
               win_rate: stats.win_rate,
               cagr: stats.cagr,
               max_dd: stats.max_dd,
@@ -854,7 +868,7 @@ export async function runFeatureComboBacktest(
     const qValues = benjaminiHochberg(comboResults.map((r) => r.perm_p));
     comboResults.forEach((row, i) => {
       row.q_value = round(qValues[i]!, 4);
-      row.edge = qValues[i]! < 0.05 && row.sharpe > 0.3;
+      row.edge = qValues[i]! < 0.05 && row.sharpe > 0.3 && (row.oos_sharpe ?? 0) > 0;
     });
     const rawEdgeCount = comboResults.filter((r) => r.perm_p < 0.05 && r.sharpe > 0.3).length;
     const correctedEdgeCount = comboResults.filter((r) => r.edge).length;
@@ -895,6 +909,9 @@ export async function runFeatureComboBacktest(
           ic: row.ic,
           permP: row.perm_p,
           qValue: row.q_value,
+          oosSharpe: row.oos_sharpe,
+          oosN: row.oos_n,
+          psr: row.psr,
           edge: row.edge,
           beatsSingle: row.beats_single,
           sharpeRiskOn: row.sharpe_risk_on,
@@ -913,6 +930,9 @@ export async function runFeatureComboBacktest(
           ic: row.ic,
           permP: row.perm_p,
           qValue: row.q_value,
+          oosSharpe: row.oos_sharpe,
+          oosN: row.oos_n,
+          psr: row.psr,
           edge: row.edge,
           beatsSingle: row.beats_single,
           sharpeRiskOn: row.sharpe_risk_on,
@@ -978,6 +998,8 @@ function buildBestPerPair(rows: ComboBacktestRow[]): ComboBacktestBestPerPair[] 
       method: r.method,
       hold_days: r.hold_days,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       best_single_sharpe: r.best_single_sharpe,
       lift: round(r.sharpe - r.best_single_sharpe, 3),
       ic: r.ic,
@@ -1001,6 +1023,8 @@ function buildTopCombos(rows: ComboBacktestRow[]): ComboBacktestTop[] {
       method: r.method,
       hold_days: r.hold_days,
       sharpe: r.sharpe,
+      oos_sharpe: r.oos_sharpe,
+      psr: r.psr,
       best_single_sharpe: r.best_single_sharpe,
       ic: r.ic,
       perm_p: r.perm_p,

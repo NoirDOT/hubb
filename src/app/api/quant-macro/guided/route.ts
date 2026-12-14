@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getMacroSnapshot } from "@/lib/quant-macro/persist";
 import { buildGuidedThesis, type GuidedThesis } from "@/lib/quant-macro/guided-thesis";
-import { aggregateTrackRecord, scoreGuidedCall, type GuidedOutcome } from "@/lib/quant-macro/guided-outcome";
+import { aggregateTrackRecord, scoreGuidedCall, shadowEquityCurve, type GuidedOutcome } from "@/lib/quant-macro/guided-outcome";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { fetchYahooMulti } from "@/lib/quant-macro/yahoo-fetch";
 import { requireAdmin, UnauthorizedError } from "@/lib/auth";
@@ -21,11 +21,58 @@ async function loadSnapshot(): Promise<Record<string, any>> {
   return { _source: "sample", timestamp: new Date().toISOString() };
 }
 
-async function buildLive(): Promise<{ thesis: GuidedThesis; risk: { equity: number; riskPct: number; riskUsd: number; source: string } }> {
+function riskUsdOf(row: CallRow & { thesisJson?: string }, fallback: number): number {
+  try {
+    const parsed = row.thesisJson ? JSON.parse(row.thesisJson) : null;
+    const v = Number(parsed?.card?.size?.riskUsd);
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function buildLive(): Promise<{
+  thesis: GuidedThesis;
+  risk: { equity: number; riskPct: number; riskUsd: number; source: string };
+  stats: ReturnType<typeof aggregateTrackRecord> & { shadowEquity: number; shadowCurve: Array<{ dateKey: string; equity: number }> };
+  history: Array<CallRow & { outcome: GuidedOutcome }>;
+  cotStale: { asof: string | null; ageDays: number | null; stale: boolean };
+}> {
   const snapshot = await loadSnapshot();
   const limits = await getRiskLimits();
   const risk = { equity: limits.equity, riskPct: limits.perTradePct, riskUsd: limits.perTradeAmount };
-  return { thesis: buildGuidedThesis(snapshot, risk, new Date()), risk: { ...risk, source: limits.source } };
+
+  const rows = await db.guidedMacroCall
+    .findMany({ orderBy: { createdAt: "desc" }, take: 30 })
+    .catch(() => [] as CallRow[]);
+  const history = await withOutcomes(rows as CallRow[]);
+  const baseStats = aggregateTrackRecord(history.map((h) => ({ outcome: h.outcome })));
+  const shadow = shadowEquityCurve(
+    history.map((h) => ({
+      dateKey: h.dateKey,
+      decision: h.decision,
+      riskUsd: riskUsdOf(h as CallRow & { thesisJson?: string }, limits.perTradeAmount),
+      outcome: h.outcome,
+    })),
+    limits.equity,
+  );
+  const stats = { ...baseStats, shadowEquity: shadow.equity, shadowCurve: shadow.curve };
+
+  const thesis = buildGuidedThesis(snapshot, risk, new Date(), {
+    resolved: baseStats.resolved,
+    hitRatePct: baseStats.hitRatePct,
+  });
+
+  const cotAsofRaw = snapshot?.data_quality?.cot_asof;
+  const cotAsof = typeof cotAsofRaw === "string" && cotAsofRaw ? cotAsofRaw.slice(0, 10) : null;
+  const cotAgeDays = cotAsof ? Math.floor((Date.now() - new Date(cotAsof + "T00:00:00Z").getTime()) / 86400000) : null;
+  return {
+    thesis,
+    risk: { ...risk, source: limits.source },
+    stats,
+    history,
+    cotStale: { asof: cotAsof, ageDays: cotAgeDays, stale: cotAgeDays != null && cotAgeDays > 10 },
+  };
 }
 
 function todayKey(): string {
@@ -43,6 +90,7 @@ type CallRow = {
   stop: number | null;
   target: number | null;
   riskReward: number | null;
+  thesisJson?: string;
   createdAt: Date;
 };
 
@@ -85,14 +133,9 @@ async function withOutcomes(calls: CallRow[]): Promise<Array<CallRow & { outcome
 
 export async function GET() {
   try {
-    const { thesis, risk } = await buildLive();
+    const { thesis, risk, stats, history, cotStale } = await buildLive();
     const key = todayKey();
     const savedTodayRow = await db.guidedMacroCall.findUnique({ where: { dateKey: key } }).catch(() => null);
-    const rows = await db.guidedMacroCall
-      .findMany({ orderBy: { createdAt: "desc" }, take: 30 })
-      .catch(() => [] as CallRow[]);
-    const history = await withOutcomes(rows as CallRow[]);
-    const stats = aggregateTrackRecord(history.map((h) => ({ outcome: h.outcome })));
     return NextResponse.json({
       live: thesis,
       savedToday: savedTodayRow
@@ -111,6 +154,7 @@ export async function GET() {
         outcome: h.outcome,
       })),
       stats,
+      cotStale,
       riskSettings: risk,
     });
   } catch (e: unknown) {

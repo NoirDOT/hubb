@@ -815,6 +815,66 @@ export function swapDiffDailyFromRates(baseRates: number[], quoteRates: number[]
   return out;
 }
 
+/** Abramowitz–Stegun erf approximation (enough for PSR calibration). */
+function erfApprox(x: number): number {
+  const s = x < 0 ? -1 : 1;
+  const ax = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * ax);
+  const y = 1 - ((((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax));
+  return s * y;
+}
+
+function normalCdf(z: number): number {
+  return 0.5 * (1 + erfApprox(z / Math.SQRT2));
+}
+
+/**
+ * Probabilistic Sharpe Ratio at benchmark 0: P(true Sharpe > 0) given the
+ * observed per-observation Sharpe, sample length, skew and kurtosis
+ * (Bailey & López de Prado). Returns null when undefined (n<20 or var<=0).
+ * This is PSR, not a full deflated Sharpe (which also needs the cross-trial
+ * Sharpe variance) — labelled psr wherever surfaced.
+ */
+export function probabilisticSharpe(returns: number[]): number | null {
+  const r = returns.filter((v) => Number.isFinite(v));
+  const n = r.length;
+  if (n < 20) return null;
+  const m = mean(r);
+  const sd = std(r, 0);
+  if (!(sd > 0)) return null;
+  const sr = m / sd;
+  let skew = 0;
+  let kurt = 0;
+  for (const v of r) {
+    const z = (v - m) / sd;
+    skew += z * z * z;
+    kurt += z * z * z * z;
+  }
+  skew /= n;
+  kurt /= n;
+  const denomSq = 1 - skew * sr + ((kurt - 1) / 4) * sr * sr;
+  if (!(denomSq > 0)) return null;
+  const z = (sr * Math.sqrt(n - 1)) / Math.sqrt(denomSq);
+  return Math.round(normalCdf(z) * 10000) / 10000;
+}
+
+/**
+ * Chronological second-half (out-of-sample) Sharpe for a de-overlapped
+ * return series — the sample-selection guard: an "edge" must also work in
+ * the half of history that did not select it. No 100-observation minimum
+ * (hold-20 de-overlapped halves are small); needs >=20 obs.
+ */
+export function secondHalfSharpe(
+  returns: number[],
+  periodsPerYear: number,
+): { sharpe: number | null; n: number } {
+  const second = returns.slice(Math.floor(returns.length / 2)).filter((v) => Number.isFinite(v));
+  if (second.length < 20) return { sharpe: null, n: second.length };
+  const sd = std(second, 0);
+  if (!(sd > 0)) return { sharpe: null, n: second.length };
+  return { sharpe: Math.round((mean(second) / sd) * Math.sqrt(periodsPerYear) * 1000) / 1000, n: second.length };
+}
+
 /**
  * Approximate FRED publication lag (calendar days) per factor.
  * Backtest alignment by observation date alone is lookahead: CPI prints

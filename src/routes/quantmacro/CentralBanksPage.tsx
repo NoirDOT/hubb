@@ -1,5 +1,5 @@
 "use client";
-import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
+import { useMacroData } from "@/lib/quant-macro/use-macro-data";
 
 import { useEffect, useState } from "react";
 import { Calendar, Loader2 } from "lucide-react";
@@ -44,30 +44,10 @@ function confidenceText(c: number): string {
 }
 
 export function CentralBanksPage() {
-  const [data, setData] = useState<MacroData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
 
-  async function loadData() {
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await fetch("/api/quant-macro/macro-data", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      setData(json as MacroData);
-      setDataSource(normalizeMacroDataSource(json._source));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const { data, loading: macroLoading, error: macroError, source: dataSource, refetch } = useMacroData();
+  const loading = macroLoading && !data;
+  const error = macroError != null;
 
   if (loading) {
     return (
@@ -104,7 +84,7 @@ export function CentralBanksPage() {
             Failed to load data — try refreshing
           </p>
           <button
-            onClick={loadData}
+            onClick={() => refetch()}
             className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
           >
             Retry

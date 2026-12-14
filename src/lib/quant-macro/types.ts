@@ -104,6 +104,10 @@ export interface CurrencyDetails {
   cpi_yoy_chg_3m?: number;
   /** Change in GDP YoY vs 1 year ago (pp) — growth momentum, composite v2. */
   gdp_yoy_chg_1y?: number;
+  /** Average of the last 3 monthly CPI % changes — trend nowcast pace. */
+  cpi_mom3_avg?: number;
+  /** Damped trend extrapolation of GDP YoY (nowcast-lite, labelled as trend). */
+  gdp_yoy_next_trend?: number;
 }
 
 /**
@@ -130,6 +134,8 @@ export interface RegimeResult {
   gold_chg: number;
   /** False when VIX or HY OAS data was missing — label reads UNKNOWN, never a default RISK_ON. */
   data_complete?: boolean;
+  /** Markov-switching bear-state probability on SPX returns (0–1), when fittable. */
+  p_risk_off?: number | null;
 }
 
 /** Output of `computeFearGreed()`. */
@@ -158,6 +164,8 @@ export interface MacroFundamentalsResult {
   details: DetailsMap;
   /** Per-currency, per-field provenance so callers can label stale data. */
   sources: Record<string, CurrencyFieldSources>;
+  /** Latest FRED observation date per currency × factor (YYYY-MM-DD). */
+  asOf?: Record<string, Record<string, string>>;
   /** Plain-text warnings about stale or missing inputs. Empty when all live. */
   warnings: string[];
 }

@@ -8,7 +8,7 @@
 // Guidance only — the final decision and order placement stay with the user.
 
 import { useEffect, useState } from "react";
-import { Loader2, CheckCircle2, XCircle, HelpCircle } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, HelpCircle, Volume2, Square } from "lucide-react";
 import type { GuidedThesis } from "@/lib/quant-macro/guided-thesis";
 import { cn } from "@/lib/utils";
 
@@ -35,9 +35,22 @@ interface GuidedResponse {
     wins: number;
     hitRatePct: number | null;
     avgR: number | null;
+    shadowEquity?: number;
+    shadowCurve?: Array<{ dateKey: string; equity: number }>;
   };
+  cotStale?: { asof: string | null; ageDays: number | null; stale: boolean };
   riskSettings: { equity: number; riskPct: number; riskUsd: number; source: string };
 }
+
+const LEARN_MODULE_BY_LINK: Record<string, number> = {
+  growth: 4,
+  inflation: 3,
+  policy: 2,
+  rates: 3,
+  risk: 11,
+  positioning: 5,
+  price: 6,
+};
 
 const GLOSSARY: Array<{ term: string; text: string }> = [
   {
@@ -82,6 +95,9 @@ export function GuidedBriefPage() {
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [loggingTrade, setLoggingTrade] = useState(false);
+  const [logMsg, setLogMsg] = useState<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -135,6 +151,64 @@ export function GuidedBriefPage() {
     }
   };
 
+  const logGuidedTrade = async () => {
+    const card = data?.live?.card;
+    if (!card) return;
+    setLoggingTrade(true);
+    setLogMsg(null);
+    try {
+      const res = await fetch("/api/edgelog/trades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: card.pair.replace("/", ""),
+          direction: card.direction === "Long" ? "buy" : "sell",
+          lots: card.size.lots ?? 0.01,
+          entry: card.trigger,
+          sl: card.stop,
+          tp: card.target,
+          reason: `${data!.live.headline} Guidance is education, not a signal to copy blindly.`,
+          notes: `Guided call ${data!.live.asof} (${data!.live.confidence}) — ${card.size.note}`,
+          auctionState:
+            card.auctionState === "imbalance" ? "acceptance" : card.auctionState === "failed" ? "rejection" : card.auctionState ? "balance" : undefined,
+          tags: ["guided"],
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { ticket?: number; error?: string };
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      setLogMsg(`Logged to journal${body.ticket ? ` — ticket #${body.ticket}` : ""}. View it in the Trade Log.`);
+    } catch (e) {
+      setLogMsg(e instanceof Error ? e.message : "Could not log trade");
+    } finally {
+      setLoggingTrade(false);
+    }
+  };
+
+  const toggleSpeak = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const t = data?.live;
+    if (!t) return;
+    const parts = [t.headline, t.plainSummary];
+    if (t.card) {
+      parts.push(
+        `Trigger ${t.card.trigger}, stop ${t.card.stop}, target ${t.card.target}. Risk $${t.card.size.riskUsd.toFixed(2)}. Wrong if: ${t.card.invalidation}`,
+      );
+    } else {
+      parts.push("Today's guidance is to stand aside.");
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(parts.join(". "));
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    window.speechSynthesis.speak(utter);
+  };
+
   if (loading) {
     return (
       <div className="p-6 max-w-5xl">
@@ -176,6 +250,13 @@ export function GuidedBriefPage() {
         </p>
       </div>
 
+      {data.cotStale?.stale && (
+        <div className="border border-amber-500/50 bg-amber-500/5 p-3 mb-4 text-xs text-foreground">
+          COT positioning data is {data.cotStale.ageDays} days old (as of {data.cotStale.asof ?? "unknown"}) — upload the latest CSV on the{" "}
+          <a className="underline" href="?project=quantmacro&section=cot">COT Positioning page</a> so positioning evidence stays current.
+        </div>
+      )}
+
       {/* Decision hero */}
       <div className={cn("border p-5 mb-4", isTrade ? "border-emerald-500/50 bg-emerald-500/5" : "border-amber-500/50 bg-amber-500/5")}>
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
@@ -197,10 +278,31 @@ export function GuidedBriefPage() {
           >
             {saving ? "Saving…" : data.savedToday ? "Saved for today ✓" : "Save today's call"}
           </button>
+          <button
+            onClick={toggleSpeak}
+            className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground flex items-center gap-1.5"
+          >
+            {speaking ? <Square size={12} /> : <Volume2 size={12} />} {speaking ? "Stop listening" : "Listen to brief"}
+          </button>
+          {isTrade && thesis.card && (
+            <button
+              onClick={logGuidedTrade}
+              disabled={loggingTrade}
+              className="text-xs border border-emerald-600/60 text-emerald-700 dark:text-emerald-400 px-3 py-1.5 disabled:opacity-40"
+            >
+              {loggingTrade ? "Logging…" : "Log guided trade to journal"}
+            </button>
+          )}
           <span className="text-[11px] text-muted-foreground">
             Sizing: ${data.riskSettings.riskUsd.toFixed(2)} risk ({data.riskSettings.riskPct}% of ${data.riskSettings.equity.toLocaleString()}, source: {data.riskSettings.source})
           </span>
           {saveMsg && <span className="text-[11px] text-muted-foreground">{saveMsg}</span>}
+          {logMsg && (
+            <span className="text-[11px] text-muted-foreground">
+              {logMsg}{" "}
+              <a className="underline hover:text-foreground" href="?project=edgelog&section=trade-log">Open Trade Log</a>
+            </span>
+          )}
         </div>
       </div>
 
@@ -256,6 +358,14 @@ export function GuidedBriefPage() {
               <p className="text-[11px] text-foreground leading-relaxed mt-1.5">{l.plain}</p>
               <p className="text-[11px] text-muted-foreground leading-relaxed mt-1"><span className="text-foreground">What would change this:</span> {l.whatWouldChange}</p>
             </details>
+            {LEARN_MODULE_BY_LINK[l.key] != null && (
+              <a
+                className="inline-block text-[11px] text-[var(--stem)] underline hover:opacity-80 mt-1.5"
+                href={`?project=quantmacro&section=study-guide&module=${LEARN_MODULE_BY_LINK[l.key]}`}
+              >
+                Learn this in the Study Guide →
+              </a>
+            )}
           </div>
         ))}
       </div>
@@ -299,6 +409,9 @@ export function GuidedBriefPage() {
               <span className="text-muted-foreground">Hit rate <span className="text-foreground font-tabular font-medium">{data.stats.hitRatePct != null ? `${data.stats.hitRatePct}%` : "—"}</span></span>
               <span className="text-muted-foreground">Avg R <span className="text-foreground font-tabular font-medium">{data.stats.avgR != null ? `${data.stats.avgR > 0 ? "+" : ""}${data.stats.avgR}` : "—"}</span></span>
               <span className="text-muted-foreground">Stand-aside days <span className="text-foreground font-tabular font-medium">{data.stats.standAside}</span></span>
+              {data.stats.shadowEquity != null && (
+                <span className="text-muted-foreground">Shadow equity <span className="text-foreground font-tabular font-medium">${data.stats.shadowEquity.toLocaleString()}</span> <span className="text-muted-foreground/70">(paper, from ${data.riskSettings.equity.toLocaleString()})</span></span>
+              )}
             </div>
             <div className="flex flex-col gap-1">
               {data.history.slice(0, 10).map((h) => (

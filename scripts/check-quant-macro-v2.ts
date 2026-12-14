@@ -46,7 +46,11 @@ import {
 import { buildCentralBanks } from "../src/lib/quant-macro/central-banks";
 import { normalizeMacroDataSource } from "../src/lib/quant-macro/data-source";
 import { buildGuidedThesis } from "../src/lib/quant-macro/guided-thesis";
-import { aggregateTrackRecord, scoreGuidedCall } from "../src/lib/quant-macro/guided-outcome";
+import { aggregateTrackRecord, capConfidenceByTrackRecord, scoreGuidedCall, shadowEquityCurve } from "../src/lib/quant-macro/guided-outcome";
+import { computeMacroFundamentals } from "../src/lib/quant-macro/composite";
+import { classifyRegime, fitMarkov2State } from "../src/lib/fractal/markov";
+import { getV8Catalog } from "../src/lib/fractal/v8-gallery";
+import { getV2YearRoundCatalog } from "../src/lib/fractal/v2-year-round-gallery";
 import {
   DIAGNOSTIC_QUESTIONS,
   MODULE_CHECKS,
@@ -302,6 +306,17 @@ async function main() {
   const guidedNull = buildGuidedThesis(nullSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
   check("guided: null fundamentals read unclear, not 0.00%", guidedNull.links.find((l) => l.key === "growth")?.verdict === "unclear" && guidedNull.links.find((l) => l.key === "growth")!.evidence.includes("missing"));
 
+  const fallbackSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  fallbackSnapshot.data_quality = {
+    fred_key_present: false,
+    field_sources: {
+      USD: { current_rate: "fallback", policy_path_3m: "fallback", gdp_yoy: "missing", cpi_yoy: "missing", yield10y: "missing" },
+      JPY: { current_rate: "fallback", policy_path_3m: "fallback", gdp_yoy: "missing", cpi_yoy: "missing", yield10y: "missing" },
+    },
+  };
+  const guidedFallback = buildGuidedThesis(fallbackSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: fallback policy rates never read as evidence", guidedFallback.links.find((l) => l.key === "rates")?.verdict === "unclear" && guidedFallback.links.find((l) => l.key === "growth")?.verdict === "unclear");
+
   const soonSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
   soonSnapshot.calendar = [{ date: "2026-12-14", time: "10:15", currency: "USD", event: "CPI m/m", importance: "high", forecast: "0.3%", previous: "0.2%", actual: "" }];
   const guidedSoon = buildGuidedThesis(soonSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
@@ -336,6 +351,52 @@ async function main() {
   check("socratic: final covers 13 modules + integrative", finalQs.length === 14 && finalQs.slice(0, 13).every((qq, i) => qq.module === i) && finalQs[13]!.module === -1, finalQs.map((qq) => qq.module).join(","));
   check("socratic: overall percent maths", overallPercent({ 0: 5, 1: 3 }, 13) === 12);
   check("socratic: diagnostic seeds level 2 (easy) / 3 (hard)", diagnosticLevelFor(0, true) === 2 && diagnosticLevelFor(5, true) === 3 && diagnosticLevelFor(10, false) === 0);
+
+  // 17. Markov-switching regime probability (fractal fit reused for macro regime).
+  const downRets = Array.from({ length: 300 }, (_, i) => (i % 5 === 0 ? -0.02 : i % 5 === 1 ? -0.004 : 0.001));
+  const downFit = fitMarkov2State(downRets, { minLen: 120 });
+  const downCls = downFit.status === "ok" ? classifyRegime(downFit) : null;
+  check("markov: sustained downtrend reads bear-leaning", !!downCls && downCls.currentBearProb > downCls.currentBullProb, JSON.stringify(downCls));
+  const upRets = Array.from({ length: 300 }, (_, i) => (i % 9 === 0 ? -0.001 : 0.0015 + (i % 4) * 0.0005));
+  const upFit = fitMarkov2State(upRets, { minLen: 120 });
+  const upCls = upFit.status === "ok" ? classifyRegime(upFit) : null;
+  check("markov: sustained uptrend reads bull-leaning", !!upCls && upCls.currentBullProb > upCls.currentBearProb, JSON.stringify(upCls));
+
+  // 18. Nowcast-lite fields from fundamentals.
+  const cpiLevels = Array.from({ length: 36 }, (_, i) => 100 * Math.pow(1.003, i));
+  const gdpLevels = Array.from({ length: 24 }, (_, i) => 100 * Math.pow(1.006, i));
+  const funds = await computeMacroFundamentals({
+    USD: {
+      rate: [{ date: "2026-09-01", value: 4 }, { date: "2026-12-01", value: 4.25 }],
+      cpi: cpiLevels.map((value, i) => ({ date: `2024-${String((i % 12) + 1).padStart(2, "0")}-01`, value })),
+      gdp: gdpLevels.map((value, i) => ({ date: `${2020 + Math.floor(i / 4)}-${String((i % 4) * 3 + 1).padStart(2, "0")}-01`, value })),
+    } } as never);
+  check("nowcast: CPI 3m pace ~0.3%/mo", funds.details.USD?.cpi_mom3_avg != null && Math.abs((funds.details.USD.cpi_mom3_avg as number) - 0.3) < 0.02, JSON.stringify(funds.details.USD));
+  check("nowcast: GDP trend-next present and finite", funds.details.USD?.gdp_yoy_next_trend != null && Number.isFinite(funds.details.USD.gdp_yoy_next_trend as number));
+  check("fundamentals: per-field as-of captured", funds.asOf?.USD?.cpi != null && funds.asOf?.USD?.gdp != null, JSON.stringify(funds.asOf?.USD));
+
+  // 19. Calibration cap + shadow equity.
+  const capped = capConfidenceByTrackRecord("High", { resolved: 20, hitRatePct: 30 });
+  check("calibration: losing record caps High->Medium", capped.confidence === "Medium" && !!capped.reason);
+  check("calibration: thin record never caps", capConfidenceByTrackRecord("High", { resolved: 5, hitRatePct: 0 }).confidence === "High");
+  check("calibration: winning record never upgrades", capConfidenceByTrackRecord("Low", { resolved: 20, hitRatePct: 80 }).confidence === "Low");
+  const guidedCapped = buildGuidedThesis(guidedSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow, { resolved: 20, hitRatePct: 30 });
+  check("guided: track record caps confidence with reason", guidedCapped.confidence === "Medium" && guidedCapped.confidenceReasons.some((r) => r.includes("track record")), `${guidedCapped.confidence} ${guidedCapped.confidenceReasons.join(" | ")}`);
+  check("guided: card carries auction state", guided.card?.auctionState === "imbalance", JSON.stringify(guided.card));
+  const shadow = shadowEquityCurve(
+    [
+      { dateKey: "2026-12-10", decision: "guided_trade", riskUsd: 50, outcome: { status: "target_hit" as const, rMultiple: 2, daysObserved: 4 } },
+      { dateKey: "2026-12-11", decision: "stand_aside", riskUsd: 50, outcome: { status: "no_trade" as const, rMultiple: null, daysObserved: 0 } },
+      { dateKey: "2026-12-12", decision: "guided_trade", riskUsd: 50, outcome: { status: "stopped_out" as const, rMultiple: -1, daysObserved: 2 } },
+    ],
+    10000,
+  );
+  check("shadow equity compounds resolved R only", shadow.equity === 10050 && shadow.resolvedTrades === 2, JSON.stringify(shadow));
+
+  // 20. Fractal catalogs back the new API routes.
+  check("fractal: V8 catalog non-empty", getV8Catalog().length > 0);
+  const v2cat = getV2YearRoundCatalog() as unknown as Record<string, unknown>;
+  check("fractal: V2 catalog has strategies/portfolios", Array.isArray(v2cat.strategies) && Array.isArray(v2cat.portfolios), Object.keys(v2cat).join(","));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

@@ -58,6 +58,7 @@ import {
   updateMacroRun,
 } from "./persist";
 import { fetchImpliedPathProxy } from "./implied-path";
+import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { maybeNotifyBoth } from "./notifier-discord";
 import type {
   EconomicDataCcy,
@@ -155,6 +156,7 @@ export async function runMacroPipeline(): Promise<{
       growth_sc,
       details,
       sources: fieldSources,
+      asOf: fieldAsOf,
       warnings: dataWarnings,
     } = await computeMacroFundamentals(fredData, {
       usdImpliedPath3m: impliedPathUsd?.expected_change_3m_pp ?? null,
@@ -215,6 +217,9 @@ export async function runMacroPipeline(): Promise<{
           ? details[ccy]?.current_rate ?? null
           : null;
     }
+    // Sizing from the journal's own risk settings (DB → env → $10k/0.5%
+    // default), so tickets and the guided card always agree on risk.
+    const riskLimits = await getRiskLimits().catch(() => null);
     const ticketedPairs = await attachPairTickets(bestPairs, {
       attribution: attribution as unknown as Record<string, Record<string, number>>,
       composite,
@@ -223,7 +228,7 @@ export async function runMacroPipeline(): Promise<{
       flowFactors,
       guards,
       previousStates,
-    });
+    }, riskLimits ? { accountEquity: riskLimits.equity, riskPct: riskLimits.perTradePct } : {});
     const ticketCount = ticketedPairs.filter((p) => p.ticket).length;
     console.log(`  [TICKET] ${ticketCount}/${ticketedPairs.length} pairs have a ticket`);
 
@@ -314,6 +319,8 @@ export async function runMacroPipeline(): Promise<{
           Unemployment: { current: d.unemp ?? null, unit: "%" },
           "Policy Rate": { current: d.current_rate ?? 0, unit: "%" },
           "10Y Yield": { current: d.yield10y ?? null, unit: "%" },
+          "CPI m/m pace": { current: d.cpi_mom3_avg ?? null, unit: "%/mo" },
+          "GDP trend next": { current: d.gdp_yoy_next_trend ?? null, unit: "%" },
           "Policy Path (3M)": {
             current: Math.round((d.policy_path_3m ?? 0) * 1000) / 10,
             unit: "bp",
@@ -333,6 +340,7 @@ export async function runMacroPipeline(): Promise<{
         spx_chg: regime.spx_chg,
         gold_chg: regime.gold_chg,
         data_complete: regime.data_complete ?? true,
+        p_risk_off: regime.p_risk_off ?? null,
       },
       composite,
       attribution,
@@ -361,6 +369,10 @@ export async function runMacroPipeline(): Promise<{
           Object.values(fieldSources[c] ?? {}).includes("fred")
         ).length,
         field_sources: fieldSources,
+        field_asof: fieldAsOf,
+        cot_asof: cotRecords.length
+          ? cotRecords.reduce((m, r) => (String(r.date).slice(0, 10) > m ? String(r.date).slice(0, 10) : m), "")
+          : undefined,
         pillars:
           "composite: monetary, inflation, growth, sentiment. liquidity is read as a backdrop (free FRED), not in the composite.",
         warnings: dataWarnings,
