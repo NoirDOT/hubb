@@ -141,30 +141,99 @@ async function lockChat(chatId: string, name?: string): Promise<boolean> {
 }
 
 // ── Telegram API helpers ────────────────────────────────────────────────────
+//
+// Telegram answers every call with JSON: { ok: true } on success, or
+// { ok: false, error_code, description } on failure. The old code never read
+// that answer, so a refused reply (bad formatting, message too long, chat
+// not found) looked like total silence to the trader. These helpers read the
+// answer, log the reason, and retry once in plain text with no formatting.
 
-async function sendMessage(chatId: string, reply: Reply): Promise<void> {
-  if (!TELEGRAM_BOT_TOKEN) return;
-  const body: Record<string, unknown> = {
-    chat_id: chatId,
-    text: reply.text,
-    parse_mode: "Markdown",
-    disable_web_page_preview: true,
-  };
-  if (reply.keyboard?.length) {
-    body.reply_markup = {
-      inline_keyboard: reply.keyboard.map((row) =>
-        row.map((b) => ({ text: b.text, callback_data: b.data }))
-      ),
-    };
+interface TgResult {
+  ok: boolean;
+  description?: string;
+  errorCode?: number;
+}
+
+// Telegram allows 1 to 4096 characters per message. Stay under it.
+const TG_MAX_CHARS = 4000;
+
+function splitTelegramText(text: string): string[] {
+  if (text.length <= TG_MAX_CHARS) return [text];
+  const chunks: string[] = [];
+  let rest = text;
+  while (rest.length > TG_MAX_CHARS) {
+    const cut = rest.lastIndexOf("\n", TG_MAX_CHARS);
+    const at = cut > TG_MAX_CHARS / 2 ? cut : TG_MAX_CHARS;
+    chunks.push(rest.slice(0, at));
+    rest = rest.slice(at).replace(/^\n/, "");
   }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
+// Drop the formatting marks so a plain retry shows clean words.
+function plainText(text: string): string {
+  return text.replace(/[*_`]/g, "");
+}
+
+async function tgPost(method: string, body: Record<string, unknown>): Promise<TgResult> {
   try {
-    await fetch(API("sendMessage"), {
+    const res = await fetch(API(method), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      description?: string;
+      error_code?: number;
+    } | null;
+    if (!res.ok || !json || json.ok !== true) {
+      const why = json?.description ?? `HTTP ${res.status}`;
+      console.error(
+        `[telegram] ${method} refused (HTTP ${res.status}, code ${json?.error_code ?? "?"}): ${why}`
+      );
+      return { ok: false, description: why, errorCode: json?.error_code };
+    }
+    return { ok: true };
   } catch (e) {
-    console.error("[telegram] reply failed:", e);
+    console.error(`[telegram] ${method} failed:`, e);
+    return { ok: false, description: e instanceof Error ? e.message : "network error" };
+  }
+}
+
+async function sendMessage(chatId: string, reply: Reply): Promise<void> {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  const chunks = splitTelegramText(reply.text);
+  for (let i = 0; i < chunks.length; i++) {
+    const body: Record<string, unknown> = {
+      chat_id: chatId,
+      text: chunks[i],
+      parse_mode: "Markdown",
+      disable_web_page_preview: true,
+    };
+    // Buttons go on the last chunk only.
+    if (reply.keyboard?.length && i === chunks.length - 1) {
+      body.reply_markup = {
+        inline_keyboard: reply.keyboard.map((row) =>
+          row.map((b) => ({ text: b.text, callback_data: b.data }))
+        ),
+      };
+    }
+    const sent = await tgPost("sendMessage", body);
+    if (sent.ok) continue;
+    // One retry in plain text, no formatting and no buttons. A formatting
+    // error then still reaches the trader instead of vanishing.
+    const plain = await tgPost("sendMessage", {
+      chat_id: chatId,
+      text: plainText(chunks[i]),
+      disable_web_page_preview: true,
+    });
+    if (!plain.ok) {
+      console.error(
+        `[telegram] reply to chat ${mask(chatId)} lost twice. First: ${sent.description}. Plain retry: ${plain.description}`
+      );
+    }
   }
 }
 
@@ -175,38 +244,71 @@ async function editMessage(
   text: string
 ): Promise<void> {
   if (!TELEGRAM_BOT_TOKEN) return;
-  try {
-    await fetch(API("editMessageText"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId,
-        message_id: messageId,
-        text,
-        parse_mode: "Markdown",
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: [] },
-      }),
+  const edited = await tgPost("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: "Markdown",
+    disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: [] },
+  });
+  if (!edited.ok) {
+    await tgPost("editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      text: plainText(text),
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [] },
     });
-  } catch (e) {
-    console.error("[telegram] edit failed:", e);
   }
 }
 
 async function answerCallback(id: string, text: string, alert = false): Promise<void> {
   if (!TELEGRAM_BOT_TOKEN) return;
-  try {
-    await fetch(API("answerCallbackQuery"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ callback_query_id: id, text, show_alert: alert }),
-    });
-  } catch (e) {
-    console.error("[telegram] callback answer failed:", e);
-  }
+  await tgPost("answerCallbackQuery", {
+    callback_query_id: id,
+    text,
+    show_alert: alert,
+  });
 }
 
 // ── GET: setup status ───────────────────────────────────────────────────────
+//
+// Also asks Telegram what it has: is the webhook set, and does it point at
+// this app? If an old or wrong address is set there, Telegram calls that
+// address and the bot looks dead. `webhookOk` is true only when Telegram
+// holds exactly this app's webhook URL.
+async function getWebhookStatus(): Promise<{
+  webhookOk: boolean;
+  webhookSetUrl: string | null;
+  pendingUpdates: number | null;
+  lastError: string | null;
+}> {
+  if (!TELEGRAM_BOT_TOKEN) {
+    return { webhookOk: false, webhookSetUrl: null, pendingUpdates: null, lastError: null };
+  }
+  try {
+    const res = await fetch(API("getWebhookInfo"), { method: "GET" });
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      result?: {
+        url?: string;
+        pending_update_count?: number;
+        last_error_message?: string;
+      };
+    } | null;
+    const r = json?.result;
+    return {
+      webhookOk: Boolean(r?.url),
+      webhookSetUrl: r?.url ?? null,
+      pendingUpdates: r?.pending_update_count ?? null,
+      lastError: r?.last_error_message ?? null,
+    };
+  } catch (e) {
+    console.error("[telegram] webhook check failed:", e);
+    return { webhookOk: false, webhookSetUrl: null, pendingUpdates: null, lastError: null };
+  }
+}
 
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
@@ -215,14 +317,22 @@ export async function GET(req: NextRequest) {
   const defaultPlaybook = await db.playbook
     .findFirst({ where: { isDefault: true }, select: { name: true } })
     .catch(() => null);
+  const webhook = await getWebhookStatus();
+  const expectedUrl = `${origin}/api/edgelog/telegram`;
+  const webhookMatches = webhook.webhookSetUrl === expectedUrl;
   return NextResponse.json({
     defaultPlaybook: defaultPlaybook?.name ?? null,
-    ok: Boolean(TELEGRAM_BOT_TOKEN && lock.chatId),
+    ok: Boolean(TELEGRAM_BOT_TOKEN && lock.chatId && webhook.webhookOk && webhookMatches),
+    webhookOk: webhook.webhookOk && webhookMatches,
+    webhookSetUrl: webhook.webhookSetUrl,
+    webhookMatches,
+    pendingUpdates: webhook.pendingUpdates,
+    lastError: webhook.lastError,
     hasToken: Boolean(TELEGRAM_BOT_TOKEN),
     hasChatId: Boolean(lock.chatId),
     lockSource: lock.source,
     lockedChat: lock.chatId ? mask(lock.chatId) : null,
-    webhookUrl: `${origin}/api/edgelog/telegram`,
+    webhookUrl: expectedUrl,
     risk: {
       equity: limits.equity,
       perTradePct: limits.perTradePct,
@@ -235,9 +345,13 @@ export async function GET(req: NextRequest) {
     },
     nextStep: !TELEGRAM_BOT_TOKEN
       ? "Set TELEGRAM_BOT_TOKEN as a project secret."
-      : lock.chatId
-        ? "Run: node scripts/telegram-setup.mjs " + origin
-        : "Send any message to the bot. The first chat is locked automatically.",
+      : !lock.chatId
+        ? "Send any message to the bot. The first chat is locked automatically."
+        : !webhook.webhookOk
+          ? "No webhook is set in Telegram. Run: node scripts/telegram-setup.mjs " + origin
+          : !webhookMatches
+            ? "Telegram points at a different address. Re-run: node scripts/telegram-setup.mjs " + origin
+            : "Run: node scripts/telegram-setup.mjs " + origin,
   });
 }
 
@@ -269,12 +383,23 @@ export async function POST(req: NextRequest) {
   const name = msg.from?.first_name || "Trader";
   let reply: Reply;
 
-  if (msg.photo?.length) {
-    reply = await savePhoto(msg.photo, msg.caption ?? "", msg.message_id);
-  } else if (msg.text) {
-    reply = await handleMessage(msg.text.trim(), name, chatId);
-  } else {
-    return NextResponse.json({ ok: true });
+  try {
+    if (msg.photo?.length) {
+      reply = await savePhoto(msg.photo, msg.caption ?? "", msg.message_id);
+    } else if (msg.text) {
+      reply = await handleMessage(msg.text.trim(), name, chatId);
+    } else {
+      return NextResponse.json({ ok: true });
+    }
+  } catch (e) {
+    // A failed command must still answer. Silence looks like a dead bot.
+    console.error("[telegram] command failed:", e);
+    reply = {
+      text:
+        "⚠️ That command hit an error and nothing was saved.\n" +
+        "Try again, or send `/help`.\n" +
+        (e instanceof Error ? e.message.slice(0, 300) : ""),
+    };
   }
 
   if (justLocked) {
