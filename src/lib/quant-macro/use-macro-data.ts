@@ -60,7 +60,7 @@ export type { MacroData };
 const ENDPOINT = "/api/quant-macro/macro-data";
 const STALE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 
-type Source = "live" | "sample";
+type Source = "live" | "snapshot" | "sample";
 
 interface CacheEntry {
   /** Latest successfully-fetched payload (null until first success). */
@@ -181,7 +181,8 @@ async function performFetch(force: boolean): Promise<void> {
       if (controller.signal.aborted) return;
 
       cache.data = json;
-      cache.source = json._source === "live" ? "live" : "sample";
+      cache.source =
+        json._source === "live" ? "live" : json._source === "snapshot" ? "snapshot" : "sample";
       cache.timestamp = Date.now();
       cache.lastError = null;
       emitChange();

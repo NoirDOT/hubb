@@ -158,7 +158,7 @@ export async function runMacroPipeline(): Promise<{
 
     // 9. Central banks
     console.log("\n[8] Building central bank stances...");
-    const centralBanks = buildCentralBanks(details);
+    const centralBanks = buildCentralBanks(details, fieldSources);
 
     // 10. Best pairs
     console.log("\n[9] Computing best pairs...");
@@ -230,7 +230,8 @@ export async function runMacroPipeline(): Promise<{
     const healthBreaks: string[] = [];
     if (cotRowsFetched < 400) healthBreaks.push(`COT rows low: ${cotRowsFetched} (expected 1000+)`);
     if (calendarEvents < 20) healthBreaks.push(`Calendar events low: ${calendarEvents}`);
-    if (newsItemsFetched < 5) healthBreaks.push(`News items low: ${newsItemsFetched}`);
+    // News count is checked after fetchNews below — checking it here always
+    // read 0 and pushed a false "News items low: 0" warning into every payload.
     if (flowFactors.legs.length < 6) healthBreaks.push(`Flow markets read: ${flowFactors.legs.length}/8`);
     if (ticketCount < ticketedPairs.length / 2) {
       healthBreaks.push(`Tickets built: ${ticketCount}/${ticketedPairs.length}`);
@@ -264,6 +265,9 @@ export async function runMacroPipeline(): Promise<{
     console.log("\n[13] Fetching news (12 RSS feeds)...");
     const news = await fetchNews();
     newsItemsFetched = news.length;
+    if (newsItemsFetched < 5) {
+      dataWarnings.push(`Data break: News items low: ${newsItemsFetched}`);
+    }
 
     // 17. Calendar — already fetched in step 10b (the tickets need it).
 
@@ -312,6 +316,7 @@ export async function runMacroPipeline(): Promise<{
         hy_oas: regime.hy_oas,
         spx_chg: regime.spx_chg,
         gold_chg: regime.gold_chg,
+        data_complete: regime.data_complete ?? true,
       },
       composite,
       attribution,

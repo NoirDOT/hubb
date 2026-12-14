@@ -65,10 +65,14 @@ function baseState(
 
 function pickAction(
   state: PairStateLabel,
-  flowScore: number
+  flowScore: number,
+  auctionBias?: "with" | "against" | "neutral"
 ): PairAction {
   if (state === "Ranging") return "Wait";
-  const flowWith = flowScore >= 10;
+  // Failed auction in the trade direction = rejection verdict (Seb/Rida rule):
+  // never promote a rejected breakout to full size, whatever the flow says.
+  if (auctionBias === "against") return "Wait";
+  const flowWith = flowScore >= 10 || auctionBias === "with";
   if (state === "Continuation") return flowWith ? "Trade" : "Half size";
   // Reversal Risk: only take it when the money backs the macro side.
   return flowWith ? "Half size" : "Wait";
@@ -82,8 +86,10 @@ export function readPairState(args: {
   flowScore: number;
   /** Last published read, from the previous run. */
   previous?: { state: PairStateLabel; pending?: PendingState };
+  /** Daily-close auction acceptance verdict for this pair/direction. */
+  auction?: { state: string; direction_bias: "with" | "against" | "neutral"; reason: string };
 }): PairStateRead {
-  const { direction, gapPoints, trend20dPct, flowScore, previous } = args;
+  const { direction, gapPoints, trend20dPct, flowScore, previous, auction } = args;
   const fresh = baseState(direction, gapPoints, trend20dPct);
 
   let state = fresh;
@@ -120,8 +126,8 @@ export function readPairState(args: {
 
   return {
     state,
-    action: pickAction(state, flowScore),
-    reason,
+    action: pickAction(state, flowScore, auction?.direction_bias),
+    reason: auction ? `${reason} Auction ${auction.state}: ${auction.reason}.` : reason,
     changed,
     pending,
     gap_points: Math.round(gapPoints * 10) / 10,

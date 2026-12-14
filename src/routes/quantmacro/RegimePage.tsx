@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
@@ -191,7 +192,7 @@ function timeAgo(iso: string): string {
 
 export function RegimePage() {
   const [data, setData] = useState<MacroData | null>(null);
-  const [dataSource, setDataSource] = useState<"sample" | "live">("sample");
+  const [dataSource, setDataSource] = useState<"sample" | "snapshot" | "live">("sample");
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [loadingSnapshot, setLoadingSnapshot] = useState(true);
   const [running, setRunning] = useState(false);
@@ -204,7 +205,7 @@ export function RegimePage() {
       if (!res.ok) throw new Error(`API ${res.status}`);
       const json = await res.json();
       setData(json as unknown as MacroData);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(normalizeMacroDataSource(json._source));
       setGeneratedAt(json._generatedAt || json.timestamp || null);
     } catch (e: unknown) {
       console.warn("Failed to load macro snapshot:", e instanceof Error ? e.message : String(e));
@@ -345,6 +346,11 @@ export function RegimePage() {
               {dataSource === "live" && (
                 <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
                   Live data
+                </span>
+              )}
+              {dataSource === "snapshot" && (
+                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-sky-500/40 text-sky-600 dark:text-sky-400">
+                  Snapshot data
                 </span>
               )}
               {generatedAt && (
@@ -513,7 +519,7 @@ export function RegimePage() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {dataSource === "sample" ? "Simulated " : "Live "}data ·{" "}
+        {dataSource === "sample" ? "Simulated " : dataSource === "snapshot" ? "Snapshot " : "Live "}data ·{" "}
         generated {generatedAt ? new Date(generatedAt).toLocaleString() : data.timestamp ?? "—"}
         {generatedAt && ` · ${timeAgo(generatedAt)}`}
       </p>

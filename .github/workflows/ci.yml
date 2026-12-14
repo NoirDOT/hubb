@@ -49,6 +49,7 @@ jobs:
         run: bun run db:generate
         env:
           DATABASE_URL: file:/tmp/prod.db
+          DIRECT_URL: postgresql://user:pass@localhost:5432/prod
 
       - name: 🔍 Lint
         run: bun run lint
@@ -60,6 +61,7 @@ jobs:
         run: bun run build
         env:
           DATABASE_URL: file:/tmp/prod.db
+          DIRECT_URL: postgresql://user:pass@localhost:5432/prod
           # CI doesn't need any API keys — the build only needs to succeed,
           # not produce live data. Missing keys cause graceful fallbacks.
           NEXT_TELEMETRY_DISABLED: "1"

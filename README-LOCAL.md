@@ -2,20 +2,46 @@
 
 This is the full project with all fixes applied. Extract and run locally.
 
-## Setup
+## Setup (PostgreSQL only)
+
+The schema targets PostgreSQL (`prisma/schema.prisma` requires **both**
+`DATABASE_URL` and `DIRECT_URL` — pooled runtime + direct migration URLs;
+a missing `DIRECT_URL` fails `prisma validate` with P1012). Copy
+`.env.example` to `.env.local` and fill it in. For a throwaway local
+Postgres:
+
+```bash
+docker run --name hubb-pg -e POSTGRES_USER=hubb -e POSTGRES_PASSWORD=hubb \
+  -e POSTGRES_DB=hubb -p 5432:5432 -d postgres:16-alpine
+# then in .env.local:
+# DATABASE_URL=postgresql://hubb:hubb@localhost:5432/hubb
+# DIRECT_URL=postgresql://hubb:hubb@localhost:5432/hubb
+```
+
 ```bash
 # 1. Install deps
 bun install  # or npm install
 
-# 2. Set your Gemini API key in .env
-echo 'GEMINI_API_KEY=AQ.YourKeyHere' >> .env
+# 2. Configure .env.local from .env.example
+#    (GEMINI_API_KEY=..., FRED_API_KEY=..., NEXTAUTH_SECRET=...,
+#     ADMIN_PASSWORD_HASH=... — without the hash the journal is read-only)
 
-# 3. Push the database schema
-bun run db:push
+# 3. Generate the client and push the schema
+bunx prisma generate
+bunx prisma db push
 
-# 4. Run it
-bun run dev
+# 4. Run it (the package.json dev script is Unix-style; on Windows PowerShell use:)
+bunx next dev -p 3000
 ```
+
+### Vercel checklist
+- Set **both** `DATABASE_URL` (pooled) and `DIRECT_URL` (direct) in
+  Project → Settings → Environment Variables, plus `NEXTAUTH_SECRET`,
+  `ADMIN_PASSWORD_HASH`, `CRON_SECRET`, and any API keys you use.
+- The build hook (`scripts/vercel-setup.sh`) generates the client and
+  pushes the schema with the direct URL; runtime queries use the pooled URL.
+- First sign-in after deploy: seed from the app once if tables are empty
+  (`POST /api/edgelog/seed-process`, `POST /api/quant-macro/seed-macro`).
 
 ## What's been fixed (all changes applied)
 - Logo: uses /quant-hub-icon.svg (emerald M), not Z.ai Z logo

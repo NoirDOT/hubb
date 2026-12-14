@@ -40,12 +40,14 @@ jobs:
       - name: 🧹 Check schema formatting
         run: bunx prisma format --check
         env:
-          DATABASE_URL: file:/tmp/check.db
+          DATABASE_URL: postgresql://user:pass@localhost:5432/check
+          DIRECT_URL: postgresql://user:pass@localhost:5432/check
 
       - name: ✅ Validate schema
         run: bunx prisma validate
         env:
-          DATABASE_URL: file:/tmp/check.db
+          DATABASE_URL: postgresql://user:pass@localhost:5432/check
+          DIRECT_URL: postgresql://user:pass@localhost:5432/check
 
       - name: 📝 Show diff against current DB (informational)
         # `prisma migrate diff` doesn't fail the build — it just prints what
@@ -54,7 +56,8 @@ jobs:
           bunx prisma migrate diff \
             --from-empty \
             --to-schema-datamodel prisma/schema.prisma \
-            --shadow-database-url "file:/tmp/shadow.db" \
+            --shadow-database-url "postgresql://user:pass@localhost:5432/shadow" \
             --print || true
         env:
-          DATABASE_URL: file:/tmp/check.db
+          DATABASE_URL: postgresql://user:pass@localhost:5432/check
+          DIRECT_URL: postgresql://user:pass@localhost:5432/check

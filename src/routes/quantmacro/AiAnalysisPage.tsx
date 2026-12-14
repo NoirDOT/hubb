@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -524,7 +525,7 @@ export function AiAnalysisPage() {
   const [macro, setMacro] = useState<MacroData | null>(null);
   const [loadingMacro, setLoadingMacro] = useState(true);
   const [errorMacro, setErrorMacro] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "sample">("sample");
+  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
 
   const [history, setHistory] = useState<BriefingListItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -612,7 +613,7 @@ export function AiAnalysisPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setMacro(json as MacroData);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(normalizeMacroDataSource(json._source));
     } catch {
       setErrorMacro(true);
     } finally {
@@ -960,7 +961,7 @@ export function AiAnalysisPage() {
                 </span>
               ) : (
                 <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-                  Sample data
+                  {dataSource === "snapshot" ? "Snapshot data" : "Sample data"}
                 </span>
               )}
             </div>
@@ -1620,7 +1621,7 @@ export function AiAnalysisPage() {
 
           <p className="text-[11px] text-muted-foreground border-t border-border pt-3">
             Macro snapshot: {macro.timestamp} · Multi-pass pipeline via Gemini
-            (backend only) · {dataSource === "live" ? "live data" : "sample data"}
+            (backend only) · {dataSource === "live" ? "live data" : dataSource === "snapshot" ? "snapshot data" : "sample data"}
           </p>
         </div>
       </div>

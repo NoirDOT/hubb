@@ -100,6 +100,10 @@ export interface CurrencyDetails {
   unemp_chg_6m: number;
   gdp_yoy: number;
   yield10y: number;
+  /** Change in CPI YoY vs 3 months ago (pp) — inflation momentum, composite v2. */
+  cpi_yoy_chg_3m?: number;
+  /** Change in GDP YoY vs 1 year ago (pp) — growth momentum, composite v2. */
+  gdp_yoy_chg_1y?: number;
 }
 
 /**
@@ -124,6 +128,8 @@ export interface RegimeResult {
   hy_oas: number;
   spx_chg: number;
   gold_chg: number;
+  /** False when VIX or HY OAS data was missing — label reads UNKNOWN, never a default RISK_ON. */
+  data_complete?: boolean;
 }
 
 /** Output of `computeFearGreed()`. */

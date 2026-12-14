@@ -2,8 +2,12 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Vercel build hook — the app uses PostgreSQL only (see prisma/schema.prisma).
 #
-#   • Vercel     → Postgres (DATABASE_URL=postgres://...)
-#   • local dev  → the same Postgres connection string in .env.local
+#   • Vercel     → Postgres: DATABASE_URL (pooled) + DIRECT_URL (direct).
+#                  BOTH must be set in the Vercel project env — the schema
+#                  references env("DIRECT_URL"), and prisma validate/client
+#                  construction fails (P1012) when it is missing at runtime.
+#   • local dev  → the same two connection strings in .env.local (both may
+#                  point at one local Postgres — see README-LOCAL.md).
 #
 # Vercel runs this automatically as the first build step (see package.json
 # "build" script → "bash scripts/vercel-setup.sh && next build").
@@ -30,9 +34,17 @@ fi
 echo "[vercel:setup] generating Prisma client..."
 bunx prisma generate
 
-# prisma db push creates the tables. Pooled URLs (Neon -pooler) don't
-# support DDL, so strip "-pooler" to get the direct connection.
-PUSH_URL="$DATABASE_URL"
+# prisma db push creates the tables — Postgres URLs only. A non-Postgres
+# DATABASE_URL (e.g. CI's placeholder) means "generate only": attempting a
+# push against it just adds a slow failure + warning to every build.
+if [[ "$DATABASE_URL" != postgres* && "$DATABASE_URL" != postgresql* ]]; then
+  echo "[vercel:setup] Non-Postgres DATABASE_URL — client generated, skipping db push."
+  exit 0
+fi
+
+# Prefer an explicitly configured DIRECT_URL; otherwise derive the direct
+# variant from a pooled (-pooler) DATABASE_URL by stripping "-pooler".
+PUSH_URL="${DIRECT_URL:-$DATABASE_URL}"
 if [[ "$PUSH_URL" == *-pooler.* ]]; then
   PUSH_URL="${PUSH_URL//-pooler./.}"
   echo "[vercel:setup] detected pooled connection — using direct URL for db push."

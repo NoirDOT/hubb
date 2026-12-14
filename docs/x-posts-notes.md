@@ -1,59 +1,214 @@
-# Notes from nine X posts
+# Notes from nine X posts — completed reading
 
-These are working notes, kept so the ideas are not lost in a chat scroll.
-Some posts were pictures or a spreadsheet only. Those are marked.
+All nine posts have now been read in full, including images, the linked
+Google Sheet and the linked Substack. Rules below are transcribed from the
+posts themselves; "Use in HUBB" lines map each idea to what the app already
+does or should do next. Full links are `https://x.com/<handle>/status/<id>`.
 
-## 1. @MacroTrench — 2131959750786965773
-The post is a short macro note. The core point: hold one clear macro view, and
-let the levels decide the entry. Do not collect many views.
+## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
-**Use in the journal:** one bias per pair, set before the session. Log it with
-`bias <PAIR> <view>` so the bot can warn when a trade goes against it.
+Actual text — *"Sunday macro preparation: reassess central bank expectations ·
+identify relative yield divergences · review positioning · map upcoming
+catalysts · define what would invalidate your thesis. Then open the charts."*
 
-## 2. @ridajarid2 — 2131521401995792387
-Five images. The text does not carry the rules; the images do. Not read yet.
+**Rule:** one clear macro view, set before the charts; invalidation written
+first. Do not collect many views.
 
-**Action needed:** open the images and write the rules down here.
+**Use in HUBB:** one bias per pair set pre-session (`bias <PAIR> <view>` in
+the Telegram bot — verified in `src/app/api/edgelog/telegram/route.ts`,
+which holds trades that go against the logged bias).
 
-## 3. @jeeniuzx — 2131424317309104443
-A macro thesis chain: the reason for the view, then the pair, then the level.
-The useful part is the order: reason, then instrument, then level.
+## 2. @ridajarid2 — https://x.com/ridajarid2/status/2131521401995792387
 
-**Use in the journal:** write the reason first in the pre-trade note, then the
-entry. If you cannot write the reason, there is no trade.
+Five images: a field guide, *"How to Use the Fundamentals to Trade Any
+Market"* (worked example: FOMC 9 Dec + CPI 10 Dec 2026, when S&P fell 2.9%
+and gold >1,500 pips in a session).
 
-## 4. @AnantaSumantera — 2128343791325327686
-A short thread on risk. One idea per trade, and a small fixed risk, so one
-wrong idea cannot end the account.
+Rules read from the pictures:
 
-**Use in the journal:** the bot already caps one trade at 0.5% and holds new
-trades when the day risk or the daily loss is too high.
+- **Chain:** a number prints → rate expectations move → yields and the
+  dollar react → only then do stocks, gold and FX reprice. Three tabs on a
+  data day: rate futures, dollar index, 10Y yield. All three leaning the
+  same way = the move lasts; disagreement = chop.
+- **Map the release before it prints** — five questions: Forecast? Pricing
+  (already in futures)? Surprise (what result changes the rate path)?
+  Dollar (leaning the same way)? Level (where is price in the auction)?
+  Plus a sixth: what happened last time? Field rule: *"Before every release,
+  write down the one number that would change the Fed's next move."*
+- **Priced-in decides everything:** a fully priced hike is old news; the
+  dots/presser carry the trade. After a hawkish Fed, an on-forecast number
+  is a confirmation — trade the path it confirms. A calm close on a hawkish
+  day needs a second look.
+- **Price is an auction:** fundamentals for direction, auction for timing.
+  High volume = value accepted; fast thin moves = rejection. Three checks
+  after any release — Hold (beyond the old high/low >1 session?), Build
+  (volume grew there?), Follow-through (next data point pushes further or
+  back inside?). A push above value failing twice rotates back through
+  value. *"A breakout needs acceptance — give it one session."*
+- **Dollar cross-check:** dollar up + stocks down + gold down = rates
+  story/risk-off; dollar up + stocks down + gold up = fear bid; dollar down
+  + stocks/gold up = easing story. 10Y is the third vote.
+- **Pre-trade sheet (one page, filled before the print):** forecast,
+  futures pricing, path-changer number, dollar lean, acceptance level —
+  with a 3-branch tree (hot / on forecast / cool) written in advance.
 
-## 5. @Seb_TFX — 2125372541095039404
-Two images. Text alone does not carry the method. Not read yet.
+> Provenance: the author's profile links `mrktedge.ai/?ref=rida` (see §7).
 
-**Action needed:** open the images and write the rules down here.
+**Use in HUBB:** implemented as the Calendar-page pre-trade sheet
+(`src/routes/quantmacro/PreTradeSheet.tsx` +
+`src/lib/quant-macro/pre-trade-sheet.ts`, branches per release) and the
+auction-acceptance verdict in pair tickets
+(`src/lib/quant-macro/auction-acceptance.ts`).
 
-## 6. @tdarling1 — 2116939317150884339
-The post links to a Google Sheet with the details, not in the post itself.
-The sheet was not opened.
+## 3. @jeeniuzx — https://x.com/jeeniuzx/status/2131424317309104443
 
-**Action needed:** open the sheet and copy the useful rules here.
+Full text: a professional macro trader doesn't say "I'm bullish USD" — they
+build a chain of evidence: **Growth → Inflation (surprise vs expectations,
+not the level) → Central-bank expectations → Rate differential (relative
+change) → Risk sentiment → Positioning → Price**, then define
+Thesis → Trigger → Invalidation. If signals conflict, the trade is smaller,
+the timing is wrong, or there is no trade. *"Macro explains the environment.
+Price tells you when the market agrees."* (The attached image is a generic
+diagram: 4 core elements — Economic Indicators, Monetary Policy, Market
+Sentiment, Geopolitics.)
 
-## 7. @nilxbh — 2099529372415717805
-This is an ad for a product (MRKT). No trading rule in it.
+**Use in HUBB:** reason first in the pre-trade note, then the entry. If you
+cannot write the reason, there is no trade. Quant Macro composite v2
+(`composite.ts`) now blends realised policy path with the ex-post real
+rate, inflation level with 3m YoY momentum, and growth with GDP momentum +
+unemployment change — closer to this chain, still without an OIS path feed.
 
-**Action:** none.
+## 4. @AnantaSumantera — https://x.com/AnantaSumantera/status/2128343791325327686
 
-## 8. @Capital_Hungry — 2095776803025523069
-The most useful process rule of the nine: do not enter on a release. Be in
-position before it, or wait after it. The first minutes after a print are
-spread and noise, not a signal.
+Retrieved post text covers deeper processing (data → implications →
+connections), and truncates there. ⚠️ The "one idea per trade, small fixed
+risk" line in earlier notes could **not** be verified in the retrieved post
+body — it may live in thread replies. Keep the rule (the journal already
+caps one trade at 0.5% and holds new trades on day-risk/daily-loss), but
+don't cite this post alone for it.
 
-**Built:** the bot now warns when a High or Medium release for the pair sits
-within 30 minutes of the trade. The site already warned on saved trades.
+## 5. @Seb_TFX — https://x.com/Seb_TFX/status/2125372541095039404
 
-## 9. @macro_punting — 2091615002662736049
-The post points to a Substack by @JeremyWS. There is no rule in the post.
+Two images: *"Macro tells you what should reprice. The auction tells you
+whether it is."* — trading macro with auction market theory.
 
-**Action needed:** read the Substack post, then add the rule here.
+- **Three auction states:** Balance (overlapping value, rotations to POC —
+  fade the edges), Imbalance (initiative activity, value migrating — trade
+  with it), Failed auction (breaks out, can't hold outside, returns inside
+  — narrative rejected, target the other side).
+- **Transmission chain, each link its own auction:** data → rate
+  expectations → dollar → gold/FX. Read ZT/ZN and 6E profiles, not just the
+  traded asset (DXY has no futures volume). Gold value migrating lower
+  while ZN value migrates lower (yields up) = repricing; gold breaking out
+  while rates stay in yesterday's value = spike — cut size or fade.
+- **Hot CPI worked example:** acceptance (TPOs build below VAL, value
+  migrates lower, US2Y holds highs → continuation) vs rejection (back
+  inside within 1–2 periods, buying tail, yields fade → fade to POC).
+  *"Same number. Opposite trades. The auction decides."*
+- **Don't treat correlations as laws:** gold decoupled from real yields in
+  2022–25 on central-bank buying; when the chain breaks, the auction is the
+  tiebreaker.
+- **HTF bias:** weekly/monthly composite profiles first; macro regime +
+  HTF value migration agree → directional, disagree → range or flat.
+  Event playbook: pre-event balance stores energy; mark prior-day
+  VAH/VAL/POC, naked POCs, single prints, poor highs/lows; after — time =
+  acceptance, tail = rejection. Open types: Open-Drive (conviction),
+  Open-Test-Drive, Open-Auction (no edge yet).
+- Closing checklist ends with: *"What would a failed auction look like
+  here, and is my invalidation defined before I enter?"*
+
+**Use in HUBB:** pair tickets now carry a daily-close auction verdict
+(`auction-acceptance.ts`); a failed breakout in the trade direction forces
+action **Wait** in `pair-state.ts`. Daily spot bars have no volume profile,
+so this is the time leg only — labelled as such on the ticket.
+
+## 6. @tdarling1 — https://x.com/tdarling1/status/2116939317150884339
+
+Post: *"Macro Cheat Sheet — lots of transition underway"* + Google Sheet
+(opened and exported) + preview image. The sheet is Ted Darling's **42M
+Regime dashboard** (snapshot 10/30/26): ~40 tickers (rates TNX/UST2Y, HYG,
+SPX/NAZ/IWM, sector ETFs, TLT, commodity ETFs GDX/DBC/WTIC/gold/silver/
+copper, global indices, VIX, USD/GBP/USDJPYY, BTC) with weekly and
+long-term expected-move bands (LERR/HERR), reward/risk, trend deviation,
+weekly % rank, and 5-year seasonality (best months at 80%/100% hit rates +
+"avoid" month). No written rules in the sheet — the dashboard structure
+(trend vs bands + seasonality colour) is the method. Seasonality hit-rates
+on 5 samples are colour, not edge.
+
+**Use in HUBB:** reference for a regime/seasonality monitor; not copied —
+HUBB's regime view covers the same ground with live data.
+
+## 7. @nilxbh — https://x.com/nilxbh/status/2099529372415717805
+
+Founder ad for **MRKT** (Nilabh Anand, co-founder/CEO of MRKT AI;
+`mrktedge.ai`, X `@MRKT_AI`). No trading rule in the post itself; the
+photograph shows the MRKT terminal annotating a gold move ("smart money
+priced in a hawkish Fed…"). See the MRKT section below.
+
+## 8. @Capital_Hungry — https://x.com/Capital_Hungry/status/2095776803025523069
+
+*"I NEVER trade the actual release for fresh entries"* — spread spikes and
+slippage, LTF liquidity grabs, rarely one-sided; **the key is predicting
+ahead of time.** The two attached images are his actual pre-release pack
+for the Aug-2026 US jobs report: establishment-survey sector build-up →
+bottom-up payroll call **sub-100k (~0k centre) vs ~+55k consensus**, plus
+household-survey arithmetic (July's unemployment fall to 4.1% was
+participation-driven — a mechanically fragile print).
+
+**Use in HUBB:** built — `src/lib/edgelog/news-guard.ts` warns when a trade
+sits within 30 minutes of a High/Medium release ("Do not enter on the
+release. Wait 30 minutes, then trade the confirmed move"), and the bot
+applies the same guard on new trades.
+
+## 9. @macro_punting — https://x.com/macro_punting/status/2091615002662736049
+
+Points to JWS Substack **#8 "Playing Devil's Advocate"** (read in full):
+a year of bearish-rates arguments (strong nominal-growth engines, labour
+not as weak as vibes, inflation pressure everywhere) became consensus, so
+the author steelmans the bull case — front end (Warsh held in July on
+stronger data than now; core PCE momentum cooled; ECI 3.6% isn't generating
+wage-push; "a frozen labour market is not a tight one"; the three July
+dissenters lose votes in Jan-2027; task forces lean monetarist + a wider
+1–3% tolerance that reads dovish at the front but does **not** lower r\*
+at the long end), belly (2y1y at the top of its range — a rally needs the
+market to price *cuts*, which needs growth's second derivative to roll
+over; fiscal impulse, front-loaded consumer demand, AI capex deceleration),
+long end (separate the *value* question — what real rate clears given
+return on capital/productivity — from the *spread* question — who is the
+marginal buyer given deficits and impaired price-insensitive demand;
+positioning/short-covering is the only "bullish" bid and it isn't durable).
+
+**Portable rule:** when your view becomes consensus, the burden of proof
+flips onto you. Steelman the other side, name what would change your mind,
+and keep front-end / belly / long-end drivers separate.
+
+---
+
+## MRKT (`@MRKT_AI`, mrktedge.ai) — looked at, per request
+
+A paid **news-reaction terminal** for gold, NQ, ES (now BTC): every headline
+scored helps/hurts your market live; a Macro Heat Map of stories by impact;
+news grouped into stories with tappable causal chains; a calendar with
+**forecast ranges and per-outcome playbooks**; News Replay (replay past
+news days bar-by-bar); Smart Money Flows; chart levels with an explicit
+invalidation line; 24/7 news agents (Fed/Trump/Data/Geo/Gold/custom),
+squawk, and MCP into Claude/ChatGPT/Grok/Cursor. Their own FAQ: *"Does
+MRKT predict where price will go? No — it explains why price moved and
+links each headline to price."* Listed pricing ~$45/$80/$180 per month
+(Essential/Pro/Ultra); futures prices delayed today (live CME "soon" for
+Pro/Ultra).
+
+**Vs HUBB:** MRKT is strongest exactly where HUBB is weakest — live
+headline→price tracing, priced-in ranges/playbooks, intraday replay and
+auction levels — for US-centric instruments. HUBB is strongest where MRKT
+doesn't go: G10 currency composites from FRED/COT, backtests, and journal
+integration (bias log, news guard, risk caps). Complements, not substitutes.
+Its free masterclass (6 episodes, presented by Nilabh) covers the same
+ground as posts 2/5: growth/inflation/policy/liquidity, surprise vs the
+institutional range, and a complete macro routine.
+
+---
+
+*Reading completed 2026-12-14 from the posts, images, sheet export and
+Substack text. Items marked ⚠️ were not verifiable in the retrieved post
+body and are kept as unverified.*

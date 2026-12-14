@@ -53,6 +53,8 @@ const DETAIL_FIELDS: Array<keyof CurrencyDetails> = [
   "unemp_chg_6m",
   "gdp_yoy",
   "yield10y",
+  "cpi_yoy_chg_3m",
+  "gdp_yoy_chg_1y",
 ];
 
 // ─── helpers ──────────────────────────────────────────────────────────────
@@ -111,6 +113,75 @@ function findClosestIndex(
   return best;
 }
 
+/** YoY % change of a level series closest to targetMs (needs a point ~1y earlier). */
+function yoyAtMs(series: FredSeries, targetMs: number): number | null {
+  const idx = findClosestIndex(series, targetMs, LOOKBACK_TOLERANCE_MS.oneYear);
+  if (idx < 0) return null;
+  const idxBack = findClosestIndex(series, targetMs - 365 * 24 * 60 * 60 * 1000, LOOKBACK_TOLERANCE_MS.oneYear);
+  if (idxBack < 0) return null;
+  const back = series[idxBack].value;
+  const now = series[idx].value;
+  if (!back || !Number.isFinite(now) || !Number.isFinite(back)) return null;
+  return (now / back - 1) * 100;
+}
+
+// ─── Composite v2 pillar scores (exported for tests) ──────────────────────
+//
+// v1 scored levels only. v2 keeps each pillar in [-1, 1] but blends:
+//   monetary: realised 3m policy path (50%) + ex-post real rate
+//             (policy rate − CPI YoY, 50%, only when CPI is present).
+//             NOTE: policy_path_3m is the *realised* past change, not an
+//             OIS/futures-implied expected path — this repo has no OIS feed,
+//             so the priced-in path enters only through yields/momentum in
+//             the sentiment pillar. Labelled honestly, not dressed up.
+//   inflation: level vs 2% target (50%) + 3m change in YoY (50%).
+//   growth: GDP YoY level (40%) + GDP YoY change vs 1y ago (35%) +
+//             unemployment change over 6m, inverted (25%). Missing
+//             components are dropped and weights renormalised.
+export function scoreMonetaryPillar(
+  policyPath3m: number | undefined,
+  realRate: number | null,
+): number {
+  const parts: Array<{ score: number; weight: number }> = [];
+  if (policyPath3m != null && Number.isFinite(policyPath3m)) {
+    parts.push({ score: clamp(policyPath3m / 0.5), weight: 0.5 });
+  }
+  if (realRate != null && Number.isFinite(realRate)) {
+    parts.push({ score: clamp(realRate / 3), weight: 0.5 });
+  }
+  if (parts.length === 0) return 0;
+  const wSum = parts.reduce((s, p) => s + p.weight, 0);
+  return clamp(parts.reduce((s, p) => s + p.score * p.weight, 0) / wSum);
+}
+
+export function scoreInflationPillar(
+  cpiYoy: number | undefined,
+  cpiYoyChg3m: number | undefined,
+): number {
+  if (cpiYoy == null || !Number.isFinite(cpiYoy)) return 0;
+  const level = clamp((cpiYoy - 2.0) / 4.0);
+  if (cpiYoyChg3m == null || !Number.isFinite(cpiYoyChg3m)) return level;
+  return clamp(0.5 * level + 0.5 * clamp(cpiYoyChg3m / 1.5));
+}
+
+export function scoreGrowthPillar(
+  gdpYoy: number | undefined,
+  gdpYoyChg1y: number | undefined,
+  unempChg6m: number | undefined,
+): number {
+  const parts: Array<{ score: number; weight: number }> = [];
+  if (gdpYoy != null && Number.isFinite(gdpYoy)) parts.push({ score: clamp(gdpYoy / 3), weight: 0.4 });
+  if (gdpYoyChg1y != null && Number.isFinite(gdpYoyChg1y)) {
+    parts.push({ score: clamp(gdpYoyChg1y / 2), weight: 0.35 });
+  }
+  if (unempChg6m != null && Number.isFinite(unempChg6m)) {
+    parts.push({ score: clamp(-unempChg6m / 1.0), weight: 0.25 });
+  }
+  if (parts.length === 0) return 0;
+  const wSum = parts.reduce((s, p) => s + p.weight, 0);
+  return clamp(parts.reduce((s, p) => s + p.score * p.weight, 0) / wSum);
+}
+
 // ─── computeMacroFundamentals (port of Python lines 631-681) ────────────
 //
 // Per currency: extract current_rate, policy_path_3m, cpi_yoy, unemp,
@@ -166,6 +237,7 @@ export async function computeMacroFundamentals(
     }
 
     // ── CPI YoY (BUG 2 fix: 1y lookback for both quarterly & monthly) ──
+    // v2: also the 3m change in YoY (momentum), via yoyAtMs(last-3m).
     const cpiSeries = d.cpi;
     if (cpiSeries && cpiSeries.length > 0) {
       const lastObs = cpiSeries[cpiSeries.length - 1];
@@ -177,6 +249,10 @@ export async function computeMacroFundamentals(
         if (back && back !== 0) {
           det.cpi_yoy = round((lastObs.value / back - 1) * 100, 2);
         }
+      }
+      if (det.cpi_yoy != null) {
+        const yoy3mAgo = yoyAtMs(cpiSeries, lastMs - 3 * 30 * 24 * 60 * 60 * 1000);
+        if (yoy3mAgo != null) det.cpi_yoy_chg_3m = round(det.cpi_yoy - yoy3mAgo, 3);
       }
     }
 
@@ -197,6 +273,7 @@ export async function computeMacroFundamentals(
     }
 
     // ── GDP YoY ──
+    // v2: also the 1y change in YoY (is growth momentum rising or fading?).
     const gdpSeries = d.gdp;
     if (gdpSeries && gdpSeries.length > 0) {
       const lastObs = gdpSeries[gdpSeries.length - 1];
@@ -208,6 +285,10 @@ export async function computeMacroFundamentals(
         if (back && back !== 0) {
           det.gdp_yoy = round((lastObs.value / back - 1) * 100, 2);
         }
+      }
+      if (det.gdp_yoy != null) {
+        const yoy1yAgo = yoyAtMs(gdpSeries, oneYearAgoMs);
+        if (yoy1yAgo != null) det.gdp_yoy_chg_1y = round(det.gdp_yoy - yoy1yAgo, 3);
       }
     }
 
@@ -238,8 +319,14 @@ export async function computeMacroFundamentals(
     // in `warnings` instead.
     const rateIsLive =
       src.current_rate === "fred" && src.policy_path_3m === "fred";
+    // v2 monetary: realised policy path blended with ex-post real rate
+    // (rate − CPI YoY) when CPI is live. Same live-data gate as v1.
+    const realRate =
+      rateIsLive && det.cpi_yoy != null && src.cpi_yoy === "fred"
+        ? (det.current_rate ?? 0) - det.cpi_yoy
+        : null;
     monetarySc[ccy] = rateIsLive
-      ? clamp((det.policy_path_3m ?? 0) / 0.5)
+      ? scoreMonetaryPillar(det.policy_path_3m, realRate)
       : 0;
     if (!rateIsLive) {
       warnings.push(
@@ -247,11 +334,11 @@ export async function computeMacroFundamentals(
           `Monetary pillar set to 0 for ${ccy}.`
       );
     }
-    inflationSc[ccy] = clamp(((det.cpi_yoy ?? 2.0) - 2.0) / 4.0);
+    inflationSc[ccy] = scoreInflationPillar(det.cpi_yoy, det.cpi_yoy_chg_3m);
     if (src.cpi_yoy === "missing") {
       warnings.push(`${ccy}: CPI YoY missing. Inflation pillar treated as neutral.`);
     }
-    growthSc[ccy] = clamp((det.gdp_yoy ?? 0) / 3.0);
+    growthSc[ccy] = scoreGrowthPillar(det.gdp_yoy, det.gdp_yoy_chg_1y, det.unemp_chg_6m);
     if (src.gdp_yoy === "missing") {
       warnings.push(`${ccy}: GDP YoY missing. Growth pillar treated as neutral.`);
     }

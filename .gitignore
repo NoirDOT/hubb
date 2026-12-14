@@ -57,6 +57,7 @@ server.log
 # .env already covered by .env* above, but make explicit.
 .env
 .env.*
+!.env.example
 # SQLite databases — binary, may contain trade data, regenerable from schema.
 *.db
 *.db-journal

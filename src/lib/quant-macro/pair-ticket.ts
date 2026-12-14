@@ -24,6 +24,7 @@ import {
   type PairStateLabel,
   type PendingState,
 } from "./pair-state";
+import { evaluateAuctionAcceptance } from "./auction-acceptance";
 
 export type { PairTicket };
 
@@ -272,6 +273,10 @@ export async function attachPairTickets(
           legs: [],
         };
 
+    // Auction acceptance (daily-close proxy): a failed breakout in the trade
+    // direction forces Wait; acceptance beyond the prior level counts with flow.
+    const auction = evaluateAuctionAcceptance(candles, d.direction);
+
     // State + action. Holds the old state until a new one confirms.
     const read = readPairState({
       direction: d.direction,
@@ -279,6 +284,7 @@ export async function attachPairTickets(
       trend20dPct,
       flowScore: flow.score,
       previous: ctx.previousStates?.[`${d.base}/${d.quote}`],
+      auction: { state: auction.state, direction_bias: auction.direction_bias, reason: auction.reason },
     });
 
     const eventWarnings: string[] = [];
@@ -286,6 +292,7 @@ export async function attachPairTickets(
     if (ctx.guards?.[d.quote]) eventWarnings.push(ctx.guards[d.quote]);
 
     drivers.push(`Flows ${flow.score > 0 ? "+" : ""}${flow.score} — ${flow.label}`);
+    drivers.push(`Auction ${auction.state} — ${auction.reason} (${auction.basis})`);
 
     const expires = new Date(Date.now() + TICKET_VALID_DAYS * 86400_000)
       .toISOString()
@@ -331,6 +338,8 @@ export async function attachPairTickets(
       state_reason: read.reason,
       state_pending: read.pending,
       event_warnings: eventWarnings,
+      auction_state: auction.state,
+      auction_reason: auction.reason,
     };
     p.ticket = ticket;
   }

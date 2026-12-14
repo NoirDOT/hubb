@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Play, RotateCw } from "lucide-react";
@@ -119,7 +120,7 @@ type Toast = { kind: "success" | "error" | "info"; message: string };
 
 export function FeatureEdgePage() {
   const [data, setData] = useState<FeatureEdgeResults | null>(null);
-  const [dataSource, setDataSource] = useState<"sample" | "live">("sample");
+  const [dataSource, setDataSource] = useState<"sample" | "snapshot" | "live">("sample");
   const [loadingData, setLoadingData] = useState(true);
   const [featureFilter, setFeatureFilter] = useState<string>("all");
   const [showFullSummary, setShowFullSummary] = useState(false);
@@ -133,7 +134,7 @@ export function FeatureEdgePage() {
       if (!res.ok) throw new Error(`API ${res.status}`);
       const json = await res.json();
       setData(json as FeatureEdgeResults);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(normalizeMacroDataSource(json._source));
     } catch (e: unknown) {
       // BATCH-QMACRO: previously fell back to bundled sample JSON; now we set
       // data to null so the empty-state Card renders.
@@ -270,6 +271,11 @@ export function FeatureEdgePage() {
               {dataSource === "live" && (
                 <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
                   Live data
+                </span>
+              )}
+              {dataSource === "snapshot" && (
+                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-sky-500/40 text-sky-600 dark:text-sky-400">
+                  Snapshot data
                 </span>
               )}
               {loadingData && (

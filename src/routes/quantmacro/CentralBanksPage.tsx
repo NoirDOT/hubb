@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useEffect, useState } from "react";
 import { Calendar, Loader2 } from "lucide-react";
@@ -46,7 +47,7 @@ export function CentralBanksPage() {
   const [data, setData] = useState<MacroData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "sample">("sample");
+  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
 
   async function loadData() {
     setLoading(true);
@@ -56,7 +57,7 @@ export function CentralBanksPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json as MacroData);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(normalizeMacroDataSource(json._source));
     } catch {
       setError(true);
     } finally {
@@ -155,7 +156,7 @@ export function CentralBanksPage() {
             </span>
           ) : (
             <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-              Sample data
+              {dataSource === "snapshot" ? "Snapshot data" : "Sample data"}
             </span>
           )}
         </div>
@@ -243,25 +244,27 @@ export function CentralBanksPage() {
               <span>Next meeting · {b.next_meeting}</span>
             </div>
 
-            {/* Confidence */}
+            {/* Data completeness — share of tracked fields live from FRED */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Confidence
+                  Data live
                 </span>
                 <span
                   className={cn(
                     "font-tabular text-xs font-medium",
-                    confidenceText(b.confidence ?? 0),
+                    b.data_live_pct != null
+                      ? confidenceText(b.data_live_pct)
+                      : "text-muted-foreground",
                   )}
                 >
-                  {b.confidence}/100
+                  {b.data_live_pct != null ? `${b.data_live_pct}%` : "—"}
                 </span>
               </div>
               <div className="h-1.5 w-full bg-muted relative overflow-hidden">
                 <div
-                  className={cn("h-full", confidenceColor(b.confidence ?? 0))}
-                  style={{ width: `${b.confidence ?? 0}%` }}
+                  className={cn("h-full", confidenceColor(b.data_live_pct ?? 0))}
+                  style={{ width: `${b.data_live_pct ?? 0}%` }}
                 />
               </div>
             </div>
@@ -270,8 +273,10 @@ export function CentralBanksPage() {
       </div>
 
       <p className="mt-4 text-[10px] text-muted-foreground/80">
-        {banks.length} central banks tracked · confidence scored 0–100 (&gt;75
-        green, 50–75 amber, &lt;50 red). Data timestamp: {data.timestamp}
+        {banks.length} central banks tracked · data-live shows the share of
+        tracked fields sourced live from FRED (&gt;75 green, 50–75 amber,
+        &lt;50 red); older snapshots without it show —. Data timestamp:{" "}
+        {data.timestamp}
       </p>
     </div>
   );

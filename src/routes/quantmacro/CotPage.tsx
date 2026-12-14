@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, AlertTriangle } from "lucide-react";
@@ -99,7 +100,7 @@ export function CotPage() {
   const [data, setData] = useState<MacroData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "sample">("sample");
+  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
   const [cotSource, setCotSource] = useState<CotSource | undefined>(undefined);
   async function loadData() {
     setLoading(true);
@@ -109,7 +110,7 @@ export function CotPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json as MacroData);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(normalizeMacroDataSource(json._source));
       setCotSource(json._cotSource as CotSource | undefined);
     } catch {
       setError(true);
@@ -205,7 +206,7 @@ export function CotPage() {
               </span>
             ) : (
               <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-                Sample data
+                {dataSource === "snapshot" ? "Snapshot data" : "Sample data"}
               </span>
             )}
             {cotSource && (

@@ -29,6 +29,10 @@ import {
   clamp,
   computeStats,
   computeStrategyReturns,
+  deoverlapStrategyReturns,
+  forwardReturns,
+  FRED_PUBLICATION_LAG_DAYS,
+  shiftIsoDate,
   logReturns,
   mean,
   pctChange,
@@ -207,7 +211,8 @@ function getFredSeriesAligned(
   if (!series || series.length === 0) {
     return new Array(asOfDates.length).fill(NaN);
   }
-  const dates = series.map((o) => o.date);
+  const lagDays = FRED_PUBLICATION_LAG_DAYS[factor] ?? 1;
+  const dates = series.map((o) => shiftIsoDate(o.date, lagDays));
   const values = series.map((o) => o.value);
   return alignObservations(dates, values, asOfDates, 60);
 }
@@ -728,23 +733,28 @@ export async function runFeatureComboBacktest(
           comboCounter++;
           try {
             const composite = buildCompositeSignal(matrix, available, method, asOfFinal.length);
-            const { returns, indices } = computeStrategyReturns(
+            const { returns: fullReturns, indices: fullIndices } = computeStrategyReturns(
               composite,
               pxRets,
               holdDays,
               MIN_OBS
             );
-            if (returns.length < MIN_OBS) continue;
+            if (fullReturns.length < MIN_OBS) continue;
 
-            const stats = computeStats(returns);
+            // De-overlapped, cost-adjusted chain for stats/permutation/regime
+            // splits (see deoverlapStrategyReturns in backtest-helpers).
+            const deover = deoverlapStrategyReturns(composite, pxRets, holdDays, MIN_OBS);
+            if (deover.returns.length < MIN_OBS) continue;
+            const stats = computeStats(deover.returns, { periodsPerYear: 252 / holdDays });
             if (!stats) continue;
 
-            // IC: reindex composite to strategy_rets indices
-            // (moved up so we can use the aligned arrays for the new
-            // permutationTestSignal — caught in audit-Q2)
-            const compositeAligned = indices.map((idx) => composite[idx] ?? 0);
-            const pxRetsAligned = indices.map((idx) => pxRets[idx] ?? 0);
+            // IC stays on the full index set (its helper builds lagged
+            // signal + 5d forward returns internally).
+            const compositeAligned = fullIndices.map((idx) => composite[idx] ?? 0);
+            const pxRetsAligned = fullIndices.map((idx) => pxRets[idx] ?? 0);
             const icVal = icCombo(compositeAligned, pxRetsAligned);
+            const fwdAll = forwardReturns(pxRets, holdDays);
+            const permForward = deover.indices.map((idx) => fwdAll[idx] ?? 0);
 
             // Permutation test.
             // Caught in audit-Q2: the old permutationTestSharpe shuffles RETURNS,
@@ -756,13 +766,13 @@ export async function runFeatureComboBacktest(
               perm_p = 1.0;
             } else {
               try {
-                perm_p = permutationTestSignal(compositeAligned, pxRetsAligned, nPerm);
+                perm_p = permutationTestSignal(deover.positions, permForward, nPerm);
               } catch {
-                perm_p = permutationTestSharpe(returns, nPerm);
+                perm_p = permutationTestSharpe(deover.returns, nPerm);
               }
             }
 
-            const regStats = regimeConditionalStats(returns, indices, regime);
+            const regStats = regimeConditionalStats(deover.returns, deover.indices, regime);
 
             const isEdge = perm_p < 0.05 && stats.sharpe > 0.3;
             const beatsSingle = stats.sharpe > bestSingleSharpe;

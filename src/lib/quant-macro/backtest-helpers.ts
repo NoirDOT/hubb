@@ -677,10 +677,15 @@ export interface BacktestStats {
   significant: boolean;
 }
 
-export function computeStats(strategyReturns: number[]): BacktestStats | null {
+export function computeStats(
+  strategyReturns: number[],
+  opts?: { periodsPerYear?: number },
+): BacktestStats | null {
   const r = strategyReturns.filter((v) => Number.isFinite(v));
   if (r.length < 100) return null;
-  const ann = 252;
+  // periodsPerYear: 252 for daily returns; 252/holdDays for de-overlapped
+  // hold-period returns (one observation per holdDays sessions).
+  const ann = opts?.periodsPerYear ?? 252;
   const meanR = mean(r);
   const stdR = std(r, 0);
   const sharpe = stdR > 0 ? (meanR / stdR) * Math.sqrt(ann) : 0;
@@ -739,4 +744,71 @@ export function computeStrategyReturns(
     return { returns: [], indices: [] };
   }
   return { returns, indices };
+}
+
+// ─── De-overlapped, cost-adjusted strategy returns ───────────────────────────
+//
+// computeStrategyReturns emits one observation per session, each spanning
+// `holdDays` forward sessions — adjacent observations OVERLAP. Treating that
+// series as independent daily returns (the old behaviour) inflates Sharpe
+// annualisation, compounds CAGR over the same days many times, and makes
+// t-test p-values far too optimistic for holdDays > 1.
+//
+// deoverlapStrategyReturns samples every `holdDays`-th observation (a
+// non-overlapping chain of trades) and deducts a round-trip cost per sampled
+// trade: BACKTEST_ROUND_TRIP_COST_RETURN ≈ 1.5–2 pips expressed as a return
+// (~0.00015). Pair-specific pip values differ by <2× across majors, so one
+// constant is used and labelled approximate. Swap/financing is still NOT
+// modelled — carry-heavy signals remain flattered until that lands.
+//
+// Stats on the sampled series must use periodsPerYear = 252 / holdDays.
+export const BACKTEST_ROUND_TRIP_COST_RETURN = 0.00015;
+
+export function deoverlapStrategyReturns(
+  signal: number[],
+  priceReturns: number[],
+  holdDays: number,
+  minObservations = 100,
+  costPerTrade: number = BACKTEST_ROUND_TRIP_COST_RETURN,
+): { returns: number[]; indices: number[]; positions: number[] } {
+  const base = computeStrategyReturns(signal, priceReturns, holdDays, 1);
+  if (base.returns.length === 0) return { returns: [], indices: [], positions: [] };
+  const lagged = shift(signal, 1);
+  const step = Math.max(1, holdDays);
+  const returns: number[] = [];
+  const indices: number[] = [];
+  const positions: number[] = [];
+  for (let k = 0; k < base.returns.length; k += step) {
+    const idx = base.indices[k]!;
+    const pos = clamp(lagged[idx] ?? 0, -1, 1);
+    returns.push(base.returns[k]! - Math.abs(pos) * costPerTrade);
+    indices.push(idx);
+    positions.push(pos);
+  }
+  if (returns.length < minObservations) return { returns: [], indices: [], positions: [] };
+  return { returns, indices, positions };
+}
+
+/**
+ * Approximate FRED publication lag (calendar days) per factor.
+ * Backtest alignment by observation date alone is lookahead: CPI prints
+ * ~2–4 weeks after its reference month, GDP ~4 weeks after quarter-end,
+ * unemployment ~1 week after its reference month. Shifting observation
+ * dates by these lags before forward-filling removes the worst of it.
+ * This is a proxy — true point-in-time vintage data is not available here.
+ */
+export const FRED_PUBLICATION_LAG_DAYS: Record<string, number> = {
+  rate: 1,
+  yield2y: 1,
+  yield10y: 1,
+  credit_hy: 1,
+  cpi: 20,
+  unemp: 15,
+  gdp: 35,
+};
+
+export function shiftIsoDate(dateStr: string, addDays: number): string {
+  const ms = new Date(dateStr.slice(0, 10) + "T00:00:00Z").getTime();
+  if (!Number.isFinite(ms)) return dateStr.slice(0, 10);
+  return new Date(ms + addDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }

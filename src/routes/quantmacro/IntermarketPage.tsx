@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -113,7 +114,7 @@ export function IntermarketPage() {
   const [data, setData] = useState<MacroData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "sample">("sample");
+  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
 
   async function loadData() {
     setLoading(true);
@@ -123,7 +124,7 @@ export function IntermarketPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json as MacroData);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(normalizeMacroDataSource(json._source));
     } catch {
       setError(true);
     } finally {
@@ -140,7 +141,8 @@ export function IntermarketPage() {
   const counts = useMemo(() => {
     const reinforcing = items.filter((i) => i.status === "Reinforcing").length;
     const weakening = items.filter((i) => i.status === "Weakening").length;
-    return { reinforcing, weakening };
+    const unclear = items.filter((i) => i.status === "Unclear").length;
+    return { reinforcing, weakening, unclear };
   }, [items]);
 
   if (loading) {
@@ -207,20 +209,22 @@ export function IntermarketPage() {
             </span>
           ) : (
             <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-              Sample data
+              {dataSource === "snapshot" ? "Snapshot data" : "Sample data"}
             </span>
           )}
         </div>
       </div>
 
       <p className="text-sm text-muted-foreground mb-4 max-w-2xl">
-        Cross-asset relationships between commodities, equities and FX. A
-        reinforcing status means the asset move confirms the currency's macro
-        narrative; weakening means the relationship is diverging from history.
+        Cross-asset relationships between commodities, equities and FX.
+        Correlations are real Pearson values over date-aligned daily returns
+        (asset vs currency-strength proxy). Reinforcing means the measured
+        correlation has the expected sign; weakening means the opposite;
+        unclear means |corr| &lt; 0.20 or too little overlapping data.
       </p>
 
       {/* Summary stat cards */}
-      <div className="grid grid-cols-2 gap-3 mb-6">
+      <div className="grid grid-cols-3 gap-3 mb-6">
         <div className="border border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20 p-4">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-1">
             Reinforcing
@@ -241,6 +245,19 @@ export function IntermarketPage() {
           <div className="flex items-baseline gap-2">
             <span className="font-serif font-tabular text-3xl text-amber-600 dark:text-amber-400">
               {counts.weakening}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              of {items.length} relationships
+            </span>
+          </div>
+        </div>
+        <div className="border border-border bg-muted/20 p-4">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-1">
+            Unclear
+          </p>
+          <div className="flex items-baseline gap-2">
+            <span className="font-serif font-tabular text-3xl text-muted-foreground">
+              {counts.unclear}
             </span>
             <span className="text-xs text-muted-foreground">
               of {items.length} relationships

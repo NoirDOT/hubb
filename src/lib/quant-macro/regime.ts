@@ -29,10 +29,16 @@ function safeLast(values: number[]): number {
 export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult> {
   let hyOas = 0.0;
   let vix = 17.0;
+  let vixAvailable = false;
   let spxChg = 0.0;
   let goldChg = 0.0;
 
   // ── HY OAS from FRED (BAMLH0A0HYM2) ────────────────────────────────────
+  // HY OAS spreads are never 0 in practice (they are ~2–6%); a 0 here means
+  // "no data", not "perfect credit". Track availability explicitly: a regime
+  // label computed from missing inputs used to default to RISK_ON, which is
+  // fail-open — dead feeds looked like calm markets. It now reads UNKNOWN.
+  let hyAvailable = false;
   const usdCreditHy = fredData["USD"]?.["credit_hy"];
   if (Array.isArray(usdCreditHy) && usdCreditHy.length > 0) {
     // safe_last
@@ -40,6 +46,7 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
       const v = usdCreditHy[i].value;
       if (Number.isFinite(v)) {
         hyOas = Math.round(v * 10) / 10;
+        hyAvailable = true;
         break;
       }
     }
@@ -56,7 +63,11 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
 
     const vixCandles = prices["^VIX"] || [];
     if (vixCandles.length > 0) {
-      vix = Math.round(safeLast(vixCandles.map((c) => c.close)) * 10) / 10;
+      const lastFiniteVix = vixCandles.map((c) => c.close).filter((v) => Number.isFinite(v));
+      if (lastFiniteVix.length > 0) {
+        vix = Math.round(safeLast(vixCandles.map((c) => c.close)) * 10) / 10;
+        vixAvailable = true;
+      }
     }
 
     const spxCandles = prices["^GSPC"] || [];
@@ -101,8 +112,10 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
 
   score = Math.max(0, Math.min(100, score));
 
+  const dataComplete = hyAvailable && vixAvailable;
   let label: RegimeResult["regime_label"];
-  if (score >= 55) label = "RISK_OFF";
+  if (!dataComplete) label = "UNKNOWN";
+  else if (score >= 55) label = "RISK_OFF";
   else if (score <= 20) label = "RISK_ON";
   else label = "NEUTRAL";
 
@@ -112,6 +125,7 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
     hy_oas: hyOas,
     spx_chg: spxChg,
     gold_chg: goldChg,
+    data_complete: dataComplete,
   };
 }
 

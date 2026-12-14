@@ -63,6 +63,8 @@ export interface MacroRegime {
   hy_oas?: number;
   spx_chg?: number;
   gold_chg?: number;
+  /** False ⇒ label is UNKNOWN because VIX/HY inputs were missing. */
+  data_complete?: boolean;
   confidence?: number;
   startDate?: string;
   endDate?: string;
@@ -125,6 +127,9 @@ export interface PairTicket {
   state_pending: { state: 'Continuation' | 'Ranging' | 'Reversal Risk'; count: number };
   /** High-impact releases due now that block a new entry. */
   event_warnings: string[];
+  /** Daily-close auction acceptance verdict (imbalance/balance/failed/unknown). */
+  auction_state?: string;
+  auction_reason?: string;
 }
 
 export interface FlowLeg {
@@ -191,6 +196,7 @@ export interface Regime {
   spx_chg?: number;
   gold_chg?: number;
   hy_oas?: number;
+  data_complete?: boolean;
 }
 
 export interface NewsItem {
@@ -242,6 +248,8 @@ export interface CentralBank {
   analysis?: string;
   confidence?: number;
   sources?: number;
+  /** Share of tracked fields sourced live from FRED (0–100). Replaces fabricated confidence. */
+  data_live_pct?: number;
 }
 
 export interface CotDetail {

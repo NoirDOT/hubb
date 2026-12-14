@@ -133,7 +133,7 @@ function strengthOf(corr: number): CorrelationStrength {
  * Pearson correlation between two equal-length arrays.
  * Returns 0 when either array has zero variance (the correlation is undefined).
  */
-function pearson(a: number[], b: number[]): number {
+export function pearsonCorrelation(a: number[], b: number[]): number {
   const n = Math.min(a.length, b.length);
   if (n < 2) return 0;
   let sa = 0;
@@ -327,7 +327,7 @@ export async function computeCorrelationMatrix(
       const aligned = alignByDate(usable[i].prices, usable[j].prices);
       alignedCache.set(`${i}:${j}`, aligned);
       if (aligned.a.length < minN) minN = aligned.a.length;
-      const corr = pearson(aligned.a, aligned.b);
+      const corr = pearsonCorrelation(aligned.a, aligned.b);
       matrix[i][j] = corr;
       matrix[j][i] = corr;
     }
@@ -350,7 +350,7 @@ export async function computeCorrelationMatrix(
       for (let k = ROLLING; k <= aligned.a.length; k++) {
         const aSlice = aligned.a.slice(k - ROLLING, k);
         const bSlice = aligned.b.slice(k - ROLLING, k);
-        rollingCorrs.push(pearson(aSlice, bSlice));
+        rollingCorrs.push(pearsonCorrelation(aSlice, bSlice));
       }
       const sd = stdDev(rollingCorrs);
       stability[i][j] = sd;

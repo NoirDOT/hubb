@@ -7,7 +7,7 @@
 //
 // Lets the user ask follow-up questions about a generated AI brief WITHOUT
 // re-running the full 5-pass pipeline. The server route
-//   POST /api/quant-macro/ai-brief-followup { question, briefingId }
+//   POST /api/quant-macro/ai-brief/followup { question, briefingId }
 // reloads the persisted briefing (rawContext + regime + patterns + setups
 // + briefing markdown + prior followup turns) and threads the new question
 // through buildFollowupSystemPrompt() → callLLM, returning the assistant
@@ -96,7 +96,7 @@ export function FollowUpQuestion({ briefingId }: FollowUpQuestionProps) {
     setError(null);
 
     try {
-      const res = await fetch("/api/quant-macro/ai-brief-followup", {
+      const res = await fetch("/api/quant-macro/ai-brief/followup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: userMsg, briefingId }),

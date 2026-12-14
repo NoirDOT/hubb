@@ -31,6 +31,10 @@ import {
   clamp,
   computeStats,
   computeStrategyReturns,
+  deoverlapStrategyReturns,
+  forwardReturns,
+  FRED_PUBLICATION_LAG_DAYS,
+  shiftIsoDate,
   logReturns,
   mean,
   median,
@@ -471,7 +475,12 @@ function getFredSeriesAligned(
   if (!series || series.length === 0) {
     return new Array(asOfDates.length).fill(NaN);
   }
-  const dates = series.map((o) => o.date);
+  // Publication-lag shift: FRED observation dates are reference-period
+  // dates, not release dates. Forward-filling from the reference date trades
+  // on CPI/GDP weeks before they existed. Lag by factor (see
+  // FRED_PUBLICATION_LAG_DAYS) before aligning.
+  const lagDays = FRED_PUBLICATION_LAG_DAYS[factor] ?? 1;
+  const dates = series.map((o) => shiftIsoDate(o.date, lagDays));
   const values = series.map((o) => o.value);
   return alignObservations(dates, values, asOfDates, 60);
 }
@@ -591,14 +600,25 @@ function runSingleFeatureBacktest(
   );
   if (strategyRets.length < MIN_OBSERVATIONS) return null;
 
-  const stats = computeStats(strategyRets);
+  // De-overlapped, cost-adjusted series for stats + permutation test.
+  // Overlapping hold-period returns treated as independent daily returns
+  // inflate Sharpe/t-stats; sampling every holdDays-th trade fixes that,
+  // and the round-trip cost constant stops 1-pip ghosts passing as edges.
+  const deover = deoverlapStrategyReturns(signal, pxRets, holdDays, MIN_OBSERVATIONS);
+  if (deover.returns.length < MIN_OBSERVATIONS) return null;
+  const stats = computeStats(deover.returns, { periodsPerYear: 252 / holdDays });
   if (!stats) return null;
 
-  // IC: reindex signal to strategy_rets indices, compute Spearman correlation
-  // with 5-day forward return.
+  // IC: computed on the FULL (overlapping) index set as before — the IC
+  // helper builds its own lagged signal + 5d forward returns internally.
   const signalAligned = indices.map((idx) => signal[idx] ?? 0);
   const pxRetsAligned = indices.map((idx) => pxRets[idx] ?? 0);
   const ic = informationCoefficient(signalAligned, pxRetsAligned);
+  // Permutation inputs use the de-overlapped chain: lagged positions vs the
+  // gross hold-period forward return at those same indices.
+  const fwdByIdx = forwardReturns(pxRets, holdDays);
+  const permSignal = deover.positions;
+  const permForward = deover.indices.map((idx) => fwdByIdx[idx] ?? 0);
 
   // Permutation test (skip when sharpe <= 0 — no edge possible).
   // Caught in audit-Q2: the old permutationTestSharpe shuffles RETURNS,
@@ -611,15 +631,14 @@ function runSingleFeatureBacktest(
     perm_p = 1.0;
   } else {
     try {
-      // Use the new signal-shuffling test. signalAligned is the signal at
-      // each strategy-return index; pxRetsAligned is the forward price return
-      // at the same indices. The test shuffles signalAligned and recomputes
-      // the strategy mean — actually testing signal-vs-return alignment.
-      perm_p = permutationTestSignal(signalAligned, pxRetsAligned, ctx.nPermutations);
+      // Signal-shuffling test on the de-overlapped chain: shuffles lagged
+      // positions against gross hold-period forward returns — actually
+      // testing signal-vs-return alignment without overlap inflation.
+      perm_p = permutationTestSignal(permSignal, permForward, ctx.nPermutations);
     } catch {
       // Fallback to the (no-op) returns-shuffling test if signal/return
       // arrays don't align (e.g., signal is all zeros).
-      perm_p = permutationTestSharpe(strategyRets, ctx.nPermutations);
+      perm_p = permutationTestSharpe(deover.returns, ctx.nPermutations);
     }
   }
 

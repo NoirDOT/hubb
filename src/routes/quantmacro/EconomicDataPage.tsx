@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -72,7 +73,7 @@ export function EconomicDataPage() {
   const [data, setData] = useState<MacroData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [dataSource, setDataSource] = useState<"live" | "sample">("sample");
+  const [dataSource, setDataSource] = useState<"live" | "snapshot" | "sample">("sample");
 
   async function loadData() {
     setLoading(true);
@@ -82,7 +83,7 @@ export function EconomicDataPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json as MacroData);
-      setDataSource(json._source === "live" ? "live" : "sample");
+      setDataSource(normalizeMacroDataSource(json._source));
     } catch {
       setError(true);
     } finally {
@@ -157,7 +158,7 @@ export function EconomicDataPage() {
             </span>
           ) : (
             <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-              Sample data
+              {dataSource === "snapshot" ? "Snapshot data" : "Sample data"}
             </span>
           )}
         </div>
