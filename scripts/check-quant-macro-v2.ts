@@ -47,6 +47,13 @@ import { buildCentralBanks } from "../src/lib/quant-macro/central-banks";
 import { normalizeMacroDataSource } from "../src/lib/quant-macro/data-source";
 import { buildGuidedThesis } from "../src/lib/quant-macro/guided-thesis";
 import { aggregateTrackRecord, scoreGuidedCall } from "../src/lib/quant-macro/guided-outcome";
+import {
+  DIAGNOSTIC_QUESTIONS,
+  MODULE_CHECKS,
+  buildFinalAssessment,
+  diagnosticLevelFor,
+  overallPercent,
+} from "../src/data/socratic-study";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -314,6 +321,21 @@ async function main() {
   check("outcome: stand-aside = no_trade", oNoTrade.status === "no_trade" && oNoTrade.rMultiple === null);
   const stats = aggregateTrackRecord([{ outcome: oTarget }, { outcome: oStop }, { outcome: oOpen }, { outcome: oNoTrade }]);
   check("track record aggregates", stats.calls === 4 && stats.tradeCalls === 3 && stats.resolved === 3 && stats.wins === 2 && approx(stats.hitRatePct!, 66.7, 0.1) && approx(stats.avgR!, 0.67, 0.01), JSON.stringify(stats));
+
+  // 16. Socratic study data integrity (mapped onto the 13 StudyGuide modules).
+  const moduleIds = Object.keys(MODULE_CHECKS).map(Number).sort((x, y) => x - y);
+  check("socratic: checks exist for all 13 modules", moduleIds.length === 13 && moduleIds.every((m, i) => m === i), moduleIds.join(","));
+  check(
+    "socratic: every question well-formed",
+    [...Object.values(MODULE_CHECKS).flat(), ...DIAGNOSTIC_QUESTIONS].every(
+      (qq) => qq.options.length >= 3 && qq.correctIndex >= 0 && qq.correctIndex < qq.options.length && qq.hint.length > 0 && qq.explanation.length > 0,
+    ),
+  );
+  check("socratic: diagnostic has 5 questions", DIAGNOSTIC_QUESTIONS.length === 5);
+  const finalQs = buildFinalAssessment();
+  check("socratic: final covers 13 modules + integrative", finalQs.length === 14 && finalQs.slice(0, 13).every((qq, i) => qq.module === i) && finalQs[13]!.module === -1, finalQs.map((qq) => qq.module).join(","));
+  check("socratic: overall percent maths", overallPercent({ 0: 5, 1: 3 }, 13) === 12);
+  check("socratic: diagnostic seeds level 2 (easy) / 3 (hard)", diagnosticLevelFor(0, true) === 2 && diagnosticLevelFor(5, true) === 3 && diagnosticLevelFor(10, false) === 0);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

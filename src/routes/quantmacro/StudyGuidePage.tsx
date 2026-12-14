@@ -1,9 +1,51 @@
 "use client";
 
 import { STUDY_MODULES, getTodaysModule, type StudyModule } from "@/data/macro-study-guide";
-import { ChevronDown, BookOpen, ArrowLeft, ArrowRight, Brain, Lightbulb, ExternalLink, CheckCircle } from "lucide-react";
-import { useState, useMemo } from "react";
+import {
+  LEVEL_LABELS,
+  MODULE_CHECKS,
+  DIAGNOSTIC_QUESTIONS,
+  buildFinalAssessment,
+  diagnosticLevelFor,
+  overallPercent,
+  type SocraticQuestion,
+} from "@/data/socratic-study";
+import { ChevronDown, BookOpen, ArrowLeft, ArrowRight, Brain, Lightbulb, ExternalLink, CheckCircle, GraduationCap, ClipboardCheck, RotateCcw } from "lucide-react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
+
+const STUDY_STORAGE_KEY = "quant-hub-study-socratic-v1";
+
+interface StudyProgress {
+  levels: Record<number, number>;
+  correctByModule: Record<number, number>;
+  lastReviewAt: Record<number, string>;
+  level3At: Record<number, string>;
+  diagnosticDone: boolean;
+  finalPassed: boolean;
+  finalScorePct: number | null;
+  finalMissed: number[];
+}
+
+const EMPTY_PROGRESS: StudyProgress = {
+  levels: {},
+  correctByModule: {},
+  lastReviewAt: {},
+  level3At: {},
+  diagnosticDone: false,
+  finalPassed: false,
+  finalScorePct: null,
+  finalMissed: [],
+};
+
+function levelOf(p: StudyProgress, module: number): number {
+  return Math.min(5, Math.max(0, p.levels[module] ?? 0));
+}
+
+function daysSince(iso: string | undefined): number {
+  if (!iso) return Infinity;
+  return (Date.now() - new Date(iso).getTime()) / 86400000;
+}
 
 // ════════════════════════════════════════════════════════════════════════
 // StudyGuidePage — the full 13-module macro trading curriculum.
@@ -18,15 +60,145 @@ import { cn } from "@/lib/utils";
 export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
   const today = getTodaysModule();
   const [expanded, setExpanded] = useState<number | null>(today.module);
-  const [completed, setCompleted] = useState<Set<number>>(new Set());
+  const [progress, setProgress] = useState<StudyProgress>(EMPTY_PROGRESS);
+  const [progressLoaded, setProgressLoaded] = useState(false);
+  const [showDiagnostic, setShowDiagnostic] = useState(false);
+  const [showFinal, setShowFinal] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importMsg, setImportMsg] = useState<string | null>(null);
 
-  const toggleComplete = (module: number) => {
-    setCompleted((prev) => {
-      const next = new Set(prev);
-      if (next.has(module)) next.delete(module);
-      else next.add(module);
-      return next;
+  // Load persisted Socratic progress (localStorage) once on mount.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STUDY_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<StudyProgress>;
+        setProgress({ ...EMPTY_PROGRESS, ...parsed, finalMissed: parsed.finalMissed ?? [] });
+      }
+    } catch {
+      // corrupted storage — start fresh
+    }
+    setProgressLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!progressLoaded) return;
+    try {
+      window.localStorage.setItem(STUDY_STORAGE_KEY, JSON.stringify(progress));
+    } catch {
+      // storage unavailable — progress lasts this session only
+    }
+  }, [progress, progressLoaded]);
+
+  const lvl = (m: number) => levelOf(progress, m);
+  const overall = overallPercent(progress.levels, STUDY_MODULES.length);
+  const atLevel3Count = STUDY_MODULES.filter((m) => lvl(m.module) >= 3).length;
+  const allAtLevel3 = atLevel3Count === STUDY_MODULES.length;
+  const recommended = STUDY_MODULES.find((m) => lvl(m.module) < 3) ?? today;
+
+  const reviewDueFor = (m: number): boolean => {
+    if (lvl(m) < 3) return false;
+    const ref = progress.lastReviewAt[m] ?? progress.level3At[m];
+    return ref != null && daysSince(ref) >= 7;
+  };
+
+  const setLevel = (module: number, level: number) => {
+    setProgress((prev) => {
+      const nextLevel = Math.min(5, Math.max(0, level));
+      const level3At = { ...prev.level3At };
+      if (nextLevel >= 3 && !level3At[module]) level3At[module] = new Date().toISOString();
+      return { ...prev, levels: { ...prev.levels, [module]: nextLevel }, level3At };
     });
+  };
+
+  const markRead = (module: number) => setLevel(module, Math.max(lvl(module), 2));
+
+  const onLearnCorrect = (module: number) => {
+    setProgress((prev) => {
+      const correct = (prev.correctByModule[module] ?? 0) + 1;
+      const cur = levelOf(prev, module);
+      const nextLevel = correct >= 2 ? Math.max(cur, 3) : cur;
+      const level3At = { ...prev.level3At };
+      if (nextLevel >= 3 && !level3At[module]) level3At[module] = new Date().toISOString();
+      return {
+        ...prev,
+        correctByModule: { ...prev.correctByModule, [module]: correct },
+        levels: { ...prev.levels, [module]: nextLevel },
+        level3At,
+      };
+    });
+  };
+
+  const onReviewPass = (module: number) => {
+    setProgress((prev) => ({
+      ...prev,
+      levels: { ...prev.levels, [module]: Math.min(5, Math.max(levelOf(prev, module), 4)) },
+      lastReviewAt: { ...prev.lastReviewAt, [module]: new Date().toISOString() },
+    }));
+  };
+
+  const onReviewFail = (module: number) => {
+    setProgress((prev) => ({
+      ...prev,
+      levels: { ...prev.levels, [module]: Math.min(levelOf(prev, module), 2) },
+      lastReviewAt: { ...prev.lastReviewAt, [module]: new Date().toISOString() },
+    }));
+  };
+
+  const finishDiagnostic = (corrects: boolean[]) => {
+    setProgress((prev) => {
+      const levels = { ...prev.levels };
+      const level3At = { ...prev.level3At };
+      DIAGNOSTIC_QUESTIONS.forEach((dq, i) => {
+        if (corrects[i]) {
+          const seeded = diagnosticLevelFor(dq.module, true);
+          levels[dq.module] = Math.max(levels[dq.module] ?? 0, seeded);
+          if (seeded >= 3 && !level3At[dq.module]) level3At[dq.module] = new Date().toISOString();
+        }
+      });
+      return { ...prev, levels, level3At, diagnosticDone: true };
+    });
+    setShowDiagnostic(false);
+    const firstGap = STUDY_MODULES.find((m) => (progress.levels[m.module] ?? 0) < 3);
+    if (firstGap) setExpanded(firstGap.module);
+  };
+
+  const finishFinal = (pct: number, missed: number[]) => {
+    setProgress((prev) => {
+      const passed = pct >= 80;
+      const levels = { ...prev.levels };
+      if (passed) {
+        for (const m of STUDY_MODULES) {
+          levels[m.module] = Math.max(levels[m.module] ?? 0, pct >= 90 ? 5 : 4);
+        }
+      }
+      return { ...prev, levels, finalPassed: passed, finalScorePct: pct, finalMissed: missed };
+    });
+    setShowFinal(false);
+  };
+
+  const exportJson = useMemo(
+    () => JSON.stringify({ topic: "Macro Trading", savedAt: new Date().toISOString(), ...progress }, null, 2),
+    [progress],
+  );
+
+  const importState = () => {
+    try {
+      const parsed = JSON.parse(importText) as Partial<StudyProgress>;
+      if (!parsed || typeof parsed.levels !== "object" || parsed.levels === null) {
+        setImportMsg("That doesn't look like a saved state block — paste the exported JSON.");
+        return;
+      }
+      const cleanLevels: Record<number, number> = {};
+      for (const [k, v] of Object.entries(parsed.levels)) {
+        const n = Number(v);
+        if (Number.isFinite(n)) cleanLevels[Number(k)] = Math.min(5, Math.max(0, Math.round(n)));
+      }
+      setProgress({ ...EMPTY_PROGRESS, ...parsed, levels: cleanLevels, finalMissed: parsed.finalMissed ?? [] });
+      setImportMsg("State restored — welcome back.");
+    } catch {
+      setImportMsg("Couldn't parse that — paste the full exported block.");
+    }
   };
 
   const currentIndex = STUDY_MODULES.findIndex((m) => m.module === expanded);
@@ -44,7 +216,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
       )}
 
       {/* Header */}
-      <div className="mb-6">
+      <div className="mb-5">
         <div className="flex items-center gap-3 mb-2">
           <BookOpen size={28} className="text-[var(--stem)]" />
           <h1 className="font-serif text-3xl font-semibold text-[var(--ink)] tracking-tight">
@@ -52,44 +224,129 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
           </h1>
         </div>
         <p className="text-sm text-[var(--ink-2)] font-serif">
-          13 modules · one per week · 4–6 hours each ·{" "}
-          <span className="text-[var(--stem)] font-medium">{completed.size} of {STUDY_MODULES.length} completed</span>
+          13 subskills mapped to the 13 modules · levels are earned, not given ·{" "}
+          <span className="text-[var(--stem)] font-medium">{overall}% overall</span>
+          {" · "}{atLevel3Count} of {STUDY_MODULES.length} at level 3+
         </p>
       </div>
 
-      {/* Progress bar */}
-      <div className="mb-6">
-        <div className="h-2 rounded-full bg-[var(--rule)]/30 overflow-hidden">
-          <div
-            className="h-full bg-[var(--stem)] transition-all duration-500 rounded-full"
-            style={{ width: `${(completed.size / STUDY_MODULES.length) * 100}%` }}
+      {/* Socratic skill map */}
+      <div className="rounded-lg border border-[var(--rule)] p-4 mb-6" style={{ background: "var(--paper-2)" }}>
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <span className="pepy-label flex items-center gap-1.5">
+            <GraduationCap size={14} /> Socratic skill map
+          </span>
+          <span className="font-mono text-xs text-[var(--ink-2)]">
+            Topic: Macro Trading · overall {"█".repeat(Math.round(overall / 10))}{"░".repeat(10 - Math.round(overall / 10))} {overall}%
+          </span>
+        </div>
+        <div className="grid lg:grid-cols-2 gap-x-8 gap-y-1.5">
+          {STUDY_MODULES.map((m) => {
+            const level = lvl(m.module);
+            const due = reviewDueFor(m.module);
+            const isRecommended = !allAtLevel3 && recommended.module === m.module;
+            return (
+              <button
+                key={m.module}
+                onClick={() => setExpanded(m.module)}
+                className="flex items-center gap-2 py-0.5 text-left group"
+                title={`${LEVEL_LABELS[level]} — open module ${m.module}: ${m.title}`}
+              >
+                <span className="w-36 shrink-0 truncate text-xs font-serif text-[var(--ink)] group-hover:underline">{m.title}</span>
+                <span className="flex gap-0.5 w-20 shrink-0">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <span
+                      key={i}
+                      className="h-2 flex-1 rounded-sm"
+                      style={{ background: i < level ? "var(--stem)" : "var(--rule)", opacity: i < level ? 1 : 0.35 }}
+                    />
+                  ))}
+                </span>
+                <span className="font-mono text-[10px] text-[var(--ink-2)] shrink-0">{level}/5</span>
+                {isRecommended && (
+                  <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[var(--copper)]/10 text-[var(--copper)] border border-[var(--copper)]/20 shrink-0">
+                    Start here
+                  </span>
+                )}
+                {due && (
+                  <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/30 shrink-0">
+                    Review due
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-[var(--ink-2)] font-serif mt-3 leading-relaxed">
+          0 unaware · 1 heard of it · 2 can follow along (read the lesson) · 3 can do with help (pass 2 Socratic checks) ·
+          4 can do independently (pass a spaced review after 7+ days) · 5 can teach it (final assessment ≥90%).
+          {progress.diagnosticDone ? "" : " New here? Run the 5-question diagnostic placement first — or just open Module 0."}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 mt-3">
+          <button onClick={() => { setShowFinal(false); setShowDiagnostic(true); }} className="pepy-btn-outline" style={{ height: "2rem", fontSize: 11 }}>
+            <ClipboardCheck size={12} /> {progress.diagnosticDone ? "Retake diagnostic" : "Start diagnostic placement"}
+          </button>
+          <button
+            onClick={() => { setShowDiagnostic(false); setShowFinal(true); }}
+            disabled={!allAtLevel3}
+            className="pepy-btn-outline disabled:opacity-40"
+            style={{ height: "2rem", fontSize: 11 }}
+            title={allAtLevel3 ? "Mixed assessment across all 13 skills + one integrative scenario" : "Unlocks when every skill reaches level 3"}
+          >
+            <GraduationCap size={12} /> Final assessment
+          </button>
+          <span className="text-[11px] text-[var(--ink-2)] font-serif">
+            {allAtLevel3
+              ? progress.finalPassed
+                ? `Final assessment passed (${progress.finalScorePct}%) — mastery recorded.`
+                : "All skills at level 3+ — the final assessment is unlocked."
+              : `Final assessment unlocks at all skills ≥ level 3 (${atLevel3Count}/${STUDY_MODULES.length} there).`}
+          </span>
+        </div>
+        {progress.finalPassed && progress.finalMissed.length > 0 && (
+          <p className="text-[11px] text-[var(--ink-2)] font-serif mt-1">
+            Weakest areas from your last assessment: {progress.finalMissed.map((mn) => STUDY_MODULES.find((x) => x.module === mn)?.title ?? `Module ${mn}`).join(", ")}.
+          </p>
+        )}
+        <details className="mt-3">
+          <summary className="text-[11px] font-mono text-[var(--ink-2)] cursor-pointer hover:text-[var(--ink)]">
+            Save / resume state (paste into a new session to continue)
+          </summary>
+          <textarea readOnly rows={4} value={exportJson} className="w-full mt-2 font-mono text-[10px] p-2 rounded-md border border-[var(--rule)] bg-[var(--paper)]" />
+          <textarea
+            rows={3}
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder="Paste a saved state block here to resume…"
+            className="w-full mt-2 font-mono text-[10px] p-2 rounded-md border border-[var(--rule)] bg-[var(--paper)]"
           />
-        </div>
-        <div className="flex justify-between mt-1.5">
-          {STUDY_MODULES.map((m) => (
-            <button
-              key={m.module}
-              onClick={() => setExpanded(m.module)}
-              className={cn(
-                "w-2 h-2 rounded-full transition-all",
-                completed.has(m.module)
-                  ? "bg-[var(--stem)]"
-                  : m.module === today.module
-                  ? "bg-[var(--copper)] ring-2 ring-[var(--copper)]/30"
-                  : "bg-[var(--rule)] hover:bg-[var(--ink-2)]"
-              )}
-              title={`Week ${m.week} · Module ${m.module}: ${m.title}`}
-            />
-          ))}
-        </div>
+          <button onClick={importState} className="pepy-btn-outline mt-1" style={{ height: "1.75rem", fontSize: 11 }}>
+            <RotateCcw size={12} /> Resume from pasted state
+          </button>
+          {importMsg && <span className="text-[11px] text-[var(--ink-2)] ml-2">{importMsg}</span>}
+        </details>
       </div>
+
+      {showDiagnostic && (
+        <DiagnosticRunner
+          onFinish={finishDiagnostic}
+          onClose={() => setShowDiagnostic(false)}
+        />
+      )}
+      {showFinal && (
+        <FinalAssessmentRunner
+          onFinish={finishFinal}
+          onClose={() => setShowFinal(false)}
+        />
+      )}
 
       {/* Module list */}
       <div className="space-y-3">
         {STUDY_MODULES.map((m) => {
           const isExpanded = expanded === m.module;
           const isToday = m.module === today.module;
-          const isDone = completed.has(m.module);
+          const level = lvl(m.module);
+          const isDone = level >= 2;
 
           return (
             <div
@@ -129,7 +386,15 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
                       </span>
                     )}
                     {isDone && (
-                      <CheckCircle size={12} className="text-[var(--stem)]" />
+                      <span className="flex items-center gap-1">
+                        <CheckCircle size={12} className="text-[var(--stem)]" />
+                        <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--stem)]">L{level} · {LEVEL_LABELS[level].split("·")[1]?.trim().toLowerCase()}</span>
+                      </span>
+                    )}
+                    {reviewDueFor(m.module) && (
+                      <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/30">
+                        Review due
+                      </span>
                     )}
                   </div>
                   <div className="font-serif font-semibold text-[var(--ink)] leading-tight" style={{ fontSize: 18 }}>
@@ -150,8 +415,13 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
               {isExpanded && (
                 <ModuleContent
                   m={m}
-                  isDone={isDone}
-                  onToggleComplete={() => toggleComplete(m.module)}
+                  level={level}
+                  correctCount={progress.correctByModule[m.module] ?? 0}
+                  reviewDue={reviewDueFor(m.module)}
+                  onMarkRead={() => markRead(m.module)}
+                  onLearnCorrect={() => onLearnCorrect(m.module)}
+                  onReviewPass={() => onReviewPass(m.module)}
+                  onReviewFail={() => onReviewFail(m.module)}
                   prevModule={prevModule}
                   nextModule={nextModule}
                   onNavigate={(mod) => setExpanded(mod)}
@@ -173,20 +443,238 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
 }
 
 // ════════════════════════════════════════════════════════════════════════
+// DiagnosticRunner — 5 placement questions, no teaching until done
+// ════════════════════════════════════════════════════════════════════════
+
+function DiagnosticRunner({ onFinish, onClose }: { onFinish: (corrects: boolean[]) => void; onClose: () => void }) {
+  const [idx, setIdx] = useState(0);
+  const answersRef = useRef<boolean[]>([]);
+  const current = DIAGNOSTIC_QUESTIONS[idx]!;
+  const choose = (i: number) => {
+    answersRef.current = [...answersRef.current, i === current.correctIndex];
+    if (idx + 1 >= DIAGNOSTIC_QUESTIONS.length) onFinish(answersRef.current);
+    else setIdx(idx + 1);
+  };
+  return (
+    <div className="rounded-lg border border-[var(--copper)]/50 p-4 mb-6" style={{ background: "var(--paper-2)" }}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="pepy-label" style={{ color: "var(--copper)" }}>Diagnostic placement — question {idx + 1} of {DIAGNOSTIC_QUESTIONS.length}</span>
+        <button onClick={onClose} className="text-[11px] font-mono text-[var(--ink-2)] hover:text-[var(--ink)]">Close</button>
+      </div>
+      <p className="font-serif text-[15px] text-[var(--ink)] leading-relaxed mb-3">{current.question}</p>
+      <div className="flex flex-col gap-2">
+        {current.options.map((opt, i) => (
+          <button key={i} onClick={() => choose(i)} className="text-left font-serif text-sm px-3 py-2 rounded-md border border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--copper)] transition-colors">
+            {String.fromCharCode(65 + i)}. {opt}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-[var(--ink-2)] font-serif mt-2">Answer honestly — guessing is fine, there is no score penalty. No explanations until the diagnostic finishes; then your skill map is seeded and we pick a start point together (you can override by opening any module).</p>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// FinalAssessmentRunner — mixed assessment, no hints during the run
+// ════════════════════════════════════════════════════════════════════════
+
+function FinalAssessmentRunner({ onFinish, onClose }: { onFinish: (pct: number, missedModules: number[]) => void; onClose: () => void }) {
+  const questions = useMemo(() => buildFinalAssessment(), []);
+  const [idx, setIdx] = useState(0);
+  const answersRef = useRef<boolean[]>([]);
+  const missedRef = useRef<number[]>([]);
+  const current = questions[idx]!;
+  const choose = (i: number) => {
+    const ok = i === current.correctIndex;
+    answersRef.current = [...answersRef.current, ok];
+    if (!ok && current.module >= 0 && !missedRef.current.includes(current.module)) {
+      missedRef.current = [...missedRef.current, current.module];
+    }
+    if (idx + 1 >= questions.length) {
+      const pct = Math.round((answersRef.current.filter(Boolean).length / questions.length) * 100);
+      onFinish(pct, missedRef.current);
+    } else {
+      setIdx(idx + 1);
+    }
+  };
+  return (
+    <div className="rounded-lg border border-[var(--stem)]/50 p-4 mb-6" style={{ background: "var(--paper-2)" }}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="pepy-label" style={{ color: "var(--stem)" }}>Final assessment — question {idx + 1} of {questions.length} (no hints during assessment)</span>
+        <button onClick={onClose} className="text-[11px] font-mono text-[var(--ink-2)] hover:text-[var(--ink)]">Close</button>
+      </div>
+      <div className="h-1.5 rounded-full bg-[var(--rule)]/40 overflow-hidden mb-3">
+        <div className="h-full bg-[var(--stem)] transition-all" style={{ width: `${(idx / questions.length) * 100}%` }} />
+      </div>
+      <p className="font-serif text-[15px] text-[var(--ink)] leading-relaxed mb-3">{current.question}</p>
+      <div className="flex flex-col gap-2">
+        {current.options.map((opt, i) => (
+          <button key={i} onClick={() => choose(i)} className="text-left font-serif text-sm px-3 py-2 rounded-md border border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--stem)] transition-colors">
+            {String.fromCharCode(65 + i)}. {opt}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// SocraticPanel — one question at a time inside each module.
+// Wrong once -> narrower hint. Wrong twice (or "just tell me") -> direct
+// explanation, and that attempt does not count. Correct answers count
+// toward Level 3 (2 needed); spaced-review passes count toward Level 4.
+// ════════════════════════════════════════════════════════════════════════
+
+function SocraticPanel({
+  moduleNum,
+  level,
+  correctCount,
+  reviewDue,
+  onLearnCorrect,
+  onReviewPass,
+  onReviewFail,
+}: {
+  moduleNum: number;
+  level: number;
+  correctCount: number;
+  reviewDue: boolean;
+  onLearnCorrect: () => void;
+  onReviewPass: () => void;
+  onReviewFail: () => void;
+}) {
+  const questions = MODULE_CHECKS[moduleNum] ?? [];
+  const [mode, setMode] = useState<"learn" | "review">(reviewDue ? "review" : "learn");
+  const [qIndex, setQIndex] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [attempts, setAttempts] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const countedRef = useRef(false);
+
+  if (questions.length === 0) return null;
+  const current = mode === "review" ? questions[correctCount % questions.length]! : questions[qIndex % questions.length]!;
+  const isCorrectSelected = selected === current.correctIndex;
+  const showExplanation = revealed || isCorrectSelected;
+
+  const choose = (i: number) => {
+    if (revealed || isCorrectSelected) return;
+    if (i === current.correctIndex) {
+      setSelected(i);
+      if (!countedRef.current) {
+        countedRef.current = true;
+        if (mode === "review") onReviewPass();
+        else onLearnCorrect();
+      }
+    } else {
+      setSelected(i);
+      const nextAttempts = attempts + 1;
+      setAttempts(nextAttempts);
+      if (nextAttempts >= 2) setRevealed(true);
+    }
+  };
+
+  const next = () => {
+    if (mode === "review" && !countedRef.current) onReviewFail();
+    countedRef.current = false;
+    setSelected(null);
+    setAttempts(0);
+    setRevealed(false);
+    if (mode === "review") setMode("learn");
+    else setQIndex((v) => v + 1);
+  };
+
+  return (
+    <div className="rounded-lg border border-[var(--chart-2)]/30 bg-[var(--paper-2)]/40 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Brain size={14} className="text-[var(--chart-2)]" />
+          <span className="pepy-label" style={{ color: "var(--chart-2)" }}>
+            Socratic check — {mode === "review" ? "spaced review" : "learn by questioning"}
+          </span>
+        </div>
+        <span className="text-[10px] font-mono text-[var(--ink-2)]">Level {level}/5 · {LEVEL_LABELS[level]}</span>
+      </div>
+      <p className="text-[11px] text-[var(--ink-2)] font-serif leading-relaxed">
+        {mode === "review"
+          ? "This skill is due for spaced review. Pass to reach Level 4 (independent). Miss it twice and the skill drops back to Level 2 to revisit — strict, but that's how levels stay earned."
+          : `One question at a time. ${Math.min(correctCount, 2)}/2 correct checks earn Level 3 (can do with help). A miss gets a narrower hint; a second miss gets the explanation and doesn't count.`}
+      </p>
+      <p className="font-serif text-[15px] text-[var(--ink)] leading-relaxed">{current.question}</p>
+      <div className="flex flex-col gap-2">
+        {current.options.map((opt, i) => {
+          const isSel = selected === i;
+          const isCorrectOpt = i === current.correctIndex;
+          return (
+            <button
+              key={i}
+              onClick={() => choose(i)}
+              className={cn(
+                "text-left font-serif text-sm px-3 py-2 rounded-md border transition-colors",
+                isCorrectSelected && isSel
+                  ? "border-emerald-500/60 bg-emerald-500/10 text-[var(--ink)]"
+                  : isSel && !isCorrectOpt
+                  ? "border-red-500/50 bg-red-500/10 text-[var(--ink)]"
+                  : revealed && isCorrectOpt
+                  ? "border-[var(--stem)]/60 text-[var(--ink)]"
+                  : "border-[var(--rule)] bg-[var(--paper)] hover:border-[var(--chart-2)]/60 text-[var(--ink-2)]"
+              )}
+            >
+              {String.fromCharCode(65 + i)}. {opt}
+            </button>
+          );
+        })}
+      </div>
+      {selected != null && !isCorrectSelected && attempts === 1 && !revealed && (
+        <div className="text-xs font-serif rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[var(--ink-2)]">
+          Not quite — narrower question: {current.hint}
+        </div>
+      )}
+      {showExplanation && (
+        <div className="text-xs font-serif rounded-md border border-[var(--stem)]/30 bg-[var(--paper)] px-3 py-2 text-[var(--ink-2)] leading-relaxed">
+          <span className="font-medium text-[var(--ink)]">{isCorrectSelected ? "Correct. Why: " : revealed ? "Here's the idea (not counted — re-test it): " : ""}</span>
+          {current.explanation}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        {!revealed && !isCorrectSelected && (
+          <button onClick={() => setRevealed(true)} className="pepy-btn-ghost" style={{ height: "1.75rem", fontSize: 11 }}>
+            Just tell me
+          </button>
+        )}
+        {(isCorrectSelected || revealed) && (
+          <button onClick={next} className="pepy-btn-outline" style={{ height: "1.75rem", fontSize: 11 }}>
+            <ArrowRight size={11} /> Next question
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════
 // ModuleContent — the expanded module with parsed sections + self-test + insights
 // ════════════════════════════════════════════════════════════════════════
 
 function ModuleContent({
   m,
-  isDone,
-  onToggleComplete,
+  level,
+  correctCount,
+  reviewDue,
+  onMarkRead,
+  onLearnCorrect,
+  onReviewPass,
+  onReviewFail,
   prevModule,
   nextModule,
   onNavigate,
 }: {
   m: StudyModule;
-  isDone: boolean;
-  onToggleComplete: () => void;
+  level: number;
+  correctCount: number;
+  reviewDue: boolean;
+  onMarkRead: () => void;
+  onLearnCorrect: () => void;
+  onReviewPass: () => void;
+  onReviewFail: () => void;
   prevModule: StudyModule | null;
   nextModule: StudyModule | null;
   onNavigate: (module: number) => void;
@@ -623,6 +1111,17 @@ function ModuleContent({
         </div>
       )}
 
+      {/* Socratic check — one question at a time; levels are earned here */}
+      <SocraticPanel
+        moduleNum={m.module}
+        level={level}
+        correctCount={correctCount}
+        reviewDue={reviewDue}
+        onLearnCorrect={onLearnCorrect}
+        onReviewPass={onReviewPass}
+        onReviewFail={onReviewFail}
+      />
+
       {/* Self-test questions — in a styled callout */}
       {m.selfTest && m.selfTest.length > 0 && (
         <div className="rounded-lg border border-[var(--chart-2)]/30 bg-[var(--paper-2)]/40 p-4 space-y-2">
@@ -661,19 +1160,23 @@ function ModuleContent({
         </div>
       )}
 
-      {/* Mark as complete + navigation */}
+      {/* Level earned by reading + navigation */}
       <div className="flex items-center justify-between pt-2 border-t border-[var(--rule)]/20">
-        <button
-          onClick={onToggleComplete}
-          className={cn(
-            "pepy-btn-outline",
-            isDone && "border-[var(--stem)] text-[var(--stem)]"
-          )}
-          style={{ height: "2rem", fontSize: 11 }}
-        >
-          <CheckCircle size={12} />
-          {isDone ? "Completed" : "Mark as complete"}
-        </button>
+        {level < 2 ? (
+          <button
+            onClick={onMarkRead}
+            className="pepy-btn-outline"
+            style={{ height: "2rem", fontSize: 11 }}
+            title="Reading the lesson earns Level 2 (can follow along). Levels 3+ are earned in the Socratic check above."
+          >
+            <CheckCircle size={12} />
+            I read the lesson — earn Level 2
+          </button>
+        ) : (
+          <span className="text-[11px] font-mono text-[var(--stem)] flex items-center gap-1.5">
+            <CheckCircle size={12} /> Level {level} · {LEVEL_LABELS[level]}
+          </span>
+        )}
 
         <div className="flex items-center gap-2">
           {prevModule && (
