@@ -97,7 +97,9 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
     (async () => {
       setListLoading(true);
       try {
-        const r = await fetch("/api/edgelog/trades?limit=200&status=closed");
+        // days=3650: the trades API defaults to a 30-day window, which hid
+        // older trades from the replay library entirely.
+        const r = await fetch("/api/edgelog/trades?limit=200&status=closed&days=3650");
         const j = await r.json();
         setTradeList(j.trades || []);
         if (!selectedId && j.trades?.length) {

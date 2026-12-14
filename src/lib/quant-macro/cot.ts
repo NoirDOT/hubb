@@ -1107,6 +1107,24 @@ const SOURCES: Array<{
   { name: "snapshot", fetch: async () => fetchFromSnapshot() },
 ];
 
+/** COT is published weekly (Tue data, Fri release). Older than ~2 weeks
+ *  means a bundled file/snapshot went stale — prefer live sources. */
+const COT_STALE_DAYS = 14;
+
+function latestCotMs(records: CotRecord[]): number {
+  let max = 0;
+  for (const r of records) {
+    const t = new Date(r.date).getTime();
+    if (Number.isFinite(t) && t > max) max = t;
+  }
+  return max;
+}
+
+function isStaleCot(records: CotRecord[]): boolean {
+  const ms = latestCotMs(records);
+  return ms > 0 && Date.now() - ms > COT_STALE_DAYS * 24 * 60 * 60 * 1000;
+}
+
 /**
  * Load COT historical positioning data via multi-source fetcher.
  *
@@ -1142,15 +1160,21 @@ export async function loadCotWithSource(): Promise<CotLoadResult> {
         try {
           const parsed = JSON.parse(cached.payload);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const cacheSource = (cached.source as CotSource) || "cache";
-            console.log(
-              `  [COT] cache hit — ${parsed.length} records (age ${Math.round(ageMs / 3600000)}h, source: ${cacheSource})`,
-            );
-            return {
-              records: parsed as CotRecord[],
-              source: cacheSource,
-              fromCache: true,
-            };
+            if (isStaleCot(parsed as CotRecord[])) {
+              console.warn(
+                `  [COT] cache hit but data is stale (latest ${new Date(latestCotMs(parsed as CotRecord[])).toISOString().slice(0, 10)}) — refetching from live sources`,
+              );
+            } else {
+              const cacheSource = (cached.source as CotSource) || "cache";
+              console.log(
+                `  [COT] cache hit — ${parsed.length} records (age ${Math.round(ageMs / 3600000)}h, source: ${cacheSource})`,
+              );
+              return {
+                records: parsed as CotRecord[],
+                source: cacheSource,
+                fromCache: true,
+              };
+            }
           }
         } catch {
           // fall through to live fetch
@@ -1162,6 +1186,10 @@ export async function loadCotWithSource(): Promise<CotLoadResult> {
   }
 
   // ── Try each source in order ───────────────────────────────────────────
+  // Stale bundled data (CSV/snapshot) is kept only as a last-resort
+  // fallback: previously the CSV source always won, so months-old bundled
+  // COT data silently served forever and live sources were never tried.
+  let fallbackStale: { records: CotRecord[]; source: CotSource } | null = null;
   for (const source of SOURCES) {
     try {
       const records = await source.fetch();
@@ -1169,6 +1197,13 @@ export async function loadCotWithSource(): Promise<CotLoadResult> {
       // Apify token). The source has already logged a message — try the next
       // one silently (no stack-trace warning).
       if (records === null) {
+        continue;
+      }
+      if (records.length > 0 && isStaleCot(records)) {
+        if (!fallbackStale) fallbackStale = { records, source: source.name };
+        console.warn(
+          `  [COT] Source "${source.name}" data is stale (latest ${new Date(latestCotMs(records)).toISOString().slice(0, 10)}) — trying fresher sources`,
+        );
         continue;
       }
       // Guard: don't cache records that produce all-zero scores — this was
@@ -1228,6 +1263,16 @@ export async function loadCotWithSource(): Promise<CotLoadResult> {
   }
 
   // ── All sources failed ─────────────────────────────────────────────────
+  if (fallbackStale) {
+    console.warn(
+      `  [COT] No fresh source available — returning stale fallback from "${fallbackStale.source}" (latest ${new Date(latestCotMs(fallbackStale.records)).toISOString().slice(0, 10)}). Scores will be flagged stale downstream.`,
+    );
+    return {
+      records: fallbackStale.records,
+      source: fallbackStale.source,
+      fromCache: false,
+    };
+  }
   console.error(
     "  [COT] ALL SOURCES FAILED — returning empty array. COT scores will be all-zero.",
   );

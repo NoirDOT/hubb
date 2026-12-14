@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getMacroSnapshot } from "@/lib/quant-macro/persist";
 import { CCY_PROXY } from "@/lib/quant-macro/intermarket";
 import { fetchYahooMulti } from "@/lib/quant-macro/yahoo-fetch";
+import { fetchCalendar } from "@/lib/quant-macro/calendar";
 import bundledSnapshot from "@/data/macro_last_live.json";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,35 @@ export async function GET() {
         snapshot = bundledSnapshotObj;
         events = bundledEvents;
       }
+    }
+    // Merge the LIVE ForexFactory feed: actuals print intraday, but the
+    // snapshot only refreshes daily — without this merge the panel stays
+    // empty until the next morning's refresh (and bundled snapshots
+    // captured pre-release carry no actuals at all).
+    try {
+      const live = await fetchCalendar();
+      if (live.length > 0) {
+        const keyOf = (e: any) => `${String(e?.date ?? "").slice(0, 10)}|${String(e?.currency ?? "").toUpperCase()}|${String(e?.event ?? "")}`;
+        const liveByKey = new Map(live.map((e) => [keyOf(e), e]));
+        events = events.map((e) => {
+          const l: any = liveByKey.get(keyOf(e));
+          if (l && parseNum(l.actual) != null) {
+            return {
+              ...e,
+              actual: l.actual,
+              forecast: parseNum(e.forecast) != null ? e.forecast : l.forecast,
+              previous: e.previous || l.previous,
+            };
+          }
+          return e;
+        });
+        const known = new Set(events.map(keyOf));
+        for (const l of live) {
+          if (!known.has(keyOf(l))) events.push(l);
+        }
+      }
+    } catch {
+      // Live merge is best-effort; snapshot events still apply below.
     }
     const now = new Date();
     const windowStart = new Date(now.getTime() - 14 * 86400000);

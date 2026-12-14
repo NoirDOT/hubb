@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { generatePlayback } from "@/lib/playback";
+import { generatePlayback, type PlaybackEvent } from "@/lib/playback";
 
 export const dynamic = "force-dynamic";
 
@@ -114,6 +114,85 @@ export async function GET(
           realCandles[exitIdx].l = Math.min(realCandles[exitIdx].l, anchoredExitPrice);
         }
 
+        // ── Rebuild events from the REAL candles ──
+        // The synthetic events carry synthetic-timeline indices; only
+        // entry/exit were remapped before, so MAE/MFE timeline cards
+        // jumped to wrong candles. Compute extremes/crossings on the
+        // real candles between entryIdx and exitIdx instead.
+        const dirSign = trade.direction === "buy" ? 1 : -1;
+        const pnlPerUnit = syntheticData.meta.pnlPerPriceUnit;
+        const rFor = (price: number): number | undefined =>
+          trade.sl && trade.sl !== anchoredEntryPrice
+            ? ((price - anchoredEntryPrice) * dirSign) / Math.abs(trade.sl - anchoredEntryPrice)
+            : undefined;
+        let maeIdx = entryIdx;
+        let mfeIdx = entryIdx;
+        let maePrice = anchoredEntryPrice;
+        let mfePrice = anchoredEntryPrice;
+        for (let i = entryIdx; i <= exitIdx; i++) {
+          const c = realCandles[i];
+          if (!c) continue;
+          if (dirSign > 0) {
+            if (c.l < maePrice) { maePrice = c.l; maeIdx = i; }
+            if (c.h > mfePrice) { mfePrice = c.h; mfeIdx = i; }
+          } else {
+            if (c.h > maePrice) { maePrice = c.h; maeIdx = i; }
+            if (c.l < mfePrice) { mfePrice = c.l; mfeIdx = i; }
+          }
+        }
+        const realEvents: PlaybackEvent[] = [
+          {
+            index: entryIdx, t: realCandles[entryIdx]?.t ?? 0,
+            type: "entry" as const, label: "Entry", price: anchoredEntryPrice,
+            pnl: 0, rMultiple: 0,
+            description: `${dirSign > 0 ? "BUY" : "SELL"} ${trade.lots} lots @ ${anchoredEntryPrice}`,
+          },
+          {
+            index: maeIdx, t: realCandles[maeIdx]?.t ?? 0,
+            type: "mae" as const, label: "MAE", price: maePrice,
+            pnl: +((maePrice - anchoredEntryPrice) * pnlPerUnit).toFixed(2),
+            rMultiple: rFor(maePrice),
+            description: `Max Adverse Excursion: $${Math.abs((maePrice - anchoredEntryPrice) * pnlPerUnit).toFixed(2)} adverse`,
+          },
+          {
+            index: mfeIdx, t: realCandles[mfeIdx]?.t ?? 0,
+            type: "mfe" as const, label: "MFE", price: mfePrice,
+            pnl: +((mfePrice - anchoredEntryPrice) * pnlPerUnit).toFixed(2),
+            rMultiple: rFor(mfePrice),
+            description: `Max Favorable Excursion: $${((mfePrice - anchoredEntryPrice) * pnlPerUnit).toFixed(2)} favorable`,
+          },
+          {
+            index: exitIdx, t: realCandles[exitIdx]?.t ?? 0,
+            type: "exit" as const, label: "Exit", price: anchoredExitPrice,
+            pnl: trade.netProfit ?? +((anchoredExitPrice - anchoredEntryPrice) * pnlPerUnit).toFixed(2),
+            rMultiple: trade.rMultiple ?? rFor(anchoredExitPrice),
+            description: `Closed @ ${anchoredExitPrice}`,
+          },
+        ];
+        const halfwayIdx = Math.floor((entryIdx + exitIdx) / 2);
+        if (halfwayIdx !== maeIdx && halfwayIdx !== mfeIdx && realCandles[halfwayIdx]) {
+          realEvents.push({
+            index: halfwayIdx, t: realCandles[halfwayIdx].t,
+            type: "halfway" as const, label: "Mid", price: realCandles[halfwayIdx].c,
+            pnl: +((realCandles[halfwayIdx].c - anchoredEntryPrice) * pnlPerUnit).toFixed(2),
+            rMultiple: rFor(realCandles[halfwayIdx].c),
+            description: "Halfway through the trade",
+          });
+        }
+        for (let i = entryIdx + 1; i <= exitIdx; i++) {
+          const c = realCandles[i];
+          if (c && ((dirSign > 0 && c.c >= anchoredEntryPrice) || (dirSign < 0 && c.c <= anchoredEntryPrice))) {
+            realEvents.push({
+              index: i, t: c.t,
+              type: "breakeven" as const, label: "BE", price: anchoredEntryPrice,
+              pnl: 0, rMultiple: 0,
+              description: "Price crossed entry — trade moved to breakeven",
+            });
+            break;
+          }
+        }
+        realEvents.sort((a, b) => a.index - b.index);
+
         // Build response with real data merged into the synthetic structure
         const responseWithRealData = {
           ...syntheticData,
@@ -156,13 +235,8 @@ export async function GET(
             currency: enriched.marketData.currency,
             totalRealCandles: realCandles.length,
           },
-          // Entry/exit events point at the real-candle indices and the
-          // anchored (logged-fill) prices, not the synthetic timeline.
-          events: syntheticData.events.map((e) => {
-            if (e.type === "entry") return { ...e, index: entryIdx, price: anchoredEntryPrice };
-            if (e.type === "exit") return { ...e, index: exitIdx, price: anchoredExitPrice };
-            return e;
-          }),
+          // All events rebuilt from real candles (see block above).
+          events: realEvents,
           // Add metadata about data source
           _meta: {
             source: "real" as const,

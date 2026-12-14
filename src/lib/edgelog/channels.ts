@@ -46,7 +46,7 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
   if (DISCORD_WEBHOOK_URL) {
     try {
       const color = severity === "high" ? 0xef4444 : severity === "medium" ? 0xf59e0b : 0x10b981;
-      await fetch(DISCORD_WEBHOOK_URL, {
+      const res = await fetch(DISCORD_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -57,7 +57,16 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
           }],
         }),
       });
-      sent.push("discord");
+      // fetch only throws on network failure — a revoked/typo'd webhook URL
+      // returns 401/404 and must NOT be reported as sent.
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        console.error(
+          `[channels] Discord send failed: HTTP ${res.status} ${text.slice(0, 200)}`,
+        );
+      } else {
+        sent.push("discord");
+      }
     } catch (e) {
       console.error("[channels] Discord send failed:", e instanceof Error ? e.message : e);
     }
@@ -67,7 +76,7 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
   if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
     try {
       const text = `${emoji}*${msg.title}*\n\n${msg.message}`;
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -77,7 +86,16 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
           disable_web_page_preview: true,
         }),
       });
-      sent.push("telegram");
+      // Same rule as Discord: HTTP errors (wrong chat id → 400, bad token
+      // → 401) are failures, not sends.
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        console.error(
+          `[channels] Telegram send failed: HTTP ${res.status} ${text.slice(0, 200)}`,
+        );
+      } else {
+        sent.push("telegram");
+      }
     } catch (e) {
       console.error("[channels] Telegram send failed:", e instanceof Error ? e.message : e);
     }
