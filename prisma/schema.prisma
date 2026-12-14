@@ -6,9 +6,9 @@ generator client {
 }
 
 datasource db {
-  provider   = "postgresql"
-  url        = env("DATABASE_URL")
-  directUrl  = env("DIRECT_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ─── Scaffold models (kept for compatibility) ───────────────────────────
@@ -78,11 +78,11 @@ model Trade {
   // True only when the trade line carried the broker order ticket. The hash
   // sits in `fingerprint`; it is unique, so one real fill is logged once.
   // An unverified trade has no playbook: it cannot count against an idea.
-  verified          Boolean  @default(false)
-  fingerprint       String?  @unique
+  verified          Boolean    @default(false)
+  fingerprint       String?    @unique
   // True when the trade line started with "force". /week splits normal and
   // forced trades, so you can see what the forced ones cost or made.
-  forced            Boolean  @default(false)
+  forced            Boolean    @default(false)
   openTime          DateTime
   closeTime         DateTime?
   status            String     @default("closed") // "open" | "closed"
@@ -171,22 +171,22 @@ model Note {
 // A guided morning checklist: bias → key levels → news check → session window
 // → risk allocation. Saved per day so the Process Journal entries link to it.
 model PreMarketRoutine {
-  id            String   @id @default(cuid())
-  date          DateTime @default(now())
+  id             String   @id @default(cuid())
+  date           DateTime @default(now())
   // (1) Bias per pair — JSON: { "EURUSD": "bullish", "XAUUSD": "bearish" }
-  biasJson      String   @default("{}")
+  biasJson       String   @default("{}")
   // (2) Key levels — JSON: { "EURUSD": { "buySide": "1.1050", "sellSide": "1.0920" } }
-  levelsJson    String   @default("{}")
+  levelsJson     String   @default("{}")
   // (3) High-impact news today — cached from Quant Macro calendar
-  newsJson      String   @default("[]")
+  newsJson       String   @default("[]")
   // (4) Session window — which session + killzone times
-  session       String   @default("London")
-  killzoneStart String?
-  killzoneEnd   String?
+  session        String   @default("London")
+  killzoneStart  String?
+  killzoneEnd    String?
   // (5) Risk allocation
-  maxTrades     Int      @default(3)
-  riskPerTrade  Float    @default(1.0) // % of equity
-  maxDailyRisk  Float    @default(3.0) // % of equity
+  maxTrades      Int      @default(3)
+  riskPerTrade   Float    @default(1.0) // % of equity
+  maxDailyRisk   Float    @default(3.0) // % of equity
   // ── Day score from the bot: "ready <sleep> <stress> <clarity>" ──
   readinessScore Int?
   // Pre-release checklist (post 2): written forecast/pricing/path-changer/
@@ -196,9 +196,9 @@ model PreMarketRoutine {
   preReleaseJson String?
   checksJson     String?
   // Notes
-  notes         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([date])
 }
@@ -306,12 +306,12 @@ model Demon {
 // TRADING_ACCOUNT_EQUITY / RISK_PER_TRADE_PCT / RISK_MAX_OPEN_PCT env vars,
 // so the trader can change the size from the phone or the browser.
 model RiskSetting {
-  id          String   @id @default("current")
-  equity      Float
-  perTradePct Float    @default(0.5)
-  maxOpenPct  Float    @default(1.5)
-  maxDailyLossPct Float @default(1.5)
-  updatedAt   DateTime @updatedAt
+  id              String   @id @default("current")
+  equity          Float
+  perTradePct     Float    @default(0.5)
+  maxOpenPct      Float    @default(1.5)
+  maxDailyLossPct Float    @default(1.5)
+  updatedAt       DateTime @updatedAt
 }
 
 // ─── AppSetting ──────────────────────────────────────────────────────────
