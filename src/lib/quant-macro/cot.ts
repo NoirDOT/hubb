@@ -34,6 +34,7 @@ const BACKOFF_DELAYS_MS = [1000, 3000, 5000]; // exponential backoff: 1s, 3s, 5s
 /** Identifies which source provided the data */
 export type CotSource =
   | "csv-file"
+  | "futuresbench"
   | "apify"
   | "cftc-api-json"
   | "cftc-web"
@@ -196,6 +197,99 @@ function parseCsvLineLocal(line: string): string[] {
   }
   result.push(current);
   return result;
+}
+
+// ── Source 1b: FuturesBench mirror CSVs (free, no key, no upload) ────────
+//
+// CFTC direct endpoints sit behind Cloudflare and 403 from server/Vercel
+// IPs, and Socrata does the same intermittently. FuturesBench republishes
+// the CFTC legacy futures-only reports as per-contract CSVs with full
+// history and no auth — reachable from serverless IPs. Columns:
+// report_date, open_interest, net_noncommercial, net_commercial,
+// net_nonreportable, net_*_pct_oi (percent). We keep the latest ~5 years
+// (260 weeks) — far more than the scoring window needs.
+const FUTURESBENCH_CONTRACTS = [
+  { slug: "euro", marketName: "EURO FX - CHICAGO MERCANTILE EXCHANGE" },
+  { slug: "british-pound", marketName: "BRITISH POUND - CHICAGO MERCANTILE EXCHANGE" },
+  { slug: "japanese-yen", marketName: "JAPANESE YEN - CHICAGO MERCANTILE EXCHANGE" },
+  { slug: "australian-dollar", marketName: "AUSTRALIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE" },
+  { slug: "canadian-dollar", marketName: "CANADIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE" },
+  { slug: "new-zealand-dollar", marketName: "NEW ZEALAND DOLLAR - CHICAGO MERCANTILE EXCHANGE" },
+  { slug: "swiss-franc", marketName: "SWISS FRANC - CHICAGO MERCANTILE EXCHANGE" },
+  { slug: "dollar-index", marketName: "U.S. DOLLAR INDEX - ICE FUTURES U.S." },
+];
+const FUTURESBENCH_WEEKS = 260;
+
+async function fetchFromFuturesBench(): Promise<CotRecord[]> {
+  console.log("  [COT] Trying FuturesBench mirror CSVs...");
+  const allRecords: CotRecord[] = [];
+  let okContracts = 0;
+
+  for (const c of FUTURESBENCH_CONTRACTS) {
+    try {
+      const res = await fetchWithRetry(
+        `https://futuresbench.com/data/cot/${c.slug}.csv`,
+        {
+          headers: {
+            Accept: "text/csv",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+          },
+        },
+        `FuturesBench ${c.slug}`,
+      );
+      if (!res.ok) {
+        console.warn(`  [COT] FuturesBench ${c.slug}: HTTP ${res.status}`);
+        continue;
+      }
+      const text = await res.text();
+      const lines = text.trim().split("\n");
+      if (lines.length < 2) continue;
+      const header = parseCsvLineLocal(lines[0]).map((h) => h.trim().toLowerCase());
+      const iDate = header.indexOf("report_date");
+      const iOI = header.indexOf("open_interest");
+      const iNet = header.indexOf("net_noncommercial");
+      const iPct = header.indexOf("net_noncommercial_pct_oi");
+      if (iDate < 0 || iNet < 0) continue;
+
+      const rows = lines.slice(1).filter((l) => l.trim());
+      for (const line of rows.slice(-FUTURESBENCH_WEEKS)) {
+        const cols = parseCsvLineLocal(line);
+        const dateStr = cols[iDate]?.trim();
+        const net = Number(cols[iNet]);
+        const oi = iOI >= 0 ? Number(cols[iOI]) : 0;
+        if (!dateStr || !Number.isFinite(net)) continue;
+        const pctRaw = iPct >= 0 ? Number(cols[iPct]) : NaN;
+        const netPct = Number.isFinite(pctRaw)
+          ? pctRaw / 100 // percent → fraction, matching our convention
+          : oi > 0
+            ? net / oi
+            : NaN;
+        allRecords.push({
+          date: dateStr,
+          market_name: c.marketName,
+          long_all: Math.max(0, net),
+          short_all: Math.max(0, -net),
+          open_interest: Number.isFinite(oi) ? oi : 0,
+          net_lev: net,
+          net_pct: netPct,
+          contract: c.marketName,
+        });
+      }
+      okContracts++;
+    } catch (e: unknown) {
+      console.warn(
+        `  [COT] FuturesBench ${c.slug} failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
+  if (okContracts < 5 || allRecords.length === 0) {
+    throw new Error(`only ${okContracts}/8 contracts fetched from FuturesBench`);
+  }
+  console.log(
+    `  [COT] FuturesBench success: ${allRecords.length} records from ${okContracts} contracts`,
+  );
+  return allRecords;
 }
 
 // ── Source 2: Apify actor (COT report tracker) ───────────────────────────
@@ -538,18 +632,25 @@ async function fetchFromFredApi(): Promise<CotRecord[]> {
         if (!Number.isFinite(netVal)) continue;
 
         const dateStr = obs.date; // YYYY-MM-DD
+        // Canonical CotRecord shape: computeCotScores filters on
+        // market_name + finite net_pct (or net_lev fallback), so the old
+        // contract/long/short field names scored every currency as zero.
+        // FRED series here are net-only (no open interest), so net_pct is
+        // NaN and scoring falls back to the net_lev series.
         allRecords.push({
           date: dateStr,
+          market_name:
+            info.currency === "USD"
+              ? "U.S. DOLLAR INDEX - ICE FUTURES U.S."
+              : `${contractName} - CHICAGO MERCANTILE EXCHANGE`,
+          long_all: Math.max(0, netVal),
+          short_all: Math.max(0, -netVal),
+          open_interest: 0,
+          net_lev: netVal,
+          net_pct: NaN,
           contract: contractName,
           currency: info.currency,
-          long: Math.max(0, netVal),
-          short: Math.max(0, -netVal),
-          net: netVal,
-          net_pct: 0, // Will be computed by computeCotScores
-          long_chg: 0,
-          short_chg: 0,
-          net_chg: 0,
-        } as unknown as CotRecord);
+        });
       }
     } catch (e: unknown) {
       console.warn(`  [COT] FRED ${info.currency} failed: ${(e instanceof Error ? e.message : String(e))}`);
@@ -1041,10 +1142,10 @@ async function fetchFromAlphaVantage(): Promise<CotRecord[]> {
       // Map currency from the COT_CONTRACTS table in constants.ts
       const currency = COT_CONTRACTS[contractName as keyof typeof COT_CONTRACTS] ?? contractName.slice(0, 3).toUpperCase();
 
-      // Only take the latest 8 observations (~2 months) — Alpha Vantage returns
-      // up to 100+ rows of historical data, but we only need recent for the
-      // current snapshot. The macro engine computes percentiles from the rest.
-      for (const obs of observations.slice(0, 8)) {
+      // Keep ~3 years (156 weekly observations): computeCotScores z-scores
+      // the latest value against the full window, so an 8-week slice made
+      // the percentile meaningless. Newest-first from the API.
+      for (const obs of observations.slice(0, 156)) {
         const longAll = Number(obs?.noncomm_positions_long_all ?? obs?.noncomm_long_all ?? 0) || 0;
         const shortAll = Number(obs?.noncomm_positions_short_all ?? obs?.noncomm_short_all ?? 0) || 0;
         const openInterest = Number(obs?.open_interest_all ?? obs?.open_interest ?? 0) || 0;
@@ -1098,6 +1199,7 @@ const SOURCES: Array<{
   fetch: () => Promise<CotRecord[] | null>;
 }> = [
   { name: "csv-file", fetch: async () => fetchFromCsvFile() },
+  { name: "futuresbench", fetch: fetchFromFuturesBench },
   { name: "apify", fetch: fetchFromApify },
   { name: "cftc-api-json", fetch: fetchFromSocrataJson },
   { name: "cftc-web", fetch: fetchFromCftcWeb },
@@ -1128,15 +1230,20 @@ function isStaleCot(records: CotRecord[]): boolean {
 /**
  * Load COT historical positioning data via multi-source fetcher.
  *
- * Tries 8 sources in order:
- *   1. CSV file (data/cot-data.csv) — primary, instant
- *   2. Apify actor — bypasses Cloudflare
- *   3. CFTC Socrata API (JSON) — may 403
- *   4. CFTC website text report scraper — may 403
- *   5. CFTC Socrata API (CSV) — may 403
- *   6. FRED API (COT observations)
- *   7. Alpha Vantage COT API
- *   8. JSON snapshot (data/cot-snapshot.json) — last resort
+ * Tries 9 sources in order:
+ *   1. CSV file (data/cot-data.csv) — user-uploaded, instant when fresh
+ *   2. FuturesBench mirror CSVs — free, no key, full history (CFTC data
+ *      republished; reachable from server IPs that CFTC blocks)
+ *   3. Apify actor — bypasses Cloudflare (needs APIFY_API_TOKEN)
+ *   4. CFTC Socrata API (JSON) — may 403
+ *   5. CFTC website text report scraper — may 403
+ *   6. CFTC Socrata API (CSV) — may 403
+ *   7. FRED API (COT observations, net-only)
+ *   8. Alpha Vantage COT API
+ *   9. JSON snapshot (data/cot-snapshot.json) — last resort
+ *
+ * Data older than COT_STALE_DAYS is never accepted from an early source:
+ * it is kept only as a last-resort fallback while fresher sources are tried.
  *
  * Returns `[]` on all-source failure (engine degrades to all-zero COT scores).
  */
@@ -1341,10 +1448,16 @@ export function computeCotScores(cotRecords: CotRecord[]): {
   for (const [ccy, kw] of Object.entries(COT_CONTRACTS)) {
     const kwUpper = kw.toUpperCase();
     // Filter rows containing the contract name (case-insensitive contains).
-    const sub = cotRecords
+    const matched = cotRecords
       .filter((r) => r.market_name && r.market_name.toUpperCase().includes(kwUpper))
-      .filter((r) => Number.isFinite(r.net_pct))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // Prefer net as % of open interest; net-only sources (FRED) have no OI,
+    // so fall back to scoring the net_lev series itself.
+    const subPct = matched.filter((r) => Number.isFinite(r.net_pct));
+    const useLev = subPct.length < 5;
+    const sub = useLev
+      ? matched.filter((r) => Number.isFinite(r.net_lev))
+      : subPct;
 
     if (sub.length < 5) {
       scores[ccy] = 0;
@@ -1353,7 +1466,7 @@ export function computeCotScores(cotRecords: CotRecord[]): {
     }
 
     // Compute z-score of last value vs full window.
-    const values = sub.map((r) => r.net_pct);
+    const values = sub.map((r) => (useLev ? r.net_lev : r.net_pct));
     const n = values.length;
     const mean = values.reduce((a, b) => a + b, 0) / n;
     const variance =
@@ -1385,13 +1498,17 @@ export function computeCotScores(cotRecords: CotRecord[]): {
   if (scores["USD"] === undefined) {
     // Try to compute from U.S. DOLLAR INDEX contract data
     const dxyKeyword = "U.S. DOLLAR INDEX";
-    const dxySub = cotRecords
+    const dxyMatched = cotRecords
       .filter((r) => r.market_name && r.market_name.toUpperCase().includes(dxyKeyword))
-      .filter((r) => Number.isFinite(r.net_pct))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const dxyPct = dxyMatched.filter((r) => Number.isFinite(r.net_pct));
+    const dxyUseLev = dxyPct.length < 5;
+    const dxySub = dxyUseLev
+      ? dxyMatched.filter((r) => Number.isFinite(r.net_lev))
+      : dxyPct;
 
     if (dxySub.length >= 5) {
-      const values = dxySub.map((r) => r.net_pct);
+      const values = dxySub.map((r) => (dxyUseLev ? r.net_lev : r.net_pct));
       const n = values.length;
       const mean = values.reduce((a, b) => a + b, 0) / n;
       const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / n;
