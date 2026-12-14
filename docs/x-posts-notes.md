@@ -103,6 +103,11 @@ sheet gives no entry, stop, or size rule, so do not trade a row on the sheet
 alone. These numbers are a dated snapshot (10/30/26) — check the live sheet
 before you use a level.
 
+**Built (weekly note only):** the sheet is background. The Daily Routine shows
+the range and seasonality columns as context for the weekly note. The sheet
+never sets an entry, stop, or size, and never overrides the bias chain or the
+pre-trade checklist. Items 3–8 rule: levels and scores are not entry rules.
+
 ## 7. @nilxbh — 2099529372415717805
 This is an ad for a product (MRKT). No trading rule in it.
 
@@ -139,3 +144,9 @@ gives no stops, sizes, or exact entry levels):
   sat at 4.15% when he wrote — near the top, less room for error.
 - Timing hurdle he cites: a hot core PCE is above ~0.30%. If the Fed misses
   its window to act, the expected path changes.
+
+**Use in the journal (background only):** this view is a scenario, not a plan.
+It has no stop, no size, and no exact entry level, so it never becomes a trade
+idea on its own. Hold it as background context: it can colour which side of
+the range you lean to, but the reason, pair, and level still come from your own
+chain (rates → dollar → auction) and your own pre-trade checklist.

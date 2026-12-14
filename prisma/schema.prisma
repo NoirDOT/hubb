@@ -89,6 +89,14 @@ model Trade {
   session           String? // "London" | "New York" | "Asia" | "Sydney"
   // Journal fields
   notes             String?
+  // One-line reason written before the trade (post 3: reason first, then
+  // pair, then level). The Telegram bot holds a trade with no reason,
+  // unless the line starts with "force".
+  reason            String?
+  // Auction state marked at entry (post 5): "acceptance" | "rejection" |
+  // "balance". Also saved as a TradeTag with the same name, so the Trade
+  // Log tag filter can show which state the money came from.
+  auctionState      String?
   // Link to an outside chart (TradingView, broker snapshot, etc.).
   chartUrl          String?
   // The account or book this trade belongs to ("Main", "Prop 2", ...).

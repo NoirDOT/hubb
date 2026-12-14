@@ -43,6 +43,16 @@ const PRETRADE_CHECKS = [
   "Management pre-committed — set-and-forget: no BE, no trailing, no early-exit plans",
 ];
 
+// Pre-release checklist (post 2): write these five things before a data
+// release. If you cannot write them, you are not ready for the number.
+const PRE_RELEASE_CHECKS = [
+  "Forecast written — what number do you expect?",
+  "Priced in written — what is already in the price?",
+  "Path-changer written — the one number that would change the Fed's next move",
+  "Dollar lean written — is the dollar strong or weak into the print?",
+  "Level written — the price level that matters if it moves",
+];
+
 const NEVER_DO = [
   "No widening a stop to avoid a loss",
   "No moving to breakeven on a winner (let it run to target or stop)",
@@ -103,6 +113,8 @@ export function DailyRoutinePage() {
   const morningChecked = MORNING_CHECKS.filter((_, i) => checks[`m${i}`]).length;
   const pretradeChecked = PRETRADE_CHECKS.filter((_, i) => checks[`p${i}`]).length;
   const pretradeAllChecked = pretradeChecked === PRETRADE_CHECKS.length;
+  const prereleaseChecked = PRE_RELEASE_CHECKS.filter((_, i) => checks[`r${i}`]).length;
+  const prereleaseAllChecked = prereleaseChecked === PRE_RELEASE_CHECKS.length;
 
   function toggleCheck(key: string) {
     setChecks(prev => ({ ...prev, [key]: !prev[key] }));
@@ -149,7 +161,7 @@ export function DailyRoutinePage() {
         right={
           <div className="flex items-center gap-3">
             <span className="text-[11px] font-mono text-[var(--text-3)]">
-              {Object.values(checks).filter(Boolean).length}/{MORNING_CHECKS.length + PRETRADE_CHECKS.length}
+              {Object.values(checks).filter(Boolean).length}/{MORNING_CHECKS.length + PRETRADE_CHECKS.length + PRE_RELEASE_CHECKS.length}
             </span>
             <Button onClick={resetChecks} variant="outline" size="sm" className="border-[var(--rule)] text-[var(--text-3)]">
               <RefreshCw className="w-3 h-3 mr-1" /> Reset
@@ -217,7 +229,11 @@ export function DailyRoutinePage() {
           ))}
         </div>
         <div className="space-y-2">
-          {activePairs.map(pair => (
+          <p className="text-[11px] text-[var(--text-3)]">
+          Read the chain in order — rates first, then the dollar, then the auction. If the three
+          disagree, expect chop: trade the range or stay flat.
+        </p>
+        {activePairs.map(pair => (
             <div key={pair} className="flex items-center gap-3 p-2 bg-[var(--bg-3)] border border-[var(--rule)]">
               <span className="font-mono font-bold text-[13px] w-20">{pair}</span>
               <div className="flex gap-1">
@@ -261,6 +277,21 @@ export function DailyRoutinePage() {
         badgeColor={pretradeAllChecked ? "var(--green)" : undefined}>
         {PRETRADE_CHECKS.map((label, i) => (
           <CheckRow key={`p${i}`} id={`p${i}`} label={label} checked={!!checks[`p${i}`]} onToggle={toggleCheck} />
+        ))}
+      </CollapsibleSection>
+
+      {/* ── Section 5b: Pre-release checklist (post 2) ── */}
+      <CollapsibleSection id="prerelease" title="5b · Pre-Release Checklist (5 = written or you are not ready)" expanded={expanded} setExpanded={setExpanded}
+        badge={`${prereleaseChecked}/${PRE_RELEASE_CHECKS.length}`}
+        badgeColor={prereleaseAllChecked ? "var(--green)" : undefined}>
+        <p className="text-[11px] text-[var(--text-3)] mb-2">
+          Before each release, write the forecast, what is priced in, the path-changer, the dollar's lean,
+          and the level. On the bot: <span className="font-mono">bias chain</span>. Levels and scores from the
+          Risk Ranges sheet are a weekly background note only — not an entry rule. The post-9 rates view is
+          background context only — no stop, size, or entry level came with it.
+        </p>
+        {PRE_RELEASE_CHECKS.map((label, i) => (
+          <CheckRow key={`r${i}`} id={`r${i}`} label={label} checked={!!checks[`r${i}`]} onToggle={toggleCheck} />
         ))}
       </CollapsibleSection>
 

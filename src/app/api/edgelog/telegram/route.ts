@@ -12,7 +12,8 @@ import {
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { isBrokerTicket, tradeFingerprint } from "@/lib/edgelog/trade-fingerprint";
 import { buildWeekReview } from "@/lib/edgelog/week-review";
-import { newsNear, newsLines } from "@/lib/edgelog/news-guard";
+import { newsNear, newsLines, nextUsdRelease } from "@/lib/edgelog/news-guard";
+import { getTodayStatus } from "@/lib/edgelog/today-status";
 import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
@@ -632,6 +633,29 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     return { text: lines.join("\n") };
   }
 
+  // bias chain — post 5 order: rates, then dollar, then auction.
+  if (lower === "bias chain") {
+    const s = await getTodayStatus();
+    const biasText = Object.entries(s.bias)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(" · ") || "none set";
+    // Next High/Medium USD release (today, else this week).
+    let nextNews = "no USD release found this week";
+    try {
+      const rel = await nextUsdRelease(new Date());
+      if (rel) nextNews = `${rel.event} · ${rel.impact} · ${new Date(rel.date).toLocaleString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short" })} UTC`;
+    } catch {}
+    return {
+      text: [
+        `*Bias chain*`,
+        `1 · Rates → next USD release: ${nextNews}`,
+        `2 · Dollar → bias: ${biasText}`,
+        `3 · Auction → trade what it accepts; fade a fast rejection; stay flat in balance`,
+        `If macro and auction disagree: trade the range or stay flat.`,
+      ].join("\n"),
+    };
+  }
+
   // weekend — the short week-in-review template, numbers already filled in.
   // Sent on its own every Friday too (see /api/cron/weekend-review).
   if (lower === "weekend" || lower === "/weekend" || lower === "/weekly") {
@@ -670,8 +694,8 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         `*EdgeLog Bot — commands*`,
         ``,
         `_Log a trade:_`,
-        "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5`",
-        "`buy XAUUSD 2300 SL 2295`",
+        "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5 why rates down, dollar soft`",
+        "`buy XAUUSD 2300 SL 2295 state acceptance`",
         ``,
         `_Add the broker order number so the trade counts against the idea:_`,
         "`long EURUSD 1.1000 SL 1.0980 ticket 987654321`",
@@ -697,7 +721,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         `Send the photo. The caption becomes the note.`,
         ``,
         `_Daily routine and weekend review:_`,
-        "`bias EURUSD bullish` — today's bias · `bias` shows the day",
+        "`bias EURUSD bullish` — today's bias \`bias chain\` — rate path, dollar, then auction · `bias` shows the day",
         "`weekend` — the week-in-review template, numbers filled in",
         "`weekend I forced two trades` — save this week's review note",
         "`ready 4 2 5` — sleep, stress, clarity (1 to 5 each)",
@@ -1022,8 +1046,24 @@ async function parseTrade(text: string): Promise<Reply> {
 
   const parsed = parseTradeCommand(line);
   if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
-  const { symbol, direction, entry, sl, tp, lots, lotsGiven, brokerTicket } =
+  const { symbol, direction, entry, sl, tp, lots, lotsGiven, brokerTicket, reason, auctionState } =
     parsed.value;
+
+  // Reason first (post 3): no one-line reason, no save. `force` still goes
+  // past it, so a forced trade stays visible in the week review.
+  if (!reason && !forcing) {
+    return {
+      text: [
+        `⚠️ *Trade not saved — no reason*`,
+        `Write one line first: why this pair, why this level.`,
+        ``,
+        `Example: \`${line} why rates down, dollar soft\``,
+        ``,
+        `_To save it anyway, send the same line with_ \`force\` _in front:_`,
+        `\`force ${line}\``,
+      ].join("\n"),
+    };
+  }
 
   const metrics = computeTradeMetrics({
     symbol, direction, entry, exit: null, sl, lots,
@@ -1195,6 +1235,9 @@ async function parseTrade(text: string): Promise<Reply> {
       fingerprint,
       forced: forcing,
       book,
+      reason,
+      auctionState,
+      ...(auctionState ? { tags: { create: [{ tag: auctionState }] } } : {}),
     },
   });
 
@@ -1227,6 +1270,8 @@ async function parseTrade(text: string): Promise<Reply> {
         `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
         riskLine,
         `Ticket: \`${ticket}\``,
+        ...(reason ? [`Reason: ${reason}`] : []),
+        ...(auctionState ? [`Auction: ${auctionState}`] : []),
         ``,
         `*No idea attached.* Only a trade you really took can count against a playbook.`,
         `Send the broker order number to attach it:`,
@@ -1250,6 +1295,8 @@ async function parseTrade(text: string): Promise<Reply> {
       `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
       riskLine,
       `Playbook: ${playbook.label}`,
+      ...(reason ? [`Reason: ${reason}`] : []),
+      ...(auctionState ? [`Auction: ${auctionState}`] : []),
       ...(book ? [`Book: ${book}`] : []),
       `Ticket: \`${ticket}\``,
       `Verified: broker ${brokerTicket} · fingerprint \`${fingerprint}\``,
