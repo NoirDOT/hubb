@@ -109,6 +109,30 @@ export function DailyRoutinePage() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ readiness, checks, activePairs, bias, levels, session, gamePlan }));
   }, [readiness, checks, activePairs, bias, levels, session, gamePlan]);
 
+  // Load today's saved routine from the database (pre-market row). A fresh
+  // save wins; this only fills the page when it is opened. localStorage stays
+  // the instant layer, the database is the durable copy.
+  useEffect(() => {
+    fetch("/api/edgelog/pre-market")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const row = d?.routine;
+        if (!row) return;
+        try {
+          if (row.biasJson) setBias(JSON.parse(row.biasJson));
+          if (row.levelsJson) setLevels(JSON.parse(row.levelsJson));
+          if (row.session) setSession(row.session);
+          if (row.notes) setGamePlan(row.notes);
+          if (row.checksJson) setChecks((prev) => ({ ...JSON.parse(row.checksJson), ...prev }));
+          if (row.preReleaseJson) {
+            const pr = JSON.parse(row.preReleaseJson);
+            setChecks((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(pr).map(([k, v]) => [k, !!v])) }));
+          }
+        } catch {}
+      })
+      .catch(() => {});
+  }, []);
+
   const avgReadiness = (readiness.sleep + readiness.stress + readiness.clarity) / 3;
   const morningChecked = MORNING_CHECKS.filter((_, i) => checks[`m${i}`]).length;
   const pretradeChecked = PRETRADE_CHECKS.filter((_, i) => checks[`p${i}`]).length;
@@ -135,10 +159,14 @@ export function DailyRoutinePage() {
   async function saveRoutine() {
     setSaving(true);
     try {
+      // Pre-release state (post 2): the five written items, as booleans.
+      const preRelease = Object.fromEntries(
+        PRE_RELEASE_CHECKS.map((_, i) => [`r${i}`, !!checks[`r${i}`]])
+      );
       await fetch("/api/edgelog/pre-market", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bias, levels, news, session, maxTrades, riskPerTrade, maxDailyRisk, notes: gamePlan }),
+        body: JSON.stringify({ bias, levels, news, session, maxTrades, riskPerTrade, maxDailyRisk, notes: gamePlan, preRelease, checks }),
       });
       toast({ title: "Daily routine saved", duration: 2500 });
     } finally {

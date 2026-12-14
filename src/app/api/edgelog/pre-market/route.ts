@@ -44,6 +44,8 @@ export async function POST(req: NextRequest) {
     riskPerTrade: Number(body.riskPerTrade) || 1.0,
     maxDailyRisk: Number(body.maxDailyRisk) || 3.0,
     notes: body.notes ?? null,
+    preReleaseJson: JSON.stringify(body.preRelease ?? {}),
+    checksJson: JSON.stringify(body.checks ?? {}),
   };
 
   const routine = existing
