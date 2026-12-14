@@ -1,0 +1,339 @@
+"use client";
+
+// GuidedBriefPage — pseudo-Level-4 analyst mode for a trader who does not
+// (yet) read macro fluently. One plain-English view per day, a 7-link
+// scorecard with teach-me expanders, hard safety gates, journal-synced
+// sizing, a saveable daily call with outcome track record, and the
+// Sunday-prep checklist (MacroTrench) as a tickable wizard.
+// Guidance only — the final decision and order placement stay with the user.
+
+import { useEffect, useState } from "react";
+import { Loader2, CheckCircle2, XCircle, HelpCircle } from "lucide-react";
+import type { GuidedThesis } from "@/lib/quant-macro/guided-thesis";
+import { cn } from "@/lib/utils";
+
+interface GuidedResponse {
+  live: GuidedThesis;
+  savedToday: { id: string; dateKey: string; decision: string; pair: string | null; direction: string | null; confidence: string } | null;
+  history: Array<{
+    id: string;
+    dateKey: string;
+    decision: string;
+    pair: string | null;
+    direction: string | null;
+    confidence: string;
+    entry: number | null;
+    stop: number | null;
+    target: number | null;
+    outcome: { status: string; rMultiple: number | null; daysObserved: number };
+  }>;
+  stats: {
+    calls: number;
+    tradeCalls: number;
+    standAside: number;
+    resolved: number;
+    wins: number;
+    hitRatePct: number | null;
+    avgR: number | null;
+  };
+  riskSettings: { equity: number; riskPct: number; riskUsd: number; source: string };
+}
+
+const GLOSSARY: Array<{ term: string; text: string }> = [
+  {
+    term: "Rate differential",
+    text: "How much more (or less) cash pays in one currency versus another. Money flows toward higher pay, all else equal — that gravity is called carry.",
+  },
+  {
+    term: "Implied path (SOFR proxy)",
+    text: "Market prices for future short-term rates, read from CME futures in this app (free, delayed). If deferred contracts price higher rates, hikes are expected — that expectation moves currencies before the central bank acts.",
+  },
+  {
+    term: "COT positioning",
+    text: "The weekly US report of who holds what (big funds vs commercials). If everyone is already on one side, nobody is left to buy — crowded trades reverse fast.",
+  },
+  {
+    term: "Auction acceptance",
+    text: "Price pushing beyond an old level only counts if it stays there with time (and volume on futures). A quick poke and snap-back is rejection — the market voted no.",
+  },
+  {
+    term: "Inflation surprise",
+    text: "Markets react to the difference between the print and the forecast, not the headline level. A hot surprise usually means tighter policy is expected; a cool one, easier policy.",
+  },
+];
+
+function mondayKey(d = new Date()): string {
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
+  return monday.toISOString().slice(0, 10);
+}
+
+const verdictCls: Record<string, string> = {
+  supports: "border-emerald-500/40 text-emerald-700 dark:text-emerald-400",
+  against: "border-red-500/40 text-red-600 dark:text-red-400",
+  unclear: "border-border text-muted-foreground",
+};
+
+export function GuidedBriefPage() {
+  const [data, setData] = useState<GuidedResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+
+  async function load() {
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await fetch("/api/quant-macro/guided", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setData((await res.json()) as GuidedResponse);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+    try {
+      const raw = window.localStorage.getItem(`guided-sunday:${mondayKey()}`);
+      if (raw) setChecked(JSON.parse(raw) as Record<string, boolean>);
+    } catch {
+      // storage unavailable — wizard still works in-memory
+    }
+  }, []);
+
+  const toggleCheck = (key: string) => {
+    setChecked((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        window.localStorage.setItem(`guided-sunday:${mondayKey()}`, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const saveToday = async () => {
+    setSaving(true);
+    setSaveMsg(null);
+    try {
+      const res = await fetch("/api/quant-macro/guided", { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as { alreadySaved?: boolean; error?: string };
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      setSaveMsg(body.alreadySaved ? "Today's call was already saved — the first call of the day counts." : "Today's call saved. It will be scored against real prices over the next 5–20 days.");
+      await load();
+    } catch (e) {
+      setSaveMsg(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-6 max-w-5xl">
+        <div className="flex items-center justify-center gap-2 border border-border bg-card py-12">
+          <Loader2 size={16} className="animate-spin text-muted-foreground" />
+          <span className="text-sm text-muted-foreground">Building today's guided brief…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="p-6 max-w-5xl">
+        <div className="border border-destructive/40 bg-destructive/5 p-4 text-center">
+          <p className="text-sm text-foreground mb-2">Couldn't load the guided brief — try refreshing.</p>
+          <button onClick={load} className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground">Retry</button>
+        </div>
+      </div>
+    );
+  }
+
+  const thesis = data.live;
+  const isTrade = thesis.decision === "guided_trade" && thesis.card;
+  const checkedCount = thesis.sundayChecklist.filter((i) => checked[i.key]).length;
+
+  return (
+    <div className="p-6 max-w-5xl">
+      <div className="mb-6">
+        <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Quant Macro · Guided mode</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="font-serif text-2xl md:text-3xl text-foreground">Today&apos;s guided brief</h1>
+          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-border text-muted-foreground">
+            {thesis.source} data · {thesis.asof}
+          </span>
+        </div>
+        <p className="text-sm text-muted-foreground mt-1">
+          The system does the macro homework and explains it in plain English. You decide the final trade — guidance is education, not a signal to copy blindly.
+        </p>
+      </div>
+
+      {/* Decision hero */}
+      <div className={cn("border p-5 mb-4", isTrade ? "border-emerald-500/50 bg-emerald-500/5" : "border-amber-500/50 bg-amber-500/5")}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+          <h2 className="font-serif text-xl text-foreground">{thesis.headline}</h2>
+          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-border text-muted-foreground">
+            Confidence: {thesis.confidence}
+          </span>
+        </div>
+        <p className="text-sm text-foreground leading-relaxed mb-2">{thesis.plainSummary}</p>
+        <p className="text-[11px] text-muted-foreground">
+          {thesis.confidenceReasons.join(" · ")}
+          {thesis.candidatePair ? ` · Leading candidate: ${thesis.candidatePair}` : ""}
+        </p>
+        <div className="flex flex-wrap items-center gap-3 mt-3">
+          <button
+            onClick={saveToday}
+            disabled={saving || !!data.savedToday}
+            className="text-xs border border-foreground bg-foreground text-background px-3 py-1.5 disabled:opacity-40"
+          >
+            {saving ? "Saving…" : data.savedToday ? "Saved for today ✓" : "Save today's call"}
+          </button>
+          <span className="text-[11px] text-muted-foreground">
+            Sizing: ${data.riskSettings.riskUsd.toFixed(2)} risk ({data.riskSettings.riskPct}% of ${data.riskSettings.equity.toLocaleString()}, source: {data.riskSettings.source})
+          </span>
+          {saveMsg && <span className="text-[11px] text-muted-foreground">{saveMsg}</span>}
+        </div>
+      </div>
+
+      {/* Guided card */}
+      {isTrade && thesis.card && (
+        <div className="border border-border bg-card p-4 mb-4">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Trade card — only at the level</p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+            <div><p className="text-[10px] uppercase text-muted-foreground">Pair</p><p className="font-tabular font-semibold text-foreground">{thesis.card.direction} {thesis.card.pair}</p></div>
+            <div><p className="text-[10px] uppercase text-muted-foreground">Trigger (reference)</p><p className="font-tabular text-foreground">{thesis.card.trigger}</p></div>
+            <div><p className="text-[10px] uppercase text-muted-foreground">Stop</p><p className="font-tabular text-negative">{thesis.card.stop}</p></div>
+            <div><p className="text-[10px] uppercase text-muted-foreground">Target ({thesis.card.riskReward}R)</p><p className="font-tabular text-positive">{thesis.card.target}</p></div>
+          </div>
+          <p className="text-xs text-foreground mt-3">{thesis.card.size.note}</p>
+          {thesis.card.size.lots != null && <p className="text-xs text-muted-foreground">Size: {thesis.card.size.lots} lots ({thesis.card.size.units?.toLocaleString()} units)</p>}
+          <p className="text-xs text-muted-foreground mt-1"><span className="text-foreground font-medium">Wrong if:</span> {thesis.card.invalidation}</p>
+          {thesis.card.expires && <p className="text-[11px] text-muted-foreground">Ticket expires {thesis.card.expires}.</p>}
+        </div>
+      )}
+
+      {/* Gates */}
+      <div className="border border-border bg-card p-4 mb-4">
+        <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-3">Safety gates — all must pass</p>
+        <div className="grid md:grid-cols-2 gap-2">
+          {thesis.gates.map((g) => (
+            <div key={g.key} className="flex items-start gap-2 text-xs">
+              {g.passed
+                ? <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                : <XCircle size={14} className="mt-0.5 shrink-0 text-red-500" />}
+              <div>
+                <span className={cn("font-medium", g.passed ? "text-foreground" : "text-red-600 dark:text-red-400")}>{g.label}</span>
+                <span className="text-muted-foreground"> — {g.detail}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Scorecard */}
+      <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">The evidence chain — seven links</p>
+      <div className="grid md:grid-cols-2 gap-3 mb-4">
+        {thesis.links.map((l) => (
+          <div key={l.key} className="border border-border bg-card p-3">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <p className="text-xs font-medium text-foreground">{l.label}</p>
+              <span className={cn("text-[10px] uppercase tracking-wider px-1.5 py-0.5 border shrink-0", verdictCls[l.verdict])}>{l.verdict}</span>
+            </div>
+            <p className="text-xs text-muted-foreground mb-2">{l.evidence}</p>
+            <details>
+              <summary className="text-[11px] text-muted-foreground cursor-pointer flex items-center gap-1 hover:text-foreground">
+                <HelpCircle size={12} /> Teach me — what this means
+              </summary>
+              <p className="text-[11px] text-foreground leading-relaxed mt-1.5">{l.plain}</p>
+              <p className="text-[11px] text-muted-foreground leading-relaxed mt-1"><span className="text-foreground">What would change this:</span> {l.whatWouldChange}</p>
+            </details>
+          </div>
+        ))}
+      </div>
+
+      {/* Sunday wizard */}
+      <div className="border border-border bg-card p-4 mb-4">
+        <div className="flex items-baseline justify-between mb-3">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Sunday prep — five questions before the week ({checkedCount}/5 done)</p>
+          <a className="text-[11px] text-muted-foreground underline hover:text-foreground" href="?project=quantmacro&section=study-guide">Open Macro Study Guide</a>
+        </div>
+        <div className="flex flex-col gap-2">
+          {thesis.sundayChecklist.map((item) => (
+            <label key={item.key} className="flex items-start gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-emerald-600"
+                checked={!!checked[item.key]}
+                onChange={() => toggleCheck(item.key)}
+              />
+              <span>
+                <span className="font-medium text-foreground">{item.question}:</span>{" "}
+                <span className="text-muted-foreground">{item.answer}</span>
+                <span className="block text-[11px] text-muted-foreground/80 mt-0.5">{item.detail}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Track record */}
+      <div className="border border-border bg-card p-4 mb-4">
+        <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Guidance track record — scored against real prices</p>
+        {data.stats.calls === 0 ? (
+          <p className="text-xs text-muted-foreground">No saved calls yet. Save today's call above; outcomes are scored after 5–20 trading days.</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs mb-3">
+              <span className="text-muted-foreground">Calls <span className="text-foreground font-tabular font-medium">{data.stats.calls}</span></span>
+              <span className="text-muted-foreground">Trade calls <span className="text-foreground font-tabular font-medium">{data.stats.tradeCalls}</span></span>
+              <span className="text-muted-foreground">Resolved <span className="text-foreground font-tabular font-medium">{data.stats.resolved}</span></span>
+              <span className="text-muted-foreground">Hit rate <span className="text-foreground font-tabular font-medium">{data.stats.hitRatePct != null ? `${data.stats.hitRatePct}%` : "—"}</span></span>
+              <span className="text-muted-foreground">Avg R <span className="text-foreground font-tabular font-medium">{data.stats.avgR != null ? `${data.stats.avgR > 0 ? "+" : ""}${data.stats.avgR}` : "—"}</span></span>
+              <span className="text-muted-foreground">Stand-aside days <span className="text-foreground font-tabular font-medium">{data.stats.standAside}</span></span>
+            </div>
+            <div className="flex flex-col gap-1">
+              {data.history.slice(0, 10).map((h) => (
+                <div key={h.id} className="flex flex-wrap items-baseline gap-x-3 text-[11px] border-b border-border/60 pb-1">
+                  <span className="font-tabular text-muted-foreground">{h.dateKey}</span>
+                  <span className={cn("font-medium", h.decision === "guided_trade" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>
+                    {h.decision === "guided_trade" ? `${h.direction} ${h.pair}` : "Stand aside"}
+                  </span>
+                  <span className="text-muted-foreground">{h.confidence}</span>
+                  <span className="ml-auto font-tabular text-muted-foreground">
+                    {h.outcome.status}
+                    {h.outcome.rMultiple != null ? ` · ${h.outcome.rMultiple > 0 ? "+" : ""}${h.outcome.rMultiple}R` : ""}
+                    {h.outcome.daysObserved > 0 ? ` · ${h.outcome.daysObserved}d` : ""}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Glossary */}
+      <div className="border border-border bg-card p-4">
+        <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Plain-English glossary</p>
+        <div className="flex flex-col gap-2">
+          {GLOSSARY.map((g) => (
+            <details key={g.term}>
+              <summary className="text-xs text-foreground cursor-pointer hover:underline">{g.term}</summary>
+              <p className="text-[11px] text-muted-foreground leading-relaxed mt-1 pl-3 border-l border-border">{g.text}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default GuidedBriefPage;

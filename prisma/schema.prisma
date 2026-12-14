@@ -1668,3 +1668,25 @@ model PaperPosition {
   @@index([status])
   @@map("paper_positions")
 }
+
+// ─── Guided Macro Calls (pseudo-Level-4 daily guidance) ─────────────────────
+// One saved decision per UTC day: the first guided thesis built that day is
+// the record (later refreshes do not rewrite history). Outcome scoring
+// (guided-outcome.ts) replays each trade call against daily closes.
+model GuidedMacroCall {
+  id          String   @id @default(cuid())
+  dateKey     String   @unique // YYYY-MM-DD (UTC)
+  decision    String // "guided_trade" | "stand_aside"
+  pair        String? // "USD/JPY"
+  direction   String? // "Long" | "Short"
+  confidence  String // "High" | "Medium" | "Low" | "Stand aside"
+  entry       Float?
+  stop        Float?
+  target      Float?
+  riskReward  Float?
+  thesisJson  String // full GuidedThesis JSON (links, gates, checklist, card)
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("qm_guided_calls")
+}

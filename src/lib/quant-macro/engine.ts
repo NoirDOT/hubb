@@ -307,11 +307,13 @@ export async function runMacroPipeline(): Promise<{
           Sentiment: 0,
         },
         indicators: {
-          "CPI YoY": { current: d.cpi_yoy ?? 0, unit: "%" },
-          "GDP Growth": { current: d.gdp_yoy ?? 0, unit: "%" },
-          Unemployment: { current: d.unemp ?? 0, unit: "%" },
+          // Missing fundamentals are null ("n/a" in the UI), never 0 — a
+          // fabricated 0.0% CPI/GDP read as real data in every consumer.
+          "CPI YoY": { current: d.cpi_yoy ?? null, unit: "%" },
+          "GDP Growth": { current: d.gdp_yoy ?? null, unit: "%" },
+          Unemployment: { current: d.unemp ?? null, unit: "%" },
           "Policy Rate": { current: d.current_rate ?? 0, unit: "%" },
-          "10Y Yield": { current: d.yield10y ?? 0, unit: "%" },
+          "10Y Yield": { current: d.yield10y ?? null, unit: "%" },
           "Policy Path (3M)": {
             current: Math.round((d.policy_path_3m ?? 0) * 1000) / 10,
             unit: "bp",

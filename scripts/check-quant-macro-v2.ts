@@ -45,6 +45,8 @@ import {
 } from "../src/lib/quant-macro/pre-trade-sheet";
 import { buildCentralBanks } from "../src/lib/quant-macro/central-banks";
 import { normalizeMacroDataSource } from "../src/lib/quant-macro/data-source";
+import { buildGuidedThesis } from "../src/lib/quant-macro/guided-thesis";
+import { aggregateTrackRecord, scoreGuidedCall } from "../src/lib/quant-macro/guided-outcome";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -232,6 +234,86 @@ async function main() {
   check("profile above value backs spot long (non-inverted)", readLong?.direction_bias === "with" && readLong.acceptance === "above value", JSON.stringify(readLong?.direction_bias));
   check("profile above value fights inverted pair long", readLongInv?.direction_bias === "against", JSON.stringify(readLongInv?.direction_bias));
   check("futures ticker map", futuresTickerForPair("EUR", "USD")?.ticker === "6E=F" && futuresTickerForPair("USD", "JPY")?.invert === true && futuresTickerForPair("EUR", "GBP") === null);
+
+  // 14. Guided thesis builder (pseudo-Level-4): aligned evidence -> guided trade.
+  const ind = (current: number) => ({ current, unit: "%" });
+  const guidedSnapshot: Record<string, unknown> = {
+    timestamp: "2026-12-14 10:00:00 UTC",
+    _source: "live",
+    regime: { regime_label: "RISK_ON", vix: 15, hy_oas: 3.5, spx_chg: 1, gold_chg: 0, data_complete: true },
+    economic_data: {
+      USD: { indicators: { "GDP Growth": ind(3), "CPI YoY": ind(3.5), "Policy Rate": ind(5), "10Y Yield": ind(4.5), Unemployment: ind(4) } },
+      JPY: { indicators: { "GDP Growth": ind(0.5), "CPI YoY": ind(2), "Policy Rate": ind(0), "10Y Yield": ind(1), Unemployment: ind(2.5) } },
+    },
+    central_banks: [
+      { currency: "USD", bias: "HAWKISH" },
+      { currency: "JPY", bias: "DOVISH" },
+    ],
+    implied_path_usd: { expected_change_3m_pp: 0.25 },
+    cot: {
+      USD: { cot_score: 0.4, net_pct: 5, crowded: false },
+      JPY: { cot_score: -0.3, net_pct: -5, crowded: false },
+    },
+    calendar: [{ date: "2026-12-15", time: "08:30", currency: "USD", event: "CPI m/m", importance: "high", forecast: "0.3%", previous: "0.2%", actual: "" }],
+    data_quality: { fred_key_present: true, fred_currencies_live: 8 },
+    best_pairs: [{
+      pair: "Long USD/JPY",
+      score_diff: 30,
+      confidence: "Medium",
+      ticket: {
+        pair: "USD/JPY", direction: "Long", entry: 160, stop: 159, target: 162,
+        risk_reward: 2, lots: 0.1, units: 10000, risk_usd: 100,
+        invalidation: "Exit if price closes through 159.", expires: "2026-12-21",
+        action: "Trade", state: "Continuation", auction_state: "imbalance", auction_reason: "accepted",
+        futures_profile: { ticker: "6J=F", poc: 0.0062, vah: 0.0063, val: 0.0061, acceptance: "below value" },
+      },
+    }],
+  };
+  const guidedNow = new Date("2026-12-14T10:00:00");
+  const guided = buildGuidedThesis(guidedSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: aligned evidence -> guided_trade", guided.decision === "guided_trade" && guided.card?.pair === "USD/JPY", guided.headline);
+  check("guided: confidence High on 7/7 links", guided.confidence === "High" && guided.links.length === 7 && guided.links.every((l) => l.verdict === "supports"), JSON.stringify(guided.links.map((l) => l.verdict)));
+  check("guided: all gates pass", guided.gates.every((g) => g.passed), JSON.stringify(guided.gates.filter((g) => !g.passed)));
+  check("guided: card sizing from journal settings", guided.card?.size.riskUsd === 100 && guided.card?.size.lots === 0.1, JSON.stringify(guided.card?.size));
+  check("guided: sunday checklist has 5 MacroTrench items", guided.sundayChecklist.length === 5 && guided.sundayChecklist[0]!.key === "cb_expectations" && guided.sundayChecklist[4]!.key === "invalidation");
+
+  const guidedSmall = buildGuidedThesis(guidedSnapshot, { equity: 10000, riskPct: 0.5, riskUsd: 50 }, guidedNow);
+  check("guided: sizing scales lots with riskUsd", guidedSmall.card?.size.lots === 0.05 && guidedSmall.card?.size.riskUsd === 50, JSON.stringify(guidedSmall.card?.size));
+
+  const unknownSnapshot = { ...guidedSnapshot, regime: { regime_label: "UNKNOWN", vix: 23, hy_oas: 0, data_complete: false } };
+  const guidedUnknown = buildGuidedThesis(unknownSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: UNKNOWN regime -> stand aside", guidedUnknown.decision === "stand_aside" && guidedUnknown.card === null && guidedUnknown.blockers.includes("data_complete"), guidedUnknown.headline);
+
+  const waitSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  waitSnapshot.best_pairs[0].ticket.action = "Wait";
+  const guidedWait = buildGuidedThesis(waitSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: Wait ticket -> stand aside", guidedWait.decision === "stand_aside" && guidedWait.card === null);
+
+  const nullSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  nullSnapshot.economic_data.USD.indicators["GDP Growth"].current = null;
+  nullSnapshot.economic_data.JPY.indicators["GDP Growth"].current = null;
+  const guidedNull = buildGuidedThesis(nullSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: null fundamentals read unclear, not 0.00%", guidedNull.links.find((l) => l.key === "growth")?.verdict === "unclear" && guidedNull.links.find((l) => l.key === "growth")!.evidence.includes("missing"));
+
+  const soonSnapshot = structuredClone(guidedSnapshot) as Record<string, any>;
+  soonSnapshot.calendar = [{ date: "2026-12-14", time: "10:15", currency: "USD", event: "CPI m/m", importance: "high", forecast: "0.3%", previous: "0.2%", actual: "" }];
+  const guidedSoon = buildGuidedThesis(soonSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, guidedNow);
+  check("guided: release within 30min blocks trade", guidedSoon.decision === "stand_aside" && guidedSoon.blockers.includes("news_window"), JSON.stringify(guidedSoon.blockers));
+
+  // 15. Outcome scoring + track record aggregation.
+  const dayCandles = (closes: number[], startIso = "2026-12-14") =>
+    closes.map((close, i) => ({ timestamp: Date.parse(startIso + "T00:00:00Z") / 1000 + i * 86400, close }));
+  const tradeCall = { dateKey: "2026-12-14", decision: "guided_trade", pair: "USD/JPY", direction: "Long", entry: 160, stop: 159, target: 162, riskReward: 2 };
+  const oTarget = scoreGuidedCall(tradeCall, dayCandles([160.5, 161, 162.5]));
+  check("outcome: target hit = +2R", oTarget.status === "target_hit" && oTarget.rMultiple === 2, JSON.stringify(oTarget));
+  const oStop = scoreGuidedCall(tradeCall, dayCandles([160.2, 158.9]));
+  check("outcome: stopped = -1R", oStop.status === "stopped_out" && oStop.rMultiple === -1, JSON.stringify(oStop));
+  const oOpen = scoreGuidedCall(tradeCall, dayCandles(Array(25).fill(160.5).concat([161])));
+  check("outcome: 20d completion at last close", oOpen.status === "completed_20d" && oOpen.rMultiple === 1, JSON.stringify(oOpen));
+  const oNoTrade = scoreGuidedCall({ ...tradeCall, decision: "stand_aside", pair: null, direction: null, entry: null, stop: null, target: null }, dayCandles([161]));
+  check("outcome: stand-aside = no_trade", oNoTrade.status === "no_trade" && oNoTrade.rMultiple === null);
+  const stats = aggregateTrackRecord([{ outcome: oTarget }, { outcome: oStop }, { outcome: oOpen }, { outcome: oNoTrade }]);
+  check("track record aggregates", stats.calls === 4 && stats.tradeCalls === 3 && stats.resolved === 3 && stats.wins === 2 && approx(stats.hitRatePct!, 66.7, 0.1) && approx(stats.avgR!, 0.67, 0.01), JSON.stringify(stats));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

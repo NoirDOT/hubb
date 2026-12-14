@@ -31,7 +31,8 @@ function compositeColor(v: number): string {
   return "text-foreground";
 }
 
-function cellColor(key: IndicatorKey, v: number): string {
+function cellColor(key: IndicatorKey, v: number | null): string {
+  if (v == null || !Number.isFinite(v)) return "text-muted-foreground";
   switch (key) {
     case "Unemployment":
       if (v > 5) return "text-negative";
@@ -54,7 +55,8 @@ function cellColor(key: IndicatorKey, v: number): string {
   }
 }
 
-function formatValue(v: number, unit: string): string {
+function formatValue(v: number | null, unit: string): string {
+  if (v == null || !Number.isFinite(v)) return "n/a";
   const abs = Math.abs(v);
   let str: string;
   if (unit === "bp") {
