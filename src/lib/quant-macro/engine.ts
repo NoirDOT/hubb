@@ -57,6 +57,7 @@ import {
   saveMacroRun,
   updateMacroRun,
 } from "./persist";
+import { fetchImpliedPathProxy } from "./implied-path";
 import { maybeNotifyBoth } from "./notifier-discord";
 import type {
   EconomicDataCcy,
@@ -135,6 +136,17 @@ export async function runMacroPipeline(): Promise<{
       `  [COMM] commodity scores: ${JSON.stringify(commodityScores)}`
     );
 
+    // 6b. Implied policy-path proxy (USD, free SOFR futures via Yahoo).
+    // Null is fine — USD monetary then uses realised path + real rate only.
+    const impliedPathUsd = await fetchImpliedPathProxy().catch(() => null);
+    if (impliedPathUsd) {
+      console.log(
+        `  [IMPLIED] USD front ${impliedPathUsd.implied_rates_pct[0]}% → deferred ${impliedPathUsd.implied_rates_pct[1]}% (expected 3m change ${impliedPathUsd.expected_change_3m_pp}pp, proxy)`,
+      );
+    } else {
+      console.log("  [IMPLIED] USD path proxy unavailable this run — using realised path only");
+    }
+
     // 7. Macro fundamentals
     console.log("\n[6] Computing macro fundamentals from FRED...");
     const {
@@ -144,7 +156,9 @@ export async function runMacroPipeline(): Promise<{
       details,
       sources: fieldSources,
       warnings: dataWarnings,
-    } = await computeMacroFundamentals(fredData);
+    } = await computeMacroFundamentals(fredData, {
+      usdImpliedPath3m: impliedPathUsd?.expected_change_3m_pp ?? null,
+    });
 
     // 8. Composite
     console.log("\n[7] Building composite scores (5-pillar weighted)...");
@@ -338,6 +352,7 @@ export async function runMacroPipeline(): Promise<{
       liquidity: liquidity ?? undefined,
       pair_states: pairStates,
       _cotSource: cotSource,
+      implied_path_usd: impliedPathUsd ?? null,
       data_quality: {
         fred_key_present: fredApiKeyPresent,
         fred_currencies_live: CURRENCIES.filter((c) =>

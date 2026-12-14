@@ -25,6 +25,7 @@ import {
   type PendingState,
 } from "./pair-state";
 import { evaluateAuctionAcceptance } from "./auction-acceptance";
+import { futuresTickerForPair, futuresProfileRead } from "./volume-profile";
 
 export type { PairTicket };
 
@@ -216,6 +217,24 @@ export async function attachPairTickets(
     );
   }
 
+  // Futures volume profiles (free Yahoo 1h bars, front contract, ~7d).
+  // Profile acceptance is read in futures' own prices and translated to the
+  // spot direction — never compared unit-for-unit with spot closes.
+  const futuresTickers = new Set<string>();
+  for (const { d } of valid) {
+    const ft = futuresTickerForPair(d.base, d.quote);
+    if (ft) futuresTickers.add(ft.ticker);
+  }
+  let futuresPrices: Record<string, MarketCandle[]> = {};
+  if (futuresTickers.size > 0) {
+    try {
+      const fPeriod1 = new Date(period2.getTime() - 7 * 24 * 60 * 60 * 1000);
+      futuresPrices = await fetchYahooMulti([...futuresTickers], { period1: fPeriod1, period2, interval: "1h" });
+    } catch (e: unknown) {
+      console.warn(`  [TICKET] futures profile fetch failed (daily proxy only): ${(e instanceof Error ? e.message : String(e))}`);
+    }
+  }
+
   for (const { p, d } of valid) {
     const candles = prices[`${d.base}${d.quote}=X`];
     const warnings: string[] = [];
@@ -287,12 +306,28 @@ export async function attachPairTickets(
       auction: { state: auction.state, direction_bias: auction.direction_bias, reason: auction.reason },
     });
 
+    // Futures volume-profile verdict (free intraday futures bars).
+    const ft = futuresTickerForPair(d.base, d.quote);
+    const futuresRead = ft
+      ? futuresProfileRead(futuresPrices[ft.ticker] ?? [], d.direction, ft.invert, ft.ticker)
+      : null;
+    if (futuresRead) {
+      if (futuresRead.direction_bias === "against" && auction.direction_bias !== "with" && read.action === "Trade") {
+        read.action = "Wait";
+      } else if (futuresRead.direction_bias === "with" && read.action === "Half size" && read.state === "Continuation") {
+        read.action = "Trade";
+      }
+    }
+
     const eventWarnings: string[] = [];
     if (ctx.guards?.[d.base]) eventWarnings.push(ctx.guards[d.base]);
     if (ctx.guards?.[d.quote]) eventWarnings.push(ctx.guards[d.quote]);
 
     drivers.push(`Flows ${flow.score > 0 ? "+" : ""}${flow.score} — ${flow.label}`);
     drivers.push(`Auction ${auction.state} — ${auction.reason} (${auction.basis})`);
+    if (futuresRead && ft) {
+      drivers.push(`Futures profile ${ft.ticker}: ${futuresRead.reason}`);
+    }
 
     const expires = new Date(Date.now() + TICKET_VALID_DAYS * 86400_000)
       .toISOString()
@@ -340,6 +375,15 @@ export async function attachPairTickets(
       event_warnings: eventWarnings,
       auction_state: auction.state,
       auction_reason: auction.reason,
+      futures_profile: futuresRead && ft
+        ? {
+            ticker: ft.ticker,
+            poc: futuresRead.profile.poc,
+            vah: futuresRead.profile.vah,
+            val: futuresRead.profile.val,
+            acceptance: futuresRead.acceptance,
+          }
+        : null,
     };
     p.ticket = ticket;
   }

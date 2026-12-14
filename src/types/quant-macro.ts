@@ -30,6 +30,14 @@ export interface MacroData {
     string,
     { state: 'Continuation' | 'Ranging' | 'Reversal Risk'; pending?: { state: string; count: number } }
   >;
+  /** USD implied policy path proxy from SOFR futures (free, delayed). */
+  implied_path_usd?: {
+    source: string;
+    contracts: string[];
+    implied_rates_pct: number[];
+    expected_change_3m_pp: number | null;
+    asof: string;
+  } | null;
   _source?: string;
   _generatedAt?: string; // ISO timestamp of when the DB row was last written
   _empty?: boolean;
@@ -130,6 +138,14 @@ export interface PairTicket {
   /** Daily-close auction acceptance verdict (imbalance/balance/failed/unknown). */
   auction_state?: string;
   auction_reason?: string;
+  /** Free futures volume profile (Yahoo intraday, front contract) when available. */
+  futures_profile?: {
+    ticker: string;
+    poc: number;
+    vah: number;
+    val: number;
+    acceptance: string;
+  } | null;
 }
 
 export interface FlowLeg {

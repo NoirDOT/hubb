@@ -22,6 +22,7 @@
 import { db } from "@/lib/db";
 import { fetchYahooMulti } from "./yahoo-fetch";
 import { fetchFredSeries } from "./fred";
+import { fetchFredFirstReleaseSeries } from "./fred-vintage";
 import { loadCot } from "./cot";
 import { COT_CONTRACTS, FRED_SERIES } from "./constants";
 import { saveMacroRun, updateMacroRun } from "./persist";
@@ -32,6 +33,8 @@ import {
   computeStats,
   computeStrategyReturns,
   deoverlapStrategyReturns,
+  BACKTEST_ROUND_TRIP_COST_RETURN,
+  swapDiffDailyFromRates,
   forwardReturns,
   FRED_PUBLICATION_LAG_DAYS,
   shiftIsoDate,
@@ -185,10 +188,20 @@ async function loadFredDataForBacktest(): Promise<FredDataMap> {
     while (cursor < tasks.length) {
       const i = cursor++;
       const { ccy, factor, sid } = tasks[i]!;
-      const series: FredSeries = await fetchFredSeries(sid, {
-        observationStart: START_DATE,
-        useCache: false, // bypass cache to ensure 2015+ window
-      });
+      // CPI: point-in-time first-release (ALFRED vintage) series when the
+      // free FRED key allows it — removes publication + revision lookahead.
+      // Falls back to the plain series (publication-lag shifted at align).
+      let series: FredSeries = [];
+      if (factor === "cpi") {
+        const vintage = await fetchFredFirstReleaseSeries(sid, { observationStart: START_DATE });
+        if (vintage.length > 24) series = vintage;
+      }
+      if (series.length === 0) {
+        series = await fetchFredSeries(sid, {
+          observationStart: START_DATE,
+          useCache: false, // bypass cache to ensure 2015+ window
+        });
+      }
       if (series.length > 0) {
         data[ccy]![factor] = series;
       }
@@ -604,7 +617,13 @@ function runSingleFeatureBacktest(
   // Overlapping hold-period returns treated as independent daily returns
   // inflate Sharpe/t-stats; sampling every holdDays-th trade fixes that,
   // and the round-trip cost constant stops 1-pip ghosts passing as edges.
-  const deover = deoverlapStrategyReturns(signal, pxRets, holdDays, MIN_OBSERVATIONS);
+  // Swap accrual from policy-rate differential (free FRED data already
+  // loaded): long base earns ~(r_base − r_quote)/360 per day held.
+  const swapDiff = swapDiffDailyFromRates(
+    getFredSeriesAligned(base, "rate", ctx.fredData, ctx.asOfDates),
+    getFredSeriesAligned(quote, "rate", ctx.fredData, ctx.asOfDates),
+  );
+  const deover = deoverlapStrategyReturns(signal, pxRets, holdDays, MIN_OBSERVATIONS, BACKTEST_ROUND_TRIP_COST_RETURN, swapDiff);
   if (deover.returns.length < MIN_OBSERVATIONS) return null;
   const stats = computeStats(deover.returns, { periodsPerYear: 252 / holdDays });
   if (!stats) return null;
@@ -617,8 +636,9 @@ function runSingleFeatureBacktest(
   // Permutation inputs use the de-overlapped chain: lagged positions vs the
   // gross hold-period forward return at those same indices.
   const fwdByIdx = forwardReturns(pxRets, holdDays);
+  const swapSums = forwardReturns(swapDiff, holdDays);
   const permSignal = deover.positions;
-  const permForward = deover.indices.map((idx) => fwdByIdx[idx] ?? 0);
+  const permForward = deover.indices.map((idx) => (fwdByIdx[idx] ?? 0) + (swapSums[idx] ?? 0));
 
   // Permutation test (skip when sharpe <= 0 — no edge possible).
   // Caught in audit-Q2: the old permutationTestSharpe shuffles RETURNS,

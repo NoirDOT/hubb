@@ -141,13 +141,20 @@ function yoyAtMs(series: FredSeries, targetMs: number): number | null {
 export function scoreMonetaryPillar(
   policyPath3m: number | undefined,
   realRate: number | null,
+  impliedPath3m?: number | null,
 ): number {
+  const hasImplied = impliedPath3m != null && Number.isFinite(impliedPath3m);
   const parts: Array<{ score: number; weight: number }> = [];
   if (policyPath3m != null && Number.isFinite(policyPath3m)) {
-    parts.push({ score: clamp(policyPath3m / 0.5), weight: 0.5 });
+    parts.push({ score: clamp(policyPath3m / 0.5), weight: hasImplied ? 0.35 : 0.5 });
   }
   if (realRate != null && Number.isFinite(realRate)) {
-    parts.push({ score: clamp(realRate / 3), weight: 0.5 });
+    parts.push({ score: clamp(realRate / 3), weight: hasImplied ? 0.35 : 0.5 });
+  }
+  if (hasImplied) {
+    // Futures-implied expected change over the next ~3m (USD proxy, see
+    // implied-path.ts). ±0.5pp expected move saturates the component.
+    parts.push({ score: clamp((impliedPath3m as number) / 0.5), weight: 0.3 });
   }
   if (parts.length === 0) return 0;
   const wSum = parts.reduce((s, p) => s + p.weight, 0);
@@ -190,7 +197,8 @@ export function scoreGrowthPillar(
 // but they are tagged as "fallback" in `sources`, listed in `warnings`, and
 // give a monetary score of 0 — they never count as live data.
 export async function computeMacroFundamentals(
-  fredData: FredDataMap
+  fredData: FredDataMap,
+  opts?: { usdImpliedPath3m?: number | null },
 ): Promise<MacroFundamentalsResult> {
   const monetarySc: Record<string, number> = {};
   const inflationSc: Record<string, number> = {};
@@ -326,7 +334,11 @@ export async function computeMacroFundamentals(
         ? (det.current_rate ?? 0) - det.cpi_yoy
         : null;
     monetarySc[ccy] = rateIsLive
-      ? scoreMonetaryPillar(det.policy_path_3m, realRate)
+      ? scoreMonetaryPillar(
+          det.policy_path_3m,
+          realRate,
+          ccy === "USD" ? opts?.usdImpliedPath3m ?? null : null,
+        )
       : 0;
     if (!rateIsLive) {
       warnings.push(

@@ -21,7 +21,23 @@ import {
   deoverlapStrategyReturns,
   FRED_PUBLICATION_LAG_DAYS,
   shiftIsoDate,
+  swapDiffDailyFromRates,
 } from "../src/lib/quant-macro/backtest-helpers";
+import {
+  firstReleaseSeries,
+  vintageValueAsOf,
+  type VintageObservation,
+} from "../src/lib/quant-macro/fred-vintage";
+import {
+  expectedChange3m,
+  frontSofrContracts,
+  impliedRatesFromFutures,
+} from "../src/lib/quant-macro/implied-path";
+import {
+  buildVolumeProfile,
+  futuresProfileRead,
+  futuresTickerForPair,
+} from "../src/lib/quant-macro/volume-profile";
 import {
   buildReleaseBranches,
   classifyRelease,
@@ -162,6 +178,60 @@ async function main() {
   check("source: snapshot stays snapshot", normalizeMacroDataSource("snapshot") === "snapshot");
   check("source: live stays live", normalizeMacroDataSource("live") === "live");
   check("source: unknown collapses to sample", normalizeMacroDataSource(undefined) === "sample");
+
+  // 10. Swap accrual (free: policy-rate differential already loaded).
+  const diffDaily = swapDiffDailyFromRates(Array(500).fill(5), Array(500).fill(1));
+  check("swap diff = (5-1)/100/360 per day", approx(diffDaily[0]!, 4 / 100 / 360, 1e-12));
+  const noSwap = deoverlapStrategyReturns(signal, pxRets, 5, 50);
+  const withSwap = deoverlapStrategyReturns(signal, pxRets, 5, 50, BACKTEST_ROUND_TRIP_COST_RETURN, diffDaily);
+  check(
+    "swap accrual adds ~5 days of differential per sampled trade",
+    approx(withSwap.returns[0]! - noSwap.returns[0]!, 5 * (4 / 100 / 360), 1e-9),
+    `${withSwap.returns[0]} vs ${noSwap.returns[0]}`,
+  );
+  const negDiff = swapDiffDailyFromRates(Array(500).fill(1), Array(500).fill(5));
+  const withNegSwap = deoverlapStrategyReturns(signal, pxRets, 5, 50, BACKTEST_ROUND_TRIP_COST_RETURN, negDiff);
+  check("negative differential (paying swap) subtracts", withNegSwap.returns[0]! < noSwap.returns[0]! - 0.0004);
+
+  // 11. Vintage FRED first-release construction (free ALFRED data).
+  const vrows: VintageObservation[] = [
+    { date: "2026-01-01", realtimeStart: "2026-02-15", realtimeEnd: "2026-03-14", value: 100 },
+    { date: "2026-01-01", realtimeStart: "2026-03-15", realtimeEnd: "9999-12-31", value: 101 },
+    { date: "2026-02-01", realtimeStart: "2026-03-12", realtimeEnd: "9999-12-31", value: 102 },
+  ];
+  const firstRel = firstReleaseSeries(vrows);
+  check(
+    "vintage: first-release dates + unrevised values",
+    firstRel.length === 2 && firstRel[0]!.date === "2026-02-15" && firstRel[0]!.value === 100 && firstRel[1]!.value === 102,
+    JSON.stringify(firstRel),
+  );
+  const asOfFeb = vintageValueAsOf(vrows, "2026-02-20");
+  const asOfApr = vintageValueAsOf(vrows, "2026-04-01");
+  check("vintage: as-of Feb knows only Jan first release", asOfFeb?.date === "2026-01-01" && asOfFeb?.value === 100, JSON.stringify(asOfFeb));
+  check("vintage: as-of Apr knows revised Jan + Feb", asOfApr?.date === "2026-02-01" && asOfApr?.value === 102, JSON.stringify(asOfApr));
+
+  // 12. Implied path proxy (free SOFR futures).
+  check("SOFR front contracts mid-Dec", frontSofrContracts(new Date(2026, 11, 14), 3).join(",") === "SR3Z26.CME,SR3H27.CME,SR3M27.CME", frontSofrContracts(new Date(2026, 11, 14), 3).join(","));
+  check("SOFR front rolls after mid-month", frontSofrContracts(new Date(2026, 11, 20), 2)[0] === "SR3H27.CME");
+  check("implied rates = 100 - settlement", approx(impliedRatesFromFutures([96, 95.5])[1]!, 4.5));
+  check("expected 3m change deferred-front", approx(expectedChange3m([4, 4.5])!, 0.5));
+  check("monetary pillar with implied component", approx(scoreMonetaryPillar(0, 0, 0.5), 0.3));
+
+  // 13. Futures volume profile (free Yahoo intraday bars).
+  const profCandles = [
+    ...Array.from({ length: 70 }, () => ({ close: 100, high: 100, low: 100, volume: 10 })),
+    ...Array.from({ length: 15 }, () => ({ close: 90, high: 90, low: 90, volume: 1 })),
+    ...Array.from({ length: 15 }, () => ({ close: 110, high: 110, low: 110, volume: 1 })),
+  ];
+  const profile = buildVolumeProfile(profCandles);
+  check("profile POC near the volume centre", !!profile && profile.poc > 99 && profile.poc < 101 && profile.val <= 100 && profile.vah >= 100, JSON.stringify(profile));
+  check("profile null without volume", buildVolumeProfile(profCandles.map((c) => ({ ...c, volume: 0 }))) === null);
+  const bullCandles = [...profCandles, { close: 130, high: 130, low: 130, volume: 5 }];
+  const readLong = futuresProfileRead(bullCandles, "Long", false, "6E=F");
+  const readLongInv = futuresProfileRead(bullCandles, "Long", true, "6J=F");
+  check("profile above value backs spot long (non-inverted)", readLong?.direction_bias === "with" && readLong.acceptance === "above value", JSON.stringify(readLong?.direction_bias));
+  check("profile above value fights inverted pair long", readLongInv?.direction_bias === "against", JSON.stringify(readLongInv?.direction_bias));
+  check("futures ticker map", futuresTickerForPair("EUR", "USD")?.ticker === "6E=F" && futuresTickerForPair("USD", "JPY")?.invert === true && futuresTickerForPair("EUR", "GBP") === null);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

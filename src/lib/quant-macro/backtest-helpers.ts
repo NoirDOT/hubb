@@ -770,10 +770,15 @@ export function deoverlapStrategyReturns(
   holdDays: number,
   minObservations = 100,
   costPerTrade: number = BACKTEST_ROUND_TRIP_COST_RETURN,
+  swapDiffDaily?: number[],
 ): { returns: number[]; indices: number[]; positions: number[] } {
   const base = computeStrategyReturns(signal, priceReturns, holdDays, 1);
   if (base.returns.length === 0) return { returns: [], indices: [], positions: [] };
   const lagged = shift(signal, 1);
+  // Swap accrual per sampled trade: position × Σ daily rate-differential
+  // accrual over the hold window. swapDiffDaily is aligned to the same
+  // index space as signal/priceReturns (daily fraction, e.g. 0.0001/day).
+  const swapSums = swapDiffDaily ? forwardReturns(swapDiffDaily, holdDays) : null;
   const step = Math.max(1, holdDays);
   const returns: number[] = [];
   const indices: number[] = [];
@@ -781,12 +786,33 @@ export function deoverlapStrategyReturns(
   for (let k = 0; k < base.returns.length; k += step) {
     const idx = base.indices[k]!;
     const pos = clamp(lagged[idx] ?? 0, -1, 1);
-    returns.push(base.returns[k]! - Math.abs(pos) * costPerTrade);
+    const accrual = swapSums ? pos * (swapSums[idx] ?? 0) : 0;
+    returns.push(base.returns[k]! - Math.abs(pos) * costPerTrade + accrual);
     indices.push(idx);
     positions.push(pos);
   }
   if (returns.length < minObservations) return { returns: [], indices: [], positions: [] };
   return { returns, indices, positions };
+}
+
+/**
+ * Daily swap accrual (as a return fraction) from aligned policy rates:
+ * (rateBase − rateQuote)/100/360 per day, 0 where either rate is missing.
+ * Money-market ACT/360 approximation — no triple-swap Wednesday convention,
+ * no tom-next point series (both need broker data; the differential is the
+ * dominant term and is already in the repo from FRED, free).
+ */
+export function swapDiffDailyFromRates(baseRates: number[], quoteRates: number[]): number[] {
+  const n = Math.min(baseRates.length, quoteRates.length);
+  const out = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    const b = baseRates[i];
+    const q = quoteRates[i];
+    if (Number.isFinite(b) && Number.isFinite(q)) {
+      out[i] = ((b as number) - (q as number)) / 100 / 360;
+    }
+  }
+  return out;
 }
 
 /**

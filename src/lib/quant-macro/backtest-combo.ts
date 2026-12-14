@@ -30,6 +30,8 @@ import {
   computeStats,
   computeStrategyReturns,
   deoverlapStrategyReturns,
+  BACKTEST_ROUND_TRIP_COST_RETURN,
+  swapDiffDailyFromRates,
   forwardReturns,
   FRED_PUBLICATION_LAG_DAYS,
   shiftIsoDate,
@@ -60,6 +62,7 @@ import {
   type EdgeBacktestResult,
 } from "./backtest-edge";
 import { fetchFredSeries } from "./fred";
+import { fetchFredFirstReleaseSeries } from "./fred-vintage";
 
 // ─── CONFIG ─────────────────────────────────────────────────────────────────
 const CORR_THRESHOLD = 0.60;
@@ -178,10 +181,19 @@ async function loadFredDataForCombo(): Promise<FredDataMap> {
     while (cursor < tasks.length) {
       const i = cursor++;
       const { ccy, factor, sid } = tasks[i]!;
-      const series: FredSeries = await fetchFredSeries(sid, {
-        observationStart: START_DATE,
-        useCache: false,
-      });
+      // CPI: ALFRED first-release vintage series when available (free),
+      // else plain series with publication-lag alignment downstream.
+      let series: FredSeries = [];
+      if (factor === "cpi") {
+        const vintage = await fetchFredFirstReleaseSeries(sid, { observationStart: START_DATE });
+        if (vintage.length > 24) series = vintage;
+      }
+      if (series.length === 0) {
+        series = await fetchFredSeries(sid, {
+          observationStart: START_DATE,
+          useCache: false,
+        });
+      }
       if (series.length > 0) {
         data[ccy]![factor] = series;
       }
@@ -665,6 +677,12 @@ export async function runFeatureComboBacktest(
 
     console.log(`\n── ${pair} ──────────────────────────────────────────`);
 
+    // Swap accrual from the policy-rate differential (free FRED series).
+    const swapDiff = swapDiffDailyFromRates(
+      getFredSeriesAligned(base, "rate", fredData, asOfFinal),
+      getFredSeriesAligned(quote, "rate", fredData, asOfFinal),
+    );
+
     const matrix = buildSignalMatrix(base, quote, fredData, cotRecords, prices, asOfFinal, ticker);
     if (Object.keys(matrix).length === 0) {
       console.log(`  ⚠ No signals built for ${pair} — skipping`);
@@ -743,7 +761,7 @@ export async function runFeatureComboBacktest(
 
             // De-overlapped, cost-adjusted chain for stats/permutation/regime
             // splits (see deoverlapStrategyReturns in backtest-helpers).
-            const deover = deoverlapStrategyReturns(composite, pxRets, holdDays, MIN_OBS);
+            const deover = deoverlapStrategyReturns(composite, pxRets, holdDays, MIN_OBS, BACKTEST_ROUND_TRIP_COST_RETURN, swapDiff);
             if (deover.returns.length < MIN_OBS) continue;
             const stats = computeStats(deover.returns, { periodsPerYear: 252 / holdDays });
             if (!stats) continue;
@@ -754,7 +772,8 @@ export async function runFeatureComboBacktest(
             const pxRetsAligned = fullIndices.map((idx) => pxRets[idx] ?? 0);
             const icVal = icCombo(compositeAligned, pxRetsAligned);
             const fwdAll = forwardReturns(pxRets, holdDays);
-            const permForward = deover.indices.map((idx) => fwdAll[idx] ?? 0);
+            const swapSums = forwardReturns(swapDiff, holdDays);
+            const permForward = deover.indices.map((idx) => (fwdAll[idx] ?? 0) + (swapSums[idx] ?? 0));
 
             // Permutation test.
             // Caught in audit-Q2: the old permutationTestSharpe shuffles RETURNS,
