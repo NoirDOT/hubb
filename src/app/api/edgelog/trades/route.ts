@@ -178,6 +178,8 @@ export async function POST(req: NextRequest) {
       session: body.session ?? null,
       setup: body.setup ?? null,
       notes: body.notes ?? null,
+      reason: (typeof body.reason === "string" && body.reason.trim()) ? body.reason.trim().slice(0, 300) : null,
+      auctionState: ["acceptance", "rejection", "balance"].includes(body.auctionState) ? body.auctionState : null,
       chartUrl: body.chartUrl ?? null,
       book: body.book ?? null,
       emotion: body.emotion ?? null,
@@ -185,9 +187,21 @@ export async function POST(req: NextRequest) {
       rating: body.rating ?? null,
       playbookId: body.playbookId ?? null,
       tags: body.tags?.length ? { create: body.tags.map((t: string) => ({ tag: t })) } : undefined,
+      // (the auction-state tag is added below when no tags were sent)
     },
     include: { tags: true, playbook: true },
   });
+
+  // Auction state (post 5) also lands as a tag so the Trade Log tag filter
+  // can split results by state. Skip it if the caller already sent tags.
+  const auctionTag = ["acceptance", "rejection", "balance"].includes(body.auctionState) ? body.auctionState : null;
+  const savedTrade = auctionTag && !body.tags?.length
+    ? await db.trade.update({
+        where: { id: trade.id },
+        data: { tags: { create: [{ tag: auctionTag }] } },
+        include: { tags: true, playbook: true },
+      })
+    : trade;
 
   // ── News-aware warning (#2): high or medium releases within ±30 min of the
   // trade open time. Reads the live ForexFactory weekly feed, not the macro
@@ -208,5 +222,5 @@ export async function POST(req: NextRequest) {
     // calendar unavailable — skip warning silently
   }
 
-  return NextResponse.json({ ...trade, newsWarning });
+  return NextResponse.json({ ...savedTrade, newsWarning });
 }

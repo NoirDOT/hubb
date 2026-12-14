@@ -30,7 +30,13 @@ export interface TradeCommand {
   lotsGiven: boolean;
   /** Broker order number. Null when the line gave none. */
   brokerTicket: number | null;
+  /** One-line reason (post 3). Null when the line gave none; the route holds the trade then. */
+  reason: string | null;
+  /** Auction state (post 5). Null when the line did not mark one. */
+  auctionState: AuctionState | null;
 }
+
+export type AuctionState = "acceptance" | "rejection" | "balance";
 
 export interface ProcessCommand {
   instrument: string;
@@ -105,6 +111,8 @@ export function parseTradeCommand(text: string): ParseResult<TradeCommand> {
   let lots: number | null = null;
   let lotsGiven = false;
   let brokerTicket: number | null = null;
+  let reason: string | null = null;
+  let auctionState: AuctionState | null = null;
 
   for (let i = 2; i < tokens.length; i++) {
     const tok = tokens[i].toLowerCase();
@@ -137,6 +145,24 @@ export function parseTradeCommand(text: string): ParseResult<TradeCommand> {
       if (nextIsNumber) { entry = parseFloat(next); i++; }
       continue;
     }
+    // Reason (post 3): "why rates down, dollar soft" — the rest of the line
+    // is the reason, so it must come last on the line.
+    if (tok === "why" || tok === "reason") {
+      const rest = tokens.slice(i + 1).join(" ").trim();
+      if (rest) reason = rest.slice(0, 300);
+      break;
+    }
+    // Auction state (post 5): "state acceptance" or the bare word.
+    if (tok === "state" || tok === "auction") {
+      const v = (next ?? "").toLowerCase();
+      if (v === "acceptance" || v === "accepted") { auctionState = "acceptance"; i++; }
+      else if (v === "rejection" || v === "rejected") { auctionState = "rejection"; i++; }
+      else if (v === "balance") { auctionState = "balance"; i++; }
+      continue;
+    }
+    if (tok === "acceptance" || tok === "accepted") { auctionState = "acceptance"; continue; }
+    if (tok === "rejection" || tok === "rejected") { auctionState = "rejection"; continue; }
+    if (tok === "balance") { auctionState = "balance"; continue; }
     if (NUMBER.test(tok) && entry == null) {
       entry = parseFloat(tok);
     }
@@ -157,7 +183,7 @@ export function parseTradeCommand(text: string): ParseResult<TradeCommand> {
 
   return {
     ok: true,
-    value: { symbol, direction, entry, sl, tp, lots: lots ?? 1, lotsGiven, brokerTicket },
+    value: { symbol, direction, entry, sl, tp, lots: lots ?? 1, lotsGiven, brokerTicket, reason, auctionState },
   };
 }
 

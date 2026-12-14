@@ -43,28 +43,28 @@ console.log("Trade lines");
   const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5");
   ok("full line", r, {
     ok: true,
-    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: 1.105, lots: 0.5, lotsGiven: true, brokerTicket: null },
+        value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: 1.105, lots: 0.5, lotsGiven: true, brokerTicket: null, reason: null, auctionState: null },
   });
 }
 {
   const r = parseTradeCommand("buy XAUUSD 2300 SL 2295");
   ok("no target, no size", r, {
     ok: true,
-    value: { symbol: "XAUUSD", direction: "buy", entry: 2300, sl: 2295, tp: null, lots: 1, lotsGiven: false, brokerTicket: null },
+    value: { symbol: "XAUUSD", direction: "buy", entry: 2300, sl: 2295, tp: null, lots: 1, lotsGiven: false, brokerTicket: null, reason: null, auctionState: null },
   });
 }
 {
   const r = parseTradeCommand("sell USDJPY 150.00 SL 150.20 lots 0.5");
   ok("sell with size", r, {
     ok: true,
-    value: { symbol: "USDJPY", direction: "sell", entry: 150, sl: 150.2, tp: null, lots: 0.5, lotsGiven: true, brokerTicket: null },
+    value: { symbol: "USDJPY", direction: "sell", entry: 150, sl: 150.2, tp: null, lots: 0.5, lotsGiven: true, brokerTicket: null, reason: null, auctionState: null },
   });
 }
 {
   const r = parseTradeCommand("short gbp/usd entry 1.3200 sl 1.3250 tp 1.3100");
   ok("slash symbol, keyword order", r, {
     ok: true,
-    value: { symbol: "GBPUSD", direction: "sell", entry: 1.32, sl: 1.325, tp: 1.31, lots: 1, lotsGiven: false, brokerTicket: null },
+    value: { symbol: "GBPUSD", direction: "sell", entry: 1.32, sl: 1.325, tp: 1.31, lots: 1, lotsGiven: false, brokerTicket: null, reason: null, auctionState: null },
   });
 }
 fails("no prices", parseTradeCommand("long EURUSD"));
@@ -73,17 +73,33 @@ fails("not a trade", parseTradeCommand("hello there"));
   const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980 ticket 987654321");
   ok("with broker ticket", r, {
     ok: true,
-    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: null, lots: 1, lotsGiven: false, brokerTicket: 987654321 },
+    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: null, lots: 1, lotsGiven: false, brokerTicket: 987654321, reason: null, auctionState: null },
   });
 }
 {
   const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980 #987654321");
   ok("hash broker ticket", r, {
     ok: true,
-    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: null, lots: 1, lotsGiven: false, brokerTicket: 987654321 },
+    value: { symbol: "EURUSD", direction: "buy", entry: 1.1, sl: 1.098, tp: null, lots: 1, lotsGiven: false, brokerTicket: 987654321, reason: null, auctionState: null },
   });
 }
 fails("short broker ticket", parseTradeCommand("long EURUSD 1.1000 SL 1.0980 ticket 42"));
+{
+  const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980 why rates down, dollar soft");
+  ok("reason takes the rest of the line", r.ok && r.value.reason, "rates down dollar soft");
+}
+{
+  const r = parseTradeCommand("buy XAUUSD 2300 SL 2295 state acceptance");
+  ok("auction state acceptance", r.ok && r.value.auctionState, "acceptance");
+}
+{
+  const r = parseTradeCommand("sell EURUSD 1.1000 SL 1.1050 rejection why failed auction at value");
+  ok("auction state rejection plus reason", r.ok && [r.value.auctionState, r.value.reason], ["rejection", "failed auction at value"]);
+}
+{
+  const r = parseTradeCommand("long EURUSD 1.1000 SL 1.0980");
+  ok("no reason, no state stays null", r.ok && [r.value.reason, r.value.auctionState], [null, null]);
+}
 
 console.log("Process lines");
 {

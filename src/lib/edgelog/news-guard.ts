@@ -78,6 +78,25 @@ export async function newsNear(
   return found.sort((a, b) => Math.abs(a.minutes) - Math.abs(b.minutes));
 }
 
+/** The next High/Medium USD release, or null. Feeds the bias-chain reply. */
+export async function nextUsdRelease(when: Date = new Date()): Promise<NearbyNews | null> {
+  let events;
+  try { ({ events } = await liveCalendarEvents()); } catch { return null; }
+  const t = when.getTime();
+  let best: NearbyNews | null = null;
+  for (const row of events) {
+    if (row.currency !== "USD") continue;
+    const impact = row.impact.toLowerCase();
+    if (impact !== "high" && impact !== "medium") continue;
+    const ms = new Date(row.date).getTime();
+    if (!isFinite(ms) || ms < t) continue;
+    if (!best || ms < new Date(best.date).getTime()) {
+      best = { event: row.event, currency: row.currency, impact: row.impact, date: row.date, minutes: Math.round((ms - t) / 60000) };
+    }
+  }
+  return best;
+}
+
 /** One line that says where the events came from and how fresh they are. */
 export function newsSourceLine(): string {
   const s = lastCalendarStatus();

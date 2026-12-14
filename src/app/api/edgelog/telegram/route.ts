@@ -12,7 +12,8 @@ import {
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { isBrokerTicket, tradeFingerprint } from "@/lib/edgelog/trade-fingerprint";
 import { buildWeekReview } from "@/lib/edgelog/week-review";
-import { newsNear, newsLines } from "@/lib/edgelog/news-guard";
+import { newsNear, newsLines, nextUsdRelease } from "@/lib/edgelog/news-guard";
+import { getTodayStatus } from "@/lib/edgelog/today-status";
 import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
@@ -176,7 +177,12 @@ function plainText(text: string): string {
   return text.replace(/[*_`]/g, "");
 }
 
-async function tgPost(method: string, body: Record<string, unknown>): Promise<TgResult> {
+async function tgPost(
+  method: string,
+  body: Record<string, unknown>,
+  logKey?: string,
+  chatId?: string
+): Promise<TgResult> {
   try {
     const res = await fetch(API(method), {
       method: "POST",
@@ -193,17 +199,46 @@ async function tgPost(method: string, body: Record<string, unknown>): Promise<Tg
       console.error(
         `[telegram] ${method} refused (HTTP ${res.status}, code ${json?.error_code ?? "?"}): ${why}`
       );
+      if (logKey) {
+        const chatLine = chatId ? `Chat: ${mask(chatId)}. ` : "";
+        console.error(
+          `[telegram] ${logKey} reply failed. ${chatLine}${method} was refused: ${why}`
+        );
+      }
       return { ok: false, description: why, errorCode: json?.error_code };
+    }
+    if (logKey) {
+      const chatLine = chatId ? ` to chat ${mask(chatId)}` : "";
+      console.log(`[telegram] ${logKey} reply sent${chatLine}`);
     }
     return { ok: true };
   } catch (e) {
+    const why = e instanceof Error ? e.message : "network error";
     console.error(`[telegram] ${method} failed:`, e);
-    return { ok: false, description: e instanceof Error ? e.message : "network error" };
+    if (logKey) {
+      const chatLine = chatId ? `Chat: ${mask(chatId)}. ` : "";
+      console.error(
+        `[telegram] ${logKey} reply failed. ${chatLine}${why}`
+      );
+    }
+    return { ok: false, description: why };
   }
 }
 
-async function sendMessage(chatId: string, reply: Reply): Promise<void> {
-  if (!TELEGRAM_BOT_TOKEN) return;
+async function sendMessage(
+  chatId: string,
+  reply: Reply,
+  logKey?: string
+): Promise<boolean> {
+  if (!TELEGRAM_BOT_TOKEN) {
+    if (logKey) {
+      console.error(
+        `[telegram] ${logKey} reply NOT sent: no bot token. Chat: ${mask(chatId)}. Text: ${reply.text.slice(0, 120)}`
+      );
+    }
+    return false;
+  }
+  let allSent = true;
   const chunks = splitTelegramText(reply.text);
   for (let i = 0; i < chunks.length; i++) {
     const body: Record<string, unknown> = {
@@ -220,21 +255,28 @@ async function sendMessage(chatId: string, reply: Reply): Promise<void> {
         ),
       };
     }
-    const sent = await tgPost("sendMessage", body);
+    const sent = await tgPost("sendMessage", body, logKey, chatId);
     if (sent.ok) continue;
     // One retry in plain text, no formatting and no buttons. A formatting
     // error then still reaches the trader instead of vanishing.
-    const plain = await tgPost("sendMessage", {
-      chat_id: chatId,
-      text: plainText(chunks[i]),
-      disable_web_page_preview: true,
-    });
+    const plain = await tgPost(
+      "sendMessage",
+      {
+        chat_id: chatId,
+        text: plainText(chunks[i]),
+        disable_web_page_preview: true,
+      },
+      logKey,
+      chatId
+    );
     if (!plain.ok) {
+      allSent = false;
       console.error(
         `[telegram] reply to chat ${mask(chatId)} lost twice. First: ${sent.description}. Plain retry: ${plain.description}`
       );
     }
   }
+  return allSent;
 }
 
 // Take the buttons off a message and add one line of text to it.
@@ -381,6 +423,25 @@ export async function POST(req: NextRequest) {
   }
 
   const name = msg.from?.first_name || "Trader";
+  const incomingText = msg.text?.trim() ?? "";
+  const incomingLower = incomingText.toLowerCase();
+  const isWeekendCommand =
+    incomingLower === "weekend" ||
+    incomingLower === "/weekend" ||
+    incomingLower === "/weekly";
+  const isWeekendNote = /^(?:weekend|weekly|sunday)\s+/i.test(incomingText);
+  const weekendLogKey = isWeekendCommand
+    ? "weekend command"
+    : isWeekendNote
+      ? "weekend note"
+      : undefined;
+  if (weekendLogKey) {
+    // Arrival mark first: when this line is in Vercel logs, the locked
+    // chat's message reached the bot. The refused-chat line never reaches here.
+    console.log(
+      `[telegram] ${weekendLogKey} arrived from locked chat ${mask(chatId)}`
+    );
+  }
   let reply: Reply;
 
   try {
@@ -393,6 +454,12 @@ export async function POST(req: NextRequest) {
     }
   } catch (e) {
     // A failed command must still answer. Silence looks like a dead bot.
+    if (weekendLogKey) {
+      console.error(
+        `[telegram] ${weekendLogKey} failed before a reply was built:`,
+        e
+      );
+    }
     console.error("[telegram] command failed:", e);
     reply = {
       text:
@@ -405,7 +472,18 @@ export async function POST(req: NextRequest) {
   if (justLocked) {
     reply.text += `\n\n🔒 _Locked to this chat. Other chats get no answer._`;
   }
-  await sendMessage(chatId, reply);
+  const replySent = await sendMessage(chatId, reply, weekendLogKey);
+  if (weekendLogKey) {
+    if (replySent) {
+      console.log(
+        `[telegram] ${weekendLogKey} answered. Reply sent and accepted: first line "${reply.text.split("\n")[0].slice(0, 120)}"`
+      );
+    } else {
+      console.error(
+        `[telegram] ${weekendLogKey} reply FAILED to reach locked chat ${mask(chatId)}. Look above for the refused reason.`
+      );
+    }
+  }
 
   return NextResponse.json({ ok: true });
 }
@@ -555,6 +633,29 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     return { text: lines.join("\n") };
   }
 
+  // bias chain — post 5 order: rates, then dollar, then auction.
+  if (lower === "bias chain") {
+    const s = await getTodayStatus();
+    const biasText = Object.entries(s.bias)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(" · ") || "none set";
+    // Next High/Medium USD release (today, else this week).
+    let nextNews = "no USD release found this week";
+    try {
+      const rel = await nextUsdRelease(new Date());
+      if (rel) nextNews = `${rel.event} · ${rel.impact} · ${new Date(rel.date).toLocaleString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short" })} UTC`;
+    } catch {}
+    return {
+      text: [
+        `*Bias chain*`,
+        `1 · Rates → next USD release: ${nextNews}`,
+        `2 · Dollar → bias: ${biasText}`,
+        `3 · Auction → trade what it accepts; fade a fast rejection; stay flat in balance`,
+        `If macro and auction disagree: trade the range or stay flat.`,
+      ].join("\n"),
+    };
+  }
+
   // weekend — the short week-in-review template, numbers already filled in.
   // Sent on its own every Friday too (see /api/cron/weekend-review).
   if (lower === "weekend" || lower === "/weekend" || lower === "/weekly") {
@@ -593,8 +694,8 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         `*EdgeLog Bot — commands*`,
         ``,
         `_Log a trade:_`,
-        "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5`",
-        "`buy XAUUSD 2300 SL 2295`",
+        "`long EURUSD 1.1000 SL 1.0980 TP 1.1050 lots 0.5 why rates down, dollar soft`",
+        "`buy XAUUSD 2300 SL 2295 state acceptance`",
         ``,
         `_Add the broker order number so the trade counts against the idea:_`,
         "`long EURUSD 1.1000 SL 1.0980 ticket 987654321`",
@@ -620,7 +721,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         `Send the photo. The caption becomes the note.`,
         ``,
         `_Daily routine and weekend review:_`,
-        "`bias EURUSD bullish` — today's bias · `bias` shows the day",
+        "`bias EURUSD bullish` — today's bias \`bias chain\` — rate path, dollar, then auction · `bias` shows the day",
         "`weekend` — the week-in-review template, numbers filled in",
         "`weekend I forced two trades` — save this week's review note",
         "`ready 4 2 5` — sleep, stress, clarity (1 to 5 each)",
@@ -945,8 +1046,24 @@ async function parseTrade(text: string): Promise<Reply> {
 
   const parsed = parseTradeCommand(line);
   if (!parsed.ok) return { text: `⚠️ ${parsed.error}` };
-  const { symbol, direction, entry, sl, tp, lots, lotsGiven, brokerTicket } =
+  const { symbol, direction, entry, sl, tp, lots, lotsGiven, brokerTicket, reason, auctionState } =
     parsed.value;
+
+  // Reason first (post 3): no one-line reason, no save. `force` still goes
+  // past it, so a forced trade stays visible in the week review.
+  if (!reason && !forcing) {
+    return {
+      text: [
+        `⚠️ *Trade not saved — no reason*`,
+        `Write one line first: why this pair, why this level.`,
+        ``,
+        `Example: \`${line} why rates down, dollar soft\``,
+        ``,
+        `_To save it anyway, send the same line with_ \`force\` _in front:_`,
+        `\`force ${line}\``,
+      ].join("\n"),
+    };
+  }
 
   const metrics = computeTradeMetrics({
     symbol, direction, entry, exit: null, sl, lots,
@@ -1118,6 +1235,9 @@ async function parseTrade(text: string): Promise<Reply> {
       fingerprint,
       forced: forcing,
       book,
+      reason,
+      auctionState,
+      ...(auctionState ? { tags: { create: [{ tag: auctionState }] } } : {}),
     },
   });
 
@@ -1150,6 +1270,8 @@ async function parseTrade(text: string): Promise<Reply> {
         `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
         riskLine,
         `Ticket: \`${ticket}\``,
+        ...(reason ? [`Reason: ${reason}`] : []),
+        ...(auctionState ? [`Auction: ${auctionState}`] : []),
         ``,
         `*No idea attached.* Only a trade you really took can count against a playbook.`,
         `Send the broker order number to attach it:`,
@@ -1173,6 +1295,8 @@ async function parseTrade(text: string): Promise<Reply> {
       `SL: ${sl ?? "—"} · TP: ${tp ?? "—"}`,
       riskLine,
       `Playbook: ${playbook.label}`,
+      ...(reason ? [`Reason: ${reason}`] : []),
+      ...(auctionState ? [`Auction: ${auctionState}`] : []),
       ...(book ? [`Book: ${book}`] : []),
       `Ticket: \`${ticket}\``,
       `Verified: broker ${brokerTicket} · fingerprint \`${fingerprint}\``,

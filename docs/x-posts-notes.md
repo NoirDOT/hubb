@@ -135,8 +135,20 @@ weekly % rank, and 5-year seasonality (best months at 80%/100% hit rates +
 (trend vs bands + seasonality colour) is the method. Seasonality hit-rates
 on 5 samples are colour, not edge.
 
-**Use in HUBB:** reference for a regime/seasonality monitor; not copied —
-HUBB's regime view covers the same ground with live data.
+Sheet title "Risk Ranges" (tab "42M REGIME"):
+https://docs.google.com/spreadsheets/d/1I4a0Sg6dyiEC2PT5P13qggfR8YeiDP_DPLYfvU4qvRo/edit?gid=1154760716
+Snapshot specifics (10/30/26): the only clear BUY marks are IWM and NATGAS.
+Key FX/levels rows — USD 101.96 (range 101.55–102.51, trend 99.6), GBP 1.339
+(1.317–1.346, trend 1.349), USDJPY 157.55 (156.96–158.92, trend 157.81),
+GOLD 3874 (3794–4099, trend 4343), TNX 4.929, UST2Y 4.598. Williams %R is
+the "W%R" column; row tags read "42MWM - NP/HP/MP" (sheet does not define
+an action for them).
+
+**Use in HUBB:** levels map, not a signal — the sheet gives no entry, stop
+or size rule, so never trade a row on the sheet alone. Built (weekly note
+only): the Daily Routine page carries the Risk Ranges sheet as background
+context and explicitly not an entry rule. HUBB's regime view covers the
+same ground with live data.
 
 ## 7. @nilxbh — https://x.com/nilxbh/status/2099529372415717805
 
@@ -177,6 +189,14 @@ long end (separate the *value* question — what real rate clears given
 return on capital/productivity — from the *spread* question — who is the
 marginal buyer given deficits and impaired price-insensitive demand;
 positioning/short-covering is the only "bullish" bid and it isn't durable).
+Expression specifics from the article: front end — cautiously long only if
+the ~40bp of priced hikes fail to arrive, in limited-loss option form
+rather than linear (being wrong can mean three hikes); belly — decay into
+receivers later, hedged for inflation shock today, or flatteners (e.g.
+SOFR M7–Z8), and cheaper SOFR Reds call structures for the cuts tail;
+long end — trade a short-covering squeeze as a squeeze, not a trend change.
+Cited levels: 2y1y ranged 2.75–3% to 4–4.25% post-COVID and sat at 4.15%
+when he wrote; a "hot" core print is above ~0.30% m/m.
 
 **Portable rule:** when your view becomes consensus, the burden of proof
 flips onto you. Steelman the other side, name what would change your mind,
