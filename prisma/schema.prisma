@@ -189,6 +189,12 @@ model PreMarketRoutine {
   maxDailyRisk  Float    @default(3.0) // % of equity
   // ── Day score from the bot: "ready <sleep> <stress> <clarity>" ──
   readinessScore Int?
+  // Pre-release checklist (post 2): written forecast/pricing/path-changer/
+  // dollar/level, saved as five booleans. checksJson holds the full Daily
+  // Routine checklist state (morning m*, pre-trade p*, pre-release r*), so
+  // the whole page's tick state survives on the server, not just localStorage.
+  preReleaseJson String?
+  checksJson     String?
   // Notes
   notes         String?
   createdAt     DateTime @default(now())
@@ -736,12 +742,6 @@ model QmAnalyticsTrade {
   returnPct      Float?
   compositeScore Float?
   notes          String?
-  // Pre-release checklist (post 2): written forecast/pricing/path-changer/
-  // dollar/level, saved as five booleans. checksJson holds the full Daily
-  // Routine checklist state (morning m*, pre-trade p*, pre-release r*), so
-  // the whole page's tick state survives on the server, not just localStorage.
-  preReleaseJson String?
-  checksJson     String?
   createdAt      DateTime  @default(now())
 
   @@index([strategyName])
