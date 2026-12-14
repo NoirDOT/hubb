@@ -18,18 +18,25 @@ import { isAuthEnabled, getAuthSecret } from "@/lib/auth-env";
  *     the env var. They are NOT allowed "because auth is off" — that was the
  *     hole that let anyone change the journal.
  *
- * Two routes never need a login:
+ * Three routes never need a login:
  *   - `/api/edgelog/telegram` — Telegram cannot sign in. It answers one chat
  *     only (the chat lock in the route), so a stranger cannot use it.
  *   - `/api/edgelog/trade-image` — it serves a picture by a long random id
  *     that only the journal prints.
+ *   - `/api/market/quotes` — public prices only, no journal data. It must be
+ *     public so the Vercel CDN can keep the answer. A 401 from this gate
+ *     removes the cache header, and then every ticker poll runs a function.
  *
  * IMPORTANT: only import from `@/lib/auth-env` here (Edge-safe helpers). Do
  * NOT import from `@/lib/auth` — it pulls `openid-client` into the Edge
  * bundle and crashes Next.js 16 + Turbopack.
  */
 
-const PUBLIC_PREFIXES = ["/api/edgelog/telegram", "/api/edgelog/trade-image"];
+const PUBLIC_PREFIXES = [
+  "/api/edgelog/telegram",
+  "/api/edgelog/trade-image",
+  "/api/market/quotes",
+];
 
 const LOCKED_HELP =
   "The journal is read-only. Set ADMIN_PASSWORD_HASH (and NEXTAUTH_SECRET) " +
