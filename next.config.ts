@@ -11,10 +11,9 @@ const nextConfig: NextConfig = {
   //   - @img/sharp-*-musl: built for Alpine Linux. Vercel runs glibc, so
   //     those folders (about 17 MB) are never used.
   //   - Prisma runtime files for databases this app never uses. The app
-  //     runs SQLite locally and PostgreSQL on Vercel, so cockroachdb,
-  //     mysql and sqlserver copies (about 33 MB) go. The sqlite and
-  //     postgresql copies stay. The native engine in node_modules/.prisma
-  //     is not touched.
+  //     runs PostgreSQL only, so the cockroachdb, mysql, sqlserver and
+  //     sqlite copies (about 43 MB) go. Only the postgresql copies stay.
+  //     The native engine in node_modules/.prisma is not touched.
   outputFileTracingExcludes: {
     "*": [
       "node_modules/typescript/**/*",
@@ -23,6 +22,7 @@ const nextConfig: NextConfig = {
       "node_modules/@prisma/client/runtime/*cockroachdb*",
       "node_modules/@prisma/client/runtime/*mysql*",
       "node_modules/@prisma/client/runtime/*sqlserver*",
+      "node_modules/@prisma/client/runtime/*sqlite*",
     ],
   },
 };

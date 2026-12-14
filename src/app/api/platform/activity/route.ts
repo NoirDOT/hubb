@@ -68,13 +68,12 @@ async function countByDay(
   if (!ALLOWED[table] || !ALLOWED[table].has(dateColumn)) {
     throw new Error(`Disallowed table.column: ${table}.${dateColumn}`);
   }
-  // SQLite stores Prisma DateTime as INTEGER epoch-millis. To group by day we
-  // first convert millis → seconds and let SQLite's `datetime(..., 'unixepoch')`
-  // interpret it, then strftime extracts YYYY-MM-DD (UTC).
-  const sql = `SELECT strftime('%Y-%m-%d', datetime("${table}"."${dateColumn}" / 1000, 'unixepoch')) AS d,
-                      COUNT(*) AS c
+  // Postgres was the only live database, so count by day in Postgres.
+  // to_char gives YYYY-MM-DD in UTC. The cutoff binds as a parameter.
+  const sql = `SELECT to_char("${table}"."${dateColumn}" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS d,
+                      COUNT(*)::int AS c
                FROM "${table}"
-               WHERE "${table}"."${dateColumn}" >= ?
+               WHERE "${table}"."${dateColumn}" >= to_timestamp($1::double precision / 1000.0)
                GROUP BY d`;
   const out = (await db.$queryRawUnsafe<RawCountRow[]>(sql, sinceMs)) as RawCountRow[];
   const map: Record<string, number> = {};
@@ -89,9 +88,7 @@ async function countByDay(
 export async function GET() {
   const generatedAt = new Date().toISOString();
   const dates = lastNDates(30);
-  // Epoch-millis for the start of the oldest day in the window. All Prisma
-  // DateTime columns are stored as INTEGER ms, so a numeric comparison is
-  // both correct and index-friendly.
+  // Epoch-millis cutoff, passed to Postgres as $1 and converted there.
   const sinceMs = new Date(dates[0] + "T00:00:00.000Z").getTime();
 
   try {
