@@ -5,6 +5,25 @@ Google Sheet and the linked Substack. Rules below are transcribed from the
 posts themselves; "Use in HUBB" lines map each idea to what the app already
 does or should do next. Full links are `https://x.com/<handle>/status/<id>`.
 
+---
+
+## 10. @mlemoglie — https://x.com/mlemoglie/status/2132053315676430468 (13 Dec 2026)
+
+No trading rule. It is a tool share: **MacroEconometricModels.jl** by
+Wookyung Chung (free, Julia, GPL-3.0) — see
+https://github.com/FriedmanJP/MacroEconometricModels.jl
+
+What it holds: standard macro models in one place — VAR/VECM/Bayesian VAR,
+factor models and nowcasting (DFM/BVAR for mixed-frequency data),
+GARCH/volatility, VAR forecasts with impulse-response charts,
+local projections, DSGE, difference-in-differences and event studies,
+plus built-in data (FRED-MD, FRED-QD, Penn World Table).
+
+**Use in HUBB:** background only. Research/nowcast toolkit, not a live
+trading signal and not a data feed — it gives no prices, no levels and no
+entry rule. Keep our rule from post 2: forecast and price-in first,
+auction second. Do not trade on this alone.
+
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
 Actual text — *"Sunday macro preparation: reassess central bank expectations ·

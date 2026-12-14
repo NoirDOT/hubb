@@ -66,3 +66,10 @@ prisma/db/custom.db
 prisma/dev.db
 # Source material provided by the user (HUBB.zip + Journal ideas.zip).
 /upload/
+
+# Proof screenshots (local test images, never commit)
+/proof-*.png
+/best-pairs*.png
+/calendar-playbook.png
+/strategy-page.png
+/shots/
