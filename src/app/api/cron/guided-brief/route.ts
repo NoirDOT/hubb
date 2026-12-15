@@ -3,6 +3,7 @@ import { getMacroSnapshot } from "@/lib/quant-macro/persist";
 import { buildGuidedThesis } from "@/lib/quant-macro/guided-thesis";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { pushToChannels } from "@/lib/edgelog/channels";
+import { recordCronRun } from "@/lib/cron-runs";
 import bundledSnapshot from "@/data/macro_last_live.json";
 
 export const dynamic = "force-dynamic";
@@ -22,13 +23,20 @@ async function run(req: Request) {
   if (!cronAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized — invalid CRON_SECRET" }, { status: 401 });
   }
+  const startedAt = new Date();
   try {
     let snapshot = (await getMacroSnapshot().catch(() => null)) as Record<string, any> | null;
     if (!snapshot) {
       const bundled = bundledSnapshot as { timestamp?: string } | null;
-      snapshot = bundled && typeof bundled.timestamp === "string"
-        ? { ...bundled, _source: "snapshot" }
-        : { _source: "sample", timestamp: new Date().toISOString() };
+      if (bundled && typeof bundled.timestamp === "string") {
+        snapshot = { ...bundled, _source: "snapshot" };
+      } else {
+        await recordCronRun("guided-brief", startedAt, "failed", "no macro snapshot available");
+        return NextResponse.json(
+          { ok: false, error: "No macro snapshot available — run the refresh pipeline first" },
+          { status: 503 },
+        );
+      }
     }
     const limits = await getRiskLimits();
     const thesis = buildGuidedThesis(
@@ -71,8 +79,10 @@ async function run(req: Request) {
       linkUrl: site ? `${site}/?project=quantmacro&section=guided` : undefined,
       linkLabel: "Open today's brief →",
     });
+    await recordCronRun("guided-brief", startedAt, "success");
     return NextResponse.json({ ok: true, decision: thesis.decision, confidence: thesis.confidence, sent });
   } catch (e: unknown) {
+    await recordCronRun("guided-brief", startedAt, "failed", e instanceof Error ? e.message : String(e));
     return NextResponse.json(
       { ok: false, error: e instanceof Error ? e.message : String(e) },
       { status: 500 },

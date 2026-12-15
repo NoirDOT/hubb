@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runMacroPipeline } from "@/lib/quant-macro/engine";
+import { recordCronRun } from "@/lib/cron-runs";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // /api/cron/refresh-macro — Vercel Cron endpoint.
@@ -49,8 +50,10 @@ async function runPipeline(req: Request) {
     console.warn("[cron/refresh-macro] CRON_SECRET not set — allowing unauthenticated call (dev only).");
   }
 
+  const startedAt = new Date();
   try {
     const result = await runMacroPipeline();
+    await recordCronRun("refresh-macro", startedAt, "success");
     return NextResponse.json({
       ok: true,
       source: result.source,
@@ -62,6 +65,7 @@ async function runPipeline(req: Request) {
       message: `Cron refresh complete. Regime: ${result.payload.regime?.regime_label ?? "—"}.`,
     });
   } catch (e: unknown) {
+    await recordCronRun("refresh-macro", startedAt, "failed", e instanceof Error ? e.message : String(e));
     console.error("[cron/refresh-macro] pipeline failed:", e instanceof Error ? e.message : e);
     return NextResponse.json(
       { ok: false, error: e instanceof Error ? e.message : "pipeline failed" },

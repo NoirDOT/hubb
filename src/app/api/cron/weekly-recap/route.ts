@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { pushToChannels } from "@/lib/edgelog/channels";
+import { recordCronRun } from "@/lib/cron-runs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,6 +33,7 @@ async function runRecap(req: Request) {
     }
   }
 
+  const startedAt = new Date();
   try {
     const weekAgo = new Date(Date.now() - 7 * 86400000);
     const [trades, demons, weekendReview] = await Promise.all([
@@ -83,8 +85,10 @@ async function runRecap(req: Request) {
       fields,
     });
 
+    await recordCronRun("weekly-recap", startedAt, "success");
     return NextResponse.json({ ok: true, sent, summary: { trades: trades.length, winRate, totalR, adherence } });
   } catch (e: unknown) {
+    await recordCronRun("weekly-recap", startedAt, "failed", e instanceof Error ? e.message : String(e));
     return NextResponse.json(
       { ok: false, error: e instanceof Error ? e.message : "recap failed" },
       { status: 500 }

@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select";
 import { useRealtimeClient } from "@/hooks/useRealtimeClient";
 import { useRealtimeProgress } from "@/hooks/useRealtimeProgress";
+import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
 
 // ─── Local types (mirror the API response shape) ───────────────────────────
 
@@ -955,15 +956,7 @@ export function AiAnalysisPage() {
               <h1 className="font-serif text-2xl md:text-3xl text-foreground">
                 AI Macro Briefing
               </h1>
-              {dataSource === "live" ? (
-                <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                  Live data
-                </span>
-              ) : (
-                <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-                  {dataSource === "snapshot" ? "Snapshot data" : "Sample data"}
-                </span>
-              )}
+              <MacroFreshnessBadge source={dataSource} at={macro?._generatedAt || macro?.timestamp} />
             </div>
             <p className="text-sm text-muted-foreground mt-2 max-w-2xl">
               Multi-pass pipeline: pattern discovery → regime classification →

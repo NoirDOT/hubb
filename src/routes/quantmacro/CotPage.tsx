@@ -1,5 +1,6 @@
 "use client";
 import { useMacroData } from "@/lib/quant-macro/use-macro-data";
+import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, AlertTriangle } from "lucide-react";
@@ -179,15 +180,7 @@ export function CotPage() {
             COT Positioning
           </h1>
           <div className="flex items-center gap-2 flex-shrink-0">
-            {dataSource === "live" ? (
-              <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                Live data
-              </span>
-            ) : (
-              <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-                {dataSource === "snapshot" ? "Snapshot data" : "Sample data"}
-              </span>
-            )}
+            <MacroFreshnessBadge source={dataSource} at={(data as any)?._generatedAt || (data as any)?.timestamp} />
             {cotSource && (
               <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-border text-muted-foreground">
                 Source: {cotSourceLabel(cotSource)}

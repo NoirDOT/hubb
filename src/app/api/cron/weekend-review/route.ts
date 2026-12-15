@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { buildWeekReview } from "@/lib/edgelog/week-review";
+import { recordCronRun } from "@/lib/cron-runs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -33,8 +34,10 @@ async function run(req: Request) {
     }
   }
 
+  const startedAt = new Date();
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) {
+    await recordCronRun("weekend-review", startedAt, "failed", "no TELEGRAM_BOT_TOKEN");
     return NextResponse.json({ ok: false, skipped: "no TELEGRAM_BOT_TOKEN" });
   }
 
@@ -45,6 +48,7 @@ async function run(req: Request) {
     chatId = link?.chatId ?? null;
   }
   if (!chatId) {
+    await recordCronRun("weekend-review", startedAt, "failed", "no chat id yet");
     return NextResponse.json({ ok: false, skipped: "no chat id yet — message the bot once" });
   }
 
@@ -61,8 +65,15 @@ async function run(req: Request) {
       }),
     });
     const json = await res.json().catch(() => null);
+    await recordCronRun(
+      "weekend-review",
+      startedAt,
+      res.ok ? "success" : "failed",
+      res.ok ? null : `Telegram HTTP ${res.status}`,
+    );
     return NextResponse.json({ ok: res.ok, sent: res.ok, telegram: json });
   } catch (e: unknown) {
+    await recordCronRun("weekend-review", startedAt, "failed", e instanceof Error ? e.message : String(e));
     return NextResponse.json(
       { ok: false, error: e instanceof Error ? e.message : "weekend review failed" },
       { status: 500 }

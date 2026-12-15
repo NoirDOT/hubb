@@ -1,5 +1,6 @@
 "use client";
 import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
+import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
@@ -338,31 +339,7 @@ export function RegimePage() {
               Regime &amp; Risk Sentiment
             </h1>
             <div className="flex items-center gap-2 mt-3 mb-1">
-              {dataSource === "sample" && (
-                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-                  Simulated data
-                </span>
-              )}
-              {dataSource === "live" && (
-                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                  Live data
-                </span>
-              )}
-              {dataSource === "snapshot" && (
-                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-sky-500/40 text-sky-600 dark:text-sky-400">
-                  Snapshot data
-                </span>
-              )}
-              {generatedAt && (
-                <span className="inline-block text-[10px] text-muted-foreground font-tabular">
-                  · {timeAgo(generatedAt)}
-                </span>
-              )}
-              {dataSource === "sample" && (
-                <span className="inline-block text-[10px] text-muted-foreground">
-                  · run pipeline for live data
-                </span>
-              )}
+              <MacroFreshnessBadge source={dataSource} at={generatedAt} />
               {loadingSnapshot && (
                 <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
                   <Loader2 size={10} className="animate-spin" /> Loading…
