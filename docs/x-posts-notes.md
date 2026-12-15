@@ -248,6 +248,30 @@ institutional range, and a complete macro routine.
 
 ---
 
+---
+
+## Study order note (user-supplied, no source link given)
+
+If learning macro FX from scratch again, study in this order:
+
+1. Monetary policy
+2. Inflation and labour markets
+3. Bond markets and interest rate differentials
+4. Forward curves / implied policy
+5. Risk sentiment / haven demand
+6. Positioning
+7. Cross-asset relationships
+
+Then focus on putting it all together.
+
+**Use in HUBB:** matches the existing chain from posts 2 and 3. HUBB covers
+steps 1–3 and 5–6 with live FRED and COT data, plus the step-7 composite
+(`composite.ts`). Step 4 (forward curves / implied policy) has no OIS path
+feed yet — the app notes this gap. The "put it together" stage is the macro
+bias log plus the Quant Macro composite.
+
+---
+
 *Reading completed 2026-12-14 from the posts, images, sheet export and
 Substack text. Items marked ⚠️ were not verifiable in the retrieved post
 body and are kept as unverified.*
