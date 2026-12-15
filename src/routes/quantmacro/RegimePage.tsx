@@ -1,6 +1,7 @@
 "use client";
 import { normalizeMacroDataSource } from "@/lib/quant-macro/data-source";
 import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
+import { RegimeShiftsPanel } from "@/components/quantmacro/regime-shifts-panel";
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
@@ -513,6 +514,8 @@ export function RegimePage() {
           </ul>
         </div>
       </div>
+
+      <RegimeShiftsPanel />
 
       <p className="text-xs text-muted-foreground">
         {dataSource === "sample" ? "Simulated " : dataSource === "snapshot" ? "Snapshot " : "Live "}data ·{" "}

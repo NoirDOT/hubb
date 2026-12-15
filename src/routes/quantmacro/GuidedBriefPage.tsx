@@ -41,6 +41,9 @@ interface GuidedResponse {
   };
   cotStale?: { asof: string | null; ageDays: number | null; stale: boolean };
   snapshotInfo?: { at: string | null; source: string; ageHours: number | null; stale: boolean };
+  todaysEvents?: Array<{ time: string; currency: string; event: string; importance: string; forecast: string; previous: string }>;
+  changes?: Array<{ label: string; from: string; to: string }>;
+  previousAt?: string | null;
   riskSettings: { equity: number; riskPct: number; riskUsd: number; source: string };
 }
 
@@ -287,6 +290,40 @@ export function GuidedBriefPage() {
           COT positioning data is {data.cotStale.ageDays} days old (as of {data.cotStale.asof ?? "unknown"}) — the automatic
           fetch failed this cycle. You can upload the latest CSV on the{" "}
           <a className="underline" href="?project=quantmacro&section=cot">COT Positioning page</a> as an override.
+        </div>
+      )}
+
+      {data.todaysEvents && data.todaysEvents.length > 0 && (
+        <div className="border border-border bg-card p-4 mb-4">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Today&apos;s releases (UTC)</p>
+          <ul className="space-y-1.5">
+            {data.todaysEvents.map((e, i) => (
+              <li key={i} className="flex items-baseline gap-2 text-sm">
+                <span className="font-tabular text-muted-foreground w-12 shrink-0">{e.time || "—"}</span>
+                <span className={"font-semibold " + (e.importance === "high" ? "text-red-500" : "text-amber-500")}>{e.currency}</span>
+                <span className="text-foreground">{e.event}</span>
+                {e.forecast && <span className="text-xs text-muted-foreground">fcast {e.forecast}{e.previous ? ` · prev ${e.previous}` : ""}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {data.changes && data.changes.length > 0 && (
+        <div className="border border-border bg-card p-4 mb-4">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">
+            What changed{data.previousAt ? ` since ${new Date(data.previousAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+          </p>
+          <ul className="space-y-1.5">
+            {data.changes.map((c, i) => (
+              <li key={i} className="flex items-baseline gap-2 text-sm">
+                <span className="text-foreground font-medium">{c.label}</span>
+                <span className="font-tabular text-muted-foreground line-through decoration-red-500/50">{c.from}</span>
+                <span aria-hidden>→</span>
+                <span className="font-tabular text-foreground font-semibold">{c.to}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

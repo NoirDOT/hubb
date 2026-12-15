@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getMacroSnapshot } from "@/lib/quant-macro/persist";
+import { getMacroSnapshot, getMacroSnapshotHistory } from "@/lib/quant-macro/persist";
 import { buildGuidedThesis, type GuidedThesis } from "@/lib/quant-macro/guided-thesis";
 import { aggregateTrackRecord, scoreGuidedCall, shadowEquityCurve, type GuidedOutcome } from "@/lib/quant-macro/guided-outcome";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
@@ -21,6 +21,78 @@ async function loadSnapshot(): Promise<Record<string, any>> {
   return { _source: "sample", timestamp: new Date().toISOString() };
 }
 
+function parseSnapTs(v: unknown): number {
+  if (typeof v !== "string") return NaN;
+  return new Date(v.replace(" ", "T").replace(" UTC", "Z")).getTime();
+}
+
+export interface TodayEvent {
+  time: string;
+  currency: string;
+  event: string;
+  importance: string;
+  forecast: string;
+  previous: string;
+}
+
+function todaysEventsOf(snapshot: Record<string, any>): TodayEvent[] {
+  const today = new Date().toISOString().slice(0, 10);
+  const cal: any[] = Array.isArray(snapshot?.calendar) ? snapshot.calendar : [];
+  return cal
+    .filter((e) => String(e?.date ?? "").slice(0, 10) === today && (e?.importance === "high" || e?.importance === "medium"))
+    .map((e) => ({
+      time: String(e.time ?? ""),
+      currency: String(e.currency ?? ""),
+      event: String(e.event ?? ""),
+      importance: String(e.importance ?? ""),
+      forecast: String(e.forecast ?? ""),
+      previous: String(e.previous ?? ""),
+    }))
+    .sort((a, b) => a.time.localeCompare(b.time));
+}
+
+export interface SnapshotChange {
+  label: string;
+  from: string;
+  to: string;
+}
+
+function computeChanges(cur: any, prev: any): SnapshotChange[] {
+  const out: SnapshotChange[] = [];
+  const cr = cur?.regime?.regime_label;
+  const pr = prev?.regime?.regime_label;
+  if (cr && pr && cr !== pr) out.push({ label: "Regime", from: String(pr), to: String(cr) });
+
+  const deltas: Array<{ ccy: string; d: number; from: number; to: number }> = [];
+  for (const ccy of ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "NZD", "CHF"]) {
+    const cv = Number(cur?.composite?.[ccy]);
+    const pv = Number(prev?.composite?.[ccy]);
+    if (Number.isFinite(cv) && Number.isFinite(pv) && Math.abs(cv - pv) >= 0.15) {
+      deltas.push({ ccy, d: Math.abs(cv - pv), from: pv, to: cv });
+    }
+  }
+  deltas.sort((a, b) => b.d - a.d);
+  for (const d of deltas.slice(0, 4)) {
+    out.push({ label: `${d.ccy} score`, from: d.from.toFixed(2), to: d.to.toFixed(2) });
+  }
+
+  for (const ccy of ["EUR", "GBP", "JPY", "AUD", "CAD", "NZD", "CHF", "USD"]) {
+    const cc = cur?.cot?.[ccy];
+    const pc = prev?.cot?.[ccy];
+    if (!cc || !pc) continue;
+    if (Boolean(cc.crowded) !== Boolean(pc.crowded)) {
+      out.push({
+        label: `${ccy} COT crowded`,
+        from: pc.crowded ? "crowded" : "not crowded",
+        to: cc.crowded ? "crowded" : "not crowded",
+      });
+    } else if (Number(pc.net_long_k) && Number(cc.net_long_k) && Math.sign(Number(pc.net_long_k)) !== Math.sign(Number(cc.net_long_k))) {
+      out.push({ label: `${ccy} COT net`, from: `${pc.net_long_k}k`, to: `${cc.net_long_k}k` });
+    }
+  }
+  return out.slice(0, 6);
+}
+
 function riskUsdOf(row: CallRow & { thesisJson?: string }, fallback: number): number {
   try {
     const parsed = row.thesisJson ? JSON.parse(row.thesisJson) : null;
@@ -38,6 +110,9 @@ async function buildLive(): Promise<{
   history: Array<CallRow & { outcome: GuidedOutcome }>;
   cotStale: { asof: string | null; ageDays: number | null; stale: boolean };
   snapshotInfo: { at: string | null; source: string; ageHours: number | null; stale: boolean };
+  todaysEvents: TodayEvent[];
+  changes: SnapshotChange[];
+  previousAt: string | null;
 }> {
   const snapshot = await loadSnapshot();
   const limits = await getRiskLimits();
@@ -82,6 +157,24 @@ async function buildLive(): Promise<{
     stale: snapAgeHours == null || snapAgeHours > 36 || snapSource !== "live",
   };
 
+  // Today's releases + what changed vs the previous snapshot run.
+  const todaysEvents = todaysEventsOf(snapshot);
+  let changes: SnapshotChange[] = [];
+  let previousAt: string | null = null;
+  try {
+    const hist = await getMacroSnapshotHistory(5, true);
+    const curMs = parseSnapTs(snapshot?.timestamp);
+    const prevEntry = Number.isFinite(curMs)
+      ? hist.find((h) => h.generatedAt.getTime() < curMs)
+      : hist[1];
+    if (prevEntry?.payload) {
+      previousAt = prevEntry.generatedAt.toISOString();
+      changes = computeChanges(snapshot, prevEntry.payload);
+    }
+  } catch {
+    // History is best-effort context — never block the brief on it.
+  }
+
   const cotAsofRaw = snapshot?.data_quality?.cot_asof;
   const cotAsof = typeof cotAsofRaw === "string" && cotAsofRaw ? cotAsofRaw.slice(0, 10) : null;
   const cotAgeDays = cotAsof ? Math.floor((Date.now() - new Date(cotAsof + "T00:00:00Z").getTime()) / 86400000) : null;
@@ -92,6 +185,9 @@ async function buildLive(): Promise<{
     history,
     cotStale: { asof: cotAsof, ageDays: cotAgeDays, stale: cotAgeDays != null && cotAgeDays > 10 },
     snapshotInfo,
+    todaysEvents,
+    changes,
+    previousAt,
   };
 }
 
@@ -153,7 +249,7 @@ async function withOutcomes(calls: CallRow[]): Promise<Array<CallRow & { outcome
 
 export async function GET() {
   try {
-    const { thesis, risk, stats, history, cotStale, snapshotInfo } = await buildLive();
+    const { thesis, risk, stats, history, cotStale, snapshotInfo, todaysEvents, changes, previousAt } = await buildLive();
     const key = todayKey();
     const savedTodayRow = await db.guidedMacroCall.findUnique({ where: { dateKey: key } }).catch(() => null);
     return NextResponse.json({
@@ -176,6 +272,9 @@ export async function GET() {
       stats,
       cotStale,
       snapshotInfo,
+      todaysEvents,
+      changes,
+      previousAt,
       riskSettings: risk,
     });
   } catch (e: unknown) {

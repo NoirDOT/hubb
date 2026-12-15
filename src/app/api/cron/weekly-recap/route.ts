@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { pushToChannels } from "@/lib/edgelog/channels";
 import { recordCronRun } from "@/lib/cron-runs";
+import { aggregateTrackRecord, scoreGuidedCall, shadowEquityCurve } from "@/lib/quant-macro/guided-outcome";
+import { fetchYahooMulti } from "@/lib/quant-macro/yahoo-fetch";
+import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -76,6 +79,52 @@ async function runRecap(req: Request) {
     } else if (weekendReview?.pauseDecision === "pause-live") {
       fields.push({ name: "⏸️ Decision", value: "You decided to pause live trading" });
     }
+
+    // Guided track-record scorecard (best-effort — never block the recap).
+    try {
+      const calls = await db.guidedMacroCall.findMany({ orderBy: { createdAt: "desc" }, take: 30 });
+      if (calls.length > 0) {
+        const tickers = new Set<string>();
+        let earliest: Date | null = null;
+        for (const c of calls) {
+          if (c.pair) tickers.add(`${c.pair.replace("/", "")}=X`);
+          const d = new Date(c.dateKey + "T00:00:00Z");
+          if (!earliest || d < earliest) earliest = d;
+        }
+        let prices: Record<string, Array<{ timestamp: number; close: number }>> = {};
+        if (tickers.size > 0 && earliest) {
+          try {
+            prices = await fetchYahooMulti([...tickers], {
+              period1: new Date(earliest.getTime() - 86400000),
+              period2: new Date(),
+              interval: "1d",
+            });
+          } catch { prices = {}; }
+        }
+        const limits = await getRiskLimits();
+        const scored = calls.map((c) => {
+          let riskUsd = 0;
+          try { riskUsd = Number(JSON.parse(c.thesisJson ?? "{}")?.card?.size?.riskUsd) || 0; } catch { /* use fallback below */ }
+          const ticker = c.pair ? `${c.pair.replace("/", "")}=X` : "";
+          return {
+            dateKey: c.dateKey,
+            decision: c.decision,
+            riskUsd: riskUsd > 0 ? riskUsd : limits.perTradeAmount,
+            outcome: scoreGuidedCall(
+              { dateKey: c.dateKey, decision: c.decision, pair: c.pair, direction: c.direction, entry: c.entry, stop: c.stop, target: c.target, riskReward: c.riskReward },
+              prices[ticker] ?? [],
+            ),
+          };
+        });
+        const stats = aggregateTrackRecord(scored);
+        const shadow = shadowEquityCurve(scored, limits.equity);
+        fields.push({ name: "🧭 Guided calls", value: `${stats.calls} (${stats.tradeCalls} trades · ${stats.standAside} stand-aside)`, inline: true });
+        if (stats.resolved > 0) {
+          fields.push({ name: "🎯 Guided hit rate", value: `${stats.hitRatePct}% · avg ${stats.avgR}R`, inline: true });
+        }
+        fields.push({ name: "🌗 Shadow equity", value: `$${shadow.equity.toLocaleString(undefined, { maximumFractionDigits: 0 })}`, inline: true });
+      }
+    } catch { /* scorecard is best-effort */ }
 
     const sent = await pushToChannels({
       title: "Weekly Recap",
