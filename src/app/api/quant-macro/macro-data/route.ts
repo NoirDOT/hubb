@@ -1,26 +1,26 @@
 import { NextResponse } from "next/server";
-import { getMacroSnapshot, saveMacroSnapshot } from "@/lib/quant-macro/persist";
-import { sampleMacroPayload } from "./sample";
+import { getMacroSnapshot } from "@/lib/quant-macro/persist";
 import bundledSnapshot from "@/data/macro_last_live.json";
 
 export const dynamic = "force-dynamic";
 
-// Auto-seed: on a fresh DB (no snapshot), this route populates a realistic
-// sample snapshot so the Quant Macro pages aren't blank on first visit.
-// This is a single upsert (idempotent), NOT the 2-minute FRED+Yahoo+RSS
-// pipeline — so it's safe for anonymous visitors to trigger. The real
-// pipeline (POST /api/quant-macro/run-macro) overwrites this with live
-// data once FRED_API_KEY + GEMINI_API_KEY are configured.
+// Live-data only: serve the DB pipeline snapshot, or the bundled capture
+// of a real pipeline run (labelled "snapshot", never "live"). NEVER
+// fabricate sample data on a GET — if nothing real exists yet, say so and
+// let the daily refresh cron / POST /run-macro produce the first snapshot.
 
 export async function GET() {
   try {
-    let snapshot = await getMacroSnapshot();
+    const snapshot = await getMacroSnapshot();
 
-    // A fresh deploy has no DB row. If a real pipeline run was committed as
-    // `src/data/macro_last_live.json`, serve that instead of made-up sample
-    // data. It is labelled "snapshot", never "live", because the date is older.
+    if (snapshot) {
+      return NextResponse.json({ ...snapshot, _source: snapshot._source || "live" });
+    }
+
+    // No DB row yet: serve the bundled real capture if present. It is
+    // labelled "snapshot" (not "live") because its timestamp is older.
     const bundled = bundledSnapshot as { timestamp?: string } | null;
-    if (!snapshot && bundled && typeof bundled.timestamp === "string") {
+    if (bundled && typeof bundled.timestamp === "string") {
       return NextResponse.json({
         ...bundled,
         _source: "snapshot",
@@ -28,19 +28,15 @@ export async function GET() {
       });
     }
 
-    if (!snapshot) {
-      // No snapshot — seed sample data, then read it back.
-      await saveMacroSnapshot(sampleMacroPayload(), "sample");
-      snapshot = await getMacroSnapshot();
-    }
-    if (!snapshot) {
-      // No data and the seed failed. Say so — do not call this "live".
-      return NextResponse.json(
-        { error: "Could not load or seed macro data.", _source: "error", _empty: true },
-        { status: 500 }
-      );
-    }
-    return NextResponse.json({ ...snapshot, _source: snapshot._source || "live" });
+    return NextResponse.json(
+      {
+        error:
+          "No macro snapshot available yet — the daily refresh cron or POST /api/quant-macro/run-macro will produce the first real one.",
+        _source: "error",
+        _empty: true,
+      },
+      { status: 503 },
+    );
   } catch (e: unknown) {
     return NextResponse.json(
       {
@@ -48,7 +44,7 @@ export async function GET() {
         _source: "error",
         _empty: true,
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

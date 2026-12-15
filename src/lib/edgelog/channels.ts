@@ -26,11 +26,89 @@ const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL;
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 
+export interface ChannelField {
+  name: string;
+  value: string;
+  inline?: boolean; // Discord-only: sit fields side-by-side
+}
+
 export interface ChannelMessage {
   title: string;
   message: string;
   severity?: "low" | "medium" | "high"; // high = red on Discord, bold on Telegram
   emoji?: string; // optional prefix emoji for quick scanning
+  /** Structured sections rendered as Discord embed fields / Telegram
+   *  bold-labelled blocks. When omitted, "Label: value" lines are lifted
+   *  out of `message` automatically. */
+  fields?: ChannelField[];
+  /** "Open in app" link (Discord embed URL + Telegram link button). */
+  linkUrl?: string;
+  linkLabel?: string;
+}
+
+const SEVERITY_COLORS = { low: 0x10b981, medium: 0xf59e0b, high: 0xef4444 } as const;
+
+function trunc(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}
+
+/** Split a plain message into description + fields. Explicit fields win;
+ *  otherwise "Label: value" lines become fields so existing callers get
+ *  structured embeds without changes. */
+function splitMessage(msg: ChannelMessage): { description: string; fields: ChannelField[] } {
+  if (msg.fields && msg.fields.length > 0) {
+    return { description: msg.message, fields: msg.fields };
+  }
+  const descLines: string[] = [];
+  const fields: ChannelField[] = [];
+  for (const line of msg.message.split("\n")) {
+    const m = line.match(/^([^:\n]{2,48}):\s+(.+)$/);
+    if (m && fields.length < 20) {
+      fields.push({ name: m[1].trim(), value: m[2].trim() });
+    } else {
+      descLines.push(line);
+    }
+  }
+  return { description: descLines.join("\n").trim(), fields };
+}
+
+export function buildDiscordEmbed(msg: ChannelMessage) {
+  const emoji = msg.emoji ? `${msg.emoji} ` : "";
+  const { description, fields } = splitMessage(msg);
+  const embed: Record<string, unknown> = {
+    title: trunc(`${emoji}${msg.title}`, 256),
+    color: SEVERITY_COLORS[msg.severity ?? "low"],
+    timestamp: new Date().toISOString(),
+    footer: { text: "Quant Hub" },
+  };
+  if (msg.linkUrl) embed.url = msg.linkUrl;
+  if (description) embed.description = trunc(description, 4096);
+  if (fields.length > 0) {
+    embed.fields = fields.slice(0, 25).map((f) => ({
+      name: trunc(f.name, 256),
+      value: trunc(f.value, 1024),
+      inline: !!f.inline,
+    }));
+  }
+  return embed;
+}
+
+function escTelegram(s: string): string {
+  return s.replace(/([\\_*`\[])/g, "\\$1");
+}
+
+export function formatTelegramText(msg: ChannelMessage): string {
+  const emoji = msg.emoji ? `${msg.emoji} ` : "";
+  const { description, fields } = splitMessage(msg);
+  const parts: string[] = [`${emoji}*${escTelegram(msg.title)}*`];
+  if (description) parts.push(escTelegram(description));
+  for (const f of fields) {
+    parts.push(`*${escTelegram(f.name)}*\n${escTelegram(f.value)}`);
+  }
+  if (msg.linkUrl) {
+    parts.push(`[${escTelegram(msg.linkLabel || "Open in Quant Hub →")}](${msg.linkUrl})`);
+  }
+  return trunc(parts.join("\n\n"), 4096);
 }
 
 /**
@@ -39,25 +117,25 @@ export interface ChannelMessage {
  */
 export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
   const sent: string[] = [];
-  const emoji = msg.emoji ? `${msg.emoji} ` : "";
-  const severity = msg.severity ?? "low";
 
   // Discord
   if (DISCORD_WEBHOOK_URL) {
     try {
-      const color = severity === "high" ? 0xef4444 : severity === "medium" ? 0xf59e0b : 0x10b981;
-      await fetch(DISCORD_WEBHOOK_URL, {
+      const res = await fetch(DISCORD_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          embeds: [{
-            title: `${emoji}${msg.title}`,
-            description: msg.message,
-            color,
-          }],
-        }),
+        body: JSON.stringify({ embeds: [buildDiscordEmbed(msg)] }),
       });
-      sent.push("discord");
+      // fetch only throws on network failure — a revoked/typo'd webhook URL
+      // returns 401/404 and must NOT be reported as sent.
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        console.error(
+          `[channels] Discord send failed: HTTP ${res.status} ${text.slice(0, 200)}`,
+        );
+      } else {
+        sent.push("discord");
+      }
     } catch (e) {
       console.error("[channels] Discord send failed:", e instanceof Error ? e.message : e);
     }
@@ -66,8 +144,8 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
   // Telegram
   if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
     try {
-      const text = `${emoji}*${msg.title}*\n\n${msg.message}`;
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      const text = formatTelegramText(msg);
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -77,7 +155,16 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
           disable_web_page_preview: true,
         }),
       });
-      sent.push("telegram");
+      // Same rule as Discord: HTTP errors (wrong chat id → 400, bad token
+      // → 401) are failures, not sends.
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        console.error(
+          `[channels] Telegram send failed: HTTP ${res.status} ${text.slice(0, 200)}`,
+        );
+      } else {
+        sent.push("telegram");
+      }
     } catch (e) {
       console.error("[channels] Telegram send failed:", e instanceof Error ? e.message : e);
     }

@@ -8,6 +8,7 @@ import backtest from "@/data/state_flow_backtest.json";
 import signalStudy from "@/data/signal_study_results.json";
 import newsStudy from "@/data/news_study_results.json";
 import repricing from "@/data/repricing_study_results.json";
+import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
 
 const confidenceBorder: Record<string, string> = {
   High: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
@@ -342,19 +343,7 @@ export function BestPairsPage() {
           <h1 className="font-serif text-2xl md:text-3xl text-foreground">
             Best Pair Setups
           </h1>
-          {dataSource === "live" ? (
-            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-              Live data
-            </span>
-          ) : dataSource === "snapshot" ? (
-            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-sky-500/40 text-sky-600 dark:text-sky-400">
-              Saved run · {data.timestamp}
-            </span>
-          ) : (
-            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-              Sample data
-            </span>
-          )}
+          <MacroFreshnessBadge source={dataSource} at={(data as any)?._generatedAt || (data as any)?.timestamp} />
         </div>
       </div>
 

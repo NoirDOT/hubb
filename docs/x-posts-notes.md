@@ -24,6 +24,54 @@ trading signal and not a data feed — it gives no prices, no levels and no
 entry rule. Keep our rule from post 2: forecast and price-in first,
 auction second. Do not trade on this alone.
 
+## 11. @tradeloqfx — https://x.com/tradeloqfx/status/2132512128158622154 (14 Dec 2026)
+
+Six-image "G10 Macro Terminal" weekly outlook (Monday 14 Dec 2026 morning
+edition). Regime call: **the hawkish Fed still leads** — dollar into the
+last big central-bank week of 2026 after a seventh straight weekly gain;
+oil fell ~6% Friday on oversupply; ECB + BoE decide Thu 17 Dec, BoJ Fri
+18 Dec. VIX 23.3, WTI ~$78, Brent ~$85.
+
+Biases (policy path + 2Y gap + pricing-vs-guidance; strength = how many of
+the long/medium/short cycles agree, 3/3 = Strong, 2/3 = Moderate):
+
+- **AUD/NZD bearish, strong** (1.2115): RBA on hold with ~16bp cuts priced
+  over three meetings vs RBNZ hiking (peak lifted to 3.5%). 2Y gap +76bp
+  narrowing (~19bp in a month), pair falling with it.
+- **USD/CHF bullish, strong** (0.8633): widest 2Y gap in G10 (+455bp).
+  SNB forecast assumes 0% throughout, yet market prices ~41bp of SNB
+  hikes by end-2027 (49% for a March hike). Main risk: CHF safe-haven bid.
+- **USD/CAD bullish, strong** (1.4381): Fed hiking vs BoC neutral after
+  dropping its tightening hint; oil weak. Canada CPI Mon 14 Dec 18:30 PKT
+  is the key test.
+- **GBP/AUD bullish, moderate, event-dependent** (1.9833): BoE hike Thu
+  75% priced but economists split (30 of 47); UK CPI Wed is the key test
+  for the GBP leg.
+- **USD/JPY neutral** (161.42): Tankan 27 (highest since 1991) backs a BoJ
+  hike Friday; spot sits in the 161–162 zone where Tokyo warns of action.
+- **EUR/USD no edge** (1.0789): both ECB and Fed hiking and priced in line
+  (2Y gap −176bp, bearish trend, but no mispricing).
+
+Pricing-vs-guidance divergences ranked: SNB market +41bp hawkish vs a 0%
+SNB forecast (largest), RBA market ~16bp dovish vs "restrictive for a
+time", BoE market more hawkish than a split MPC, BoJ market ~9bp below
+consensus (1.50%). Fed (83.8% for Jan +25bp, peak 4.68%) and ECB (93.2%
+for 17 Dec) priced in line with guidance — USD support comes from the
+*level* of rates, not mispricing.
+
+**Use in HUBB:** this is the Sunday-wizard format done professionally —
+one regime, ranked biases with strength and the key event per pair. Our
+Guided page independently picked **Long USD/CHF** the same morning
+(features aligned: Fed hiking vs SNB 0%, widest 2Y gap), so the two views
+corroborate. Tradeloq's extra long (USD/CAD) prints its CPI today —
+per our rules: no fresh entry on the release, wait for auction
+acceptance. The Thu/Fri ECB+BoE+BoJ cluster is an event week: expect
+guided gates to block or demand acceptance triggers. Their 2Y-gap ranking
+is what our intermarket differentials already compute; the
+pricing-vs-guidance table is the piece we only have for the USD (SOFR
+implied-path proxy) — SNB/RBA divergences have no free-data equivalent
+yet, so treat those two rows as context, not signals.
+
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
 Actual text — *"Sunday macro preparation: reassess central bank expectations ·

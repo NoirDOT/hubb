@@ -443,7 +443,7 @@ export function CandleChart({ data, current, onSeek }: Props) {
         <text x={8} y={14} textAnchor="start"
           fill="var(--muted-foreground, #888)" fontSize={10} fontFamily="var(--font-serif), monospace" fontWeight="500"
           opacity={0.7}>
-          {symbolLabel} · {meta.timeframe || "1"}h
+          {symbolLabel} · {meta.timeframe || "1h"}
         </text>
 
         {/* ── ★ CANDLES ★ ── */}

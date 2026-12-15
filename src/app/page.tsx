@@ -87,22 +87,23 @@ function readStoredNav(): SavedNav | null {
 }
 
 export default function Home() {
-  // Start on the tab the user was last on (URL params win, then the saved
-  // localStorage value), so a refresh lands back on the same tab. Read
-  // lazily here — during first render, before anything paints — not in an
-  // effect, so there is no flash of the default tab.
-  const [initialNav] = useState<SavedNav | null>(() => {
-    if (typeof window === "undefined") return null;
-    return readUrlNav() ?? readStoredNav();
-  });
+  // Initial state MUST be identical on server and client, or React throws
+  // a hydration mismatch (it previously read window.location in the
+  // useState initializer — server got defaults, client got the URL tab).
   // EdgeLog is the primary goal of this deployment — land on the journal.
-  const [activeProject, setActiveProject] = useState<ProjectId>(
-    initialNav?.project ?? "edgelog"
-  );
+  const [activeProject, setActiveProject] = useState<ProjectId>("edgelog");
   // Land on Process Journal — the start of the journal workflow.
-  const [activeSection, setActiveSection] = useState<string>(
-    initialNav?.section ?? "daily-routine"
-  );
+  const [activeSection, setActiveSection] = useState<string>("daily-routine");
+
+  // Restore the saved tab (URL params win, then localStorage) after mount,
+  // so a refresh lands back on the same tab.
+  useEffect(() => {
+    const saved = readUrlNav() ?? readStoredNav();
+    if (saved) {
+      setActiveProject(saved.project);
+      setActiveSection(saved.section);
+    }
+  }, []);
 
   // Save the current tab on every change (URL + localStorage), so the next
   // refresh restores it. Skips the first run, so the restored initial tab

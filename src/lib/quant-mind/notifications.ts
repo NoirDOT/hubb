@@ -129,10 +129,14 @@ export async function listNotifications(
   );
   const skip = Math.max(0, opts.skip ?? 0);
 
+  // channel:null scopes to in-app rows only — legacy Discord/Telegram audit
+  // rows share this table but have no title/message and never get readAt set,
+  // so they'd permanently pollute the bell's list and unread count.
   const where: {
+    channel?: null;
     readAt?: null;
     type?: string;
-  } = {};
+  } = { channel: null };
   if (opts.unreadOnly) where.readAt = null;
   if (opts.type) where.type = opts.type;
 
@@ -154,7 +158,7 @@ export async function listNotifications(
 export async function getUnreadCount(): Promise<number> {
   try {
     return await db.qmNotificationLog.count({
-      where: { readAt: null },
+      where: { readAt: null, channel: null },
     });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -184,7 +188,7 @@ export async function markRead(id: string): Promise<void> {
 export async function markAllRead(): Promise<number> {
   try {
     const res = await db.qmNotificationLog.updateMany({
-      where: { readAt: null },
+      where: { readAt: null, channel: null },
       data: { readAt: new Date() },
     });
     return res.count;

@@ -37,6 +37,7 @@ async function buildLive(): Promise<{
   stats: ReturnType<typeof aggregateTrackRecord> & { shadowEquity: number; shadowCurve: Array<{ dateKey: string; equity: number }> };
   history: Array<CallRow & { outcome: GuidedOutcome }>;
   cotStale: { asof: string | null; ageDays: number | null; stale: boolean };
+  snapshotInfo: { at: string | null; source: string; ageHours: number | null; stale: boolean };
 }> {
   const snapshot = await loadSnapshot();
   const limits = await getRiskLimits();
@@ -63,6 +64,24 @@ async function buildLive(): Promise<{
     hitRatePct: baseStats.hitRatePct,
   });
 
+  // Snapshot freshness: the health-check cron alerts at 36h, and the page
+  // banners anything older (or non-live source) so stale data never
+  // quietly drives a decision.
+  const snapAtRaw = snapshot?.timestamp;
+  const snapAtMs = snapAtRaw
+    ? new Date(String(snapAtRaw).replace(" ", "T").replace(" UTC", "Z")).getTime()
+    : NaN;
+  const snapAgeHours = Number.isFinite(snapAtMs)
+    ? Math.round(((Date.now() - snapAtMs) / 3600000) * 10) / 10
+    : null;
+  const snapSource = String(snapshot?._source ?? "unknown");
+  const snapshotInfo = {
+    at: snapAtRaw ? String(snapAtRaw) : null,
+    source: snapSource,
+    ageHours: snapAgeHours,
+    stale: snapAgeHours == null || snapAgeHours > 36 || snapSource !== "live",
+  };
+
   const cotAsofRaw = snapshot?.data_quality?.cot_asof;
   const cotAsof = typeof cotAsofRaw === "string" && cotAsofRaw ? cotAsofRaw.slice(0, 10) : null;
   const cotAgeDays = cotAsof ? Math.floor((Date.now() - new Date(cotAsof + "T00:00:00Z").getTime()) / 86400000) : null;
@@ -72,6 +91,7 @@ async function buildLive(): Promise<{
     stats,
     history,
     cotStale: { asof: cotAsof, ageDays: cotAgeDays, stale: cotAgeDays != null && cotAgeDays > 10 },
+    snapshotInfo,
   };
 }
 
@@ -133,7 +153,7 @@ async function withOutcomes(calls: CallRow[]): Promise<Array<CallRow & { outcome
 
 export async function GET() {
   try {
-    const { thesis, risk, stats, history, cotStale } = await buildLive();
+    const { thesis, risk, stats, history, cotStale, snapshotInfo } = await buildLive();
     const key = todayKey();
     const savedTodayRow = await db.guidedMacroCall.findUnique({ where: { dateKey: key } }).catch(() => null);
     return NextResponse.json({
@@ -155,6 +175,7 @@ export async function GET() {
       })),
       stats,
       cotStale,
+      snapshotInfo,
       riskSettings: risk,
     });
   } catch (e: unknown) {

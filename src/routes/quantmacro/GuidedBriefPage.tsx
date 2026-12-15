@@ -8,7 +8,8 @@
 // Guidance only — the final decision and order placement stay with the user.
 
 import { useEffect, useState } from "react";
-import { Loader2, CheckCircle2, XCircle, HelpCircle, Volume2, Square } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, HelpCircle, Volume2, Square, RefreshCw } from "lucide-react";
+import { PipelineHealthStrip } from "@/components/quantmacro/pipeline-health-strip";
 import type { GuidedThesis } from "@/lib/quant-macro/guided-thesis";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ interface GuidedResponse {
     shadowCurve?: Array<{ dateKey: string; equity: number }>;
   };
   cotStale?: { asof: string | null; ageDays: number | null; stale: boolean };
+  snapshotInfo?: { at: string | null; source: string; ageHours: number | null; stale: boolean };
   riskSettings: { equity: number; riskPct: number; riskUsd: number; source: string };
 }
 
@@ -98,6 +100,8 @@ export function GuidedBriefPage() {
   const [loggingTrade, setLoggingTrade] = useState(false);
   const [logMsg, setLogMsg] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -110,6 +114,24 @@ export function GuidedBriefPage() {
       setError(true);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function refreshMacro() {
+    setRefreshing(true);
+    setRefreshMsg(null);
+    try {
+      const res = await fetch("/api/quant-macro/run-macro", { method: "POST" });
+      const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; regime?: string; message?: string } | null;
+      if (!res.ok || !j?.ok) {
+        throw new Error(j?.error || `HTTP ${res.status}`);
+      }
+      setRefreshMsg(`Macro data refreshed${j.regime ? ` — regime ${j.regime}` : ""}. Reloading brief…`);
+      await load();
+    } catch (e) {
+      setRefreshMsg(`Refresh failed: ${e instanceof Error ? e.message : "unknown error"}`);
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -250,10 +272,21 @@ export function GuidedBriefPage() {
         </p>
       </div>
 
+      <PipelineHealthStrip />
+
+      {data.snapshotInfo?.stale && (
+        <div className="border border-red-500/50 bg-red-500/5 p-3 mb-4 text-xs text-foreground">
+          ⚠️ Macro data is stale — snapshot from {data.snapshotInfo.at ?? "unknown"} ({data.snapshotInfo.source} source
+          {data.snapshotInfo.ageHours != null ? `, ${data.snapshotInfo.ageHours}h old` : ""}). The daily refresh may have failed;
+          treat today&apos;s levels with caution. A health alert fires automatically when this happens.
+        </div>
+      )}
+
       {data.cotStale?.stale && (
         <div className="border border-amber-500/50 bg-amber-500/5 p-3 mb-4 text-xs text-foreground">
-          COT positioning data is {data.cotStale.ageDays} days old (as of {data.cotStale.asof ?? "unknown"}) — upload the latest CSV on the{" "}
-          <a className="underline" href="?project=quantmacro&section=cot">COT Positioning page</a> so positioning evidence stays current.
+          COT positioning data is {data.cotStale.ageDays} days old (as of {data.cotStale.asof ?? "unknown"}) — the automatic
+          fetch failed this cycle. You can upload the latest CSV on the{" "}
+          <a className="underline" href="?project=quantmacro&section=cot">COT Positioning page</a> as an override.
         </div>
       )}
 
@@ -271,6 +304,15 @@ export function GuidedBriefPage() {
           {thesis.candidatePair ? ` · Leading candidate: ${thesis.candidatePair}` : ""}
         </p>
         <div className="flex flex-wrap items-center gap-3 mt-3">
+          <button
+            onClick={refreshMacro}
+            disabled={refreshing}
+            className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40 flex items-center gap-1.5"
+            title="Re-run the macro pipeline now (takes ~30–90 seconds)"
+          >
+            {refreshing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+            {refreshing ? "Refreshing macro data…" : "Refresh macro data"}
+          </button>
           <button
             onClick={saveToday}
             disabled={saving || !!data.savedToday}
@@ -297,6 +339,7 @@ export function GuidedBriefPage() {
             Sizing: ${data.riskSettings.riskUsd.toFixed(2)} risk ({data.riskSettings.riskPct}% of ${data.riskSettings.equity.toLocaleString()}, source: {data.riskSettings.source})
           </span>
           {saveMsg && <span className="text-[11px] text-muted-foreground">{saveMsg}</span>}
+          {refreshMsg && <span className="text-[11px] text-muted-foreground">{refreshMsg}</span>}
           {logMsg && (
             <span className="text-[11px] text-muted-foreground">
               {logMsg}{" "}

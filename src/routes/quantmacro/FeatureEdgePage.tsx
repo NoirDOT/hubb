@@ -18,6 +18,7 @@ import {
   CardTitle,
   CardContent,
 } from "@/components/ui/card";
+import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
 
 // BATCH-QMACRO: sample-data fallback removed — page now shows an empty-state
 // Card when the API returns no data instead of rendering fabricated sample data.
@@ -127,6 +128,7 @@ type Toast = { kind: "success" | "error" | "info"; message: string };
 export function FeatureEdgePage() {
   const [data, setData] = useState<FeatureEdgeResults | null>(null);
   const [dataSource, setDataSource] = useState<"sample" | "snapshot" | "live">("sample");
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [featureFilter, setFeatureFilter] = useState<string>("all");
   const [showFullSummary, setShowFullSummary] = useState(false);
@@ -142,6 +144,7 @@ export function FeatureEdgePage() {
       const json = await res.json();
       setData(json as FeatureEdgeResults);
       setDataSource(normalizeMacroDataSource(json._source));
+      setGeneratedAt(json._generatedAt || json.timestamp || null);
     } catch (e: unknown) {
       // BATCH-QMACRO: previously fell back to bundled sample JSON; now we set
       // data to null so the empty-state Card renders.
@@ -270,21 +273,7 @@ export function FeatureEdgePage() {
           <div>
             <h1 className="font-serif text-2xl md:text-3xl text-foreground">Feature Edge Backtest</h1>
             <div className="flex items-center gap-2 mt-3">
-              {dataSource === "sample" && (
-                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-amber-500/40 text-amber-600 dark:text-amber-400">
-                  Sample data
-                </span>
-              )}
-              {dataSource === "live" && (
-                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                  Live data
-                </span>
-              )}
-              {dataSource === "snapshot" && (
-                <span className="inline-block text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-sky-500/40 text-sky-600 dark:text-sky-400">
-                  Snapshot data
-                </span>
-              )}
+              <MacroFreshnessBadge source={dataSource} at={generatedAt} />
               {loadingData && (
                 <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
                   <Loader2 size={10} className="animate-spin" /> Loading…

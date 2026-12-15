@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { pushToChannels } from "@/lib/edgelog/channels";
+import { recordCronRun } from "@/lib/cron-runs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,6 +22,7 @@ async function run(req: Request) {
   if (!cronAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized — invalid CRON_SECRET" }, { status: 401 });
   }
+  const startedAt = new Date();
   try {
     const now = Date.now();
     const [latestRun, snapshot] = await Promise.all([
@@ -53,6 +55,7 @@ async function run(req: Request) {
         emoji: "🚨",
       });
     }
+    await recordCronRun("health-check", startedAt, "success", problems.length ? problems.join("; ") : null);
     return NextResponse.json({
       ok: !stale,
       stale,
@@ -62,6 +65,7 @@ async function run(req: Request) {
       sent,
     });
   } catch (e: unknown) {
+    await recordCronRun("health-check", startedAt, "failed", e instanceof Error ? e.message : String(e));
     return NextResponse.json(
       { ok: false, error: e instanceof Error ? e.message : String(e) },
       { status: 500 },

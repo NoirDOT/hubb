@@ -249,6 +249,7 @@ function dataSourceBadgeClasses(source: string): { label: string; cls: string } 
         cls: "border-amber-500/50 text-amber-600 dark:text-amber-400 bg-amber-500/10",
       };
     case "synthetic":
+    case "unavailable":
       return {
         label: "Unavailable",
         cls: "border-rose-500/50 text-rose-600 dark:text-rose-400 bg-rose-500/10",
@@ -1587,7 +1588,7 @@ export function BacktestHistoryPanel({
               <TableBody>
                 {sorted.map((it) => {
                   const ds = dataSourceBadgeClasses(
-                    it.dataProvenance?.source ?? it.dataSource ?? "synthetic"
+                    it.dataProvenance?.source ?? it.dataSource ?? "unavailable"
                   );
                   const isSelected = selected.has(it.id);
                   return (
