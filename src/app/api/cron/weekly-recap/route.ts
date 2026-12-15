@@ -57,30 +57,30 @@ async function runRecap(req: Request) {
       ? JSON.parse(weekendReview.beliefsJson)
       : [];
 
-    const message = [
-      `📊 *Weekly Recap — EdgeLog*`,
-      ``,
-      `*Trades:* ${trades.length} (${wins.length}W / ${losses.length}L)`,
-      `*Win rate:* ${winRate}%`,
-      `*Total R:* ${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`,
-      `*Net P&L:* $${netPnl.toFixed(2)}`,
-      `*Adherence:* ${adherence}% (${adhered}/${trades.length} executed as written)`,
-      topDemon ? `*Top demon:* ${topDemon.name} (${topDemon.count}×)` : `*Demons:* none this week 🎉`,
-      beliefs.length ? `*Beliefs flagged:* ${beliefs.length}` : "",
-      weekendReview?.pauseDecision === "return-to-backtest"
-        ? `⚠️ *You decided to return to backtesting*`
-        : weekendReview?.pauseDecision === "pause-live"
-        ? `⚠️ *You decided to pause live trading*`
-        : ``,
-      ``,
-      `Process over outcomes. Review your Process Journal entries for patterns.`,
-    ].filter(Boolean).join("\n");
+    // Structured fields -> Discord embed fields / Telegram blocks.
+    const fields: Array<{ name: string; value: string; inline?: boolean }> = [
+      { name: "📈 Trades", value: `${trades.length} (${wins.length}W / ${losses.length}L)`, inline: true },
+      { name: "🎯 Win rate", value: `${winRate}%`, inline: true },
+      { name: "🔁 Total R", value: `${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`, inline: true },
+      { name: "💰 Net P&L", value: `$${netPnl.toFixed(2)}`, inline: true },
+      { name: "✅ Adherence", value: `${adherence}% (${adhered}/${trades.length} executed as written)`, inline: true },
+      topDemon
+        ? { name: "👹 Top demon", value: `${topDemon.name} (${topDemon.count}×)` }
+        : { name: "👹 Demons", value: "none this week 🎉" },
+    ];
+    if (beliefs.length) fields.push({ name: "🧠 Beliefs flagged", value: String(beliefs.length), inline: true });
+    if (weekendReview?.pauseDecision === "return-to-backtest") {
+      fields.push({ name: "⏸️ Decision", value: "You decided to return to backtesting" });
+    } else if (weekendReview?.pauseDecision === "pause-live") {
+      fields.push({ name: "⏸️ Decision", value: "You decided to pause live trading" });
+    }
 
     const sent = await pushToChannels({
       title: "Weekly Recap",
-      message,
+      message: "Process over outcomes. Review your Process Journal entries for patterns.",
       severity: "low",
       emoji: "📊",
+      fields,
     });
 
     return NextResponse.json({ ok: true, sent, summary: { trades: trades.length, winRate, totalR, adherence } });
