@@ -63,6 +63,25 @@ const SYMBOL_MAP: Record<string, string> = {
   "CADJPY": "CADJPY=X",
   "CHFJPY": "CHFJPY=X",
   "NZDJPY": "NZDJPY=X",
+  "NZDCAD": "NZDCAD=X",
+  "CADCHF": "CADCHF=X",
+
+  // Exotics (EMEA/Nordics/LatAm) — Yahoo carries most as =X spot proxies
+  "USDSEK": "USDSEK=X",
+  "USDNOK": "USDNOK=X",
+  "USDPLN": "USDPLN=X",
+  "USDHUF": "USDHUF=X",
+  "USDTRY": "USDTRY=X",
+  "USDMXN": "USDMXN=X",
+  "USDBRL": "USDBRL=X",
+  "USDZAR": "USDZAR=X",
+  "USDILS": "USDILS=X",
+  "EURSEK": "EURSEK=X",
+  "EURNOK": "EURNOK=X",
+  "EURPLN": "EURPLN=X",
+  "EURHUF": "EURHUF=X",
+  "GBPSEK": "GBPSEK=X",
+  "GBPNOK": "GBPNOK=X",
   
   // Indices
   "US30": "^DJI",
@@ -75,7 +94,9 @@ const SYMBOL_MAP: Record<string, string> = {
   "FRA40": "^GDAXI",
   "JAP225": "^N225",
   "HKG50": "^HSI",
+  "HK50": "^HSI",
   "AUS200": "^AXJO",
+  "EU50": "^STOXX50E",
   
   // Commodities
   "XAUUSD": "GC=F",
@@ -120,19 +141,34 @@ export const TIMEFRAME_MAP: Record<string, TFConfig> = {
 
 function mapSymbol(symbol: string): string {
   const upper = symbol.toUpperCase().trim();
-  
-  // Direct match
+
+  // Direct match (covers Yahoo tickers passed through unchanged)
   if (SYMBOL_MAP[upper]) return SYMBOL_MAP[upper];
-  
-  // Try cleaning common suffixes/prefixes
-  const cleaned = upper
-    .replace(/^(BUY|SELL|LONG|SHORT)[_-]/i, "")
+
+  // Broker-variant normalisation: EUR/USD, EURUSDm, XAUUSD.raw, GBPUSD_pro,
+  // US30.cash-style suffixes, BUY_/SELL_ prefixes. Try progressively
+  // cleaned candidates against the map; first hit wins.
+  const squashed = upper
+    .replace(/\s+/g, "")
+    .replace(/\//g, "")
     .replace(/[_-](BUY|SELL|LONG|SHORT)$/i, "")
-    .replace(/\.RAW$/i, "")
-    .replace(/^M$/i, "");
-    
-  if (SYMBOL_MAP[cleaned]) return SYMBOL_MAP[cleaned];
-  
+    .replace(/^(BUY|SELL|LONG|SHORT)[_-]/i, "");
+  const noSep = squashed.replace(/[_-]/g, "");
+  const stripSuffix = (s: string) =>
+    s
+      .replace(/(\.RAW|\.PRO|\.ECN|RAW|PRO|ECN)$/i, "")
+      .replace(/M$/i, "");
+  const candidates = [
+    noSep,
+    stripSuffix(noSep),
+    squashed,
+    stripSuffix(squashed),
+    squashed.replace(/\.CASH$/i, ""),
+  ];
+  for (const c of candidates) {
+    if (c && SYMBOL_MAP[c]) return SYMBOL_MAP[c];
+  }
+
   // Return as-is (might already be a Yahoo ticker)
   return upper;
 }

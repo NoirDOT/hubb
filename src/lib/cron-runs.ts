@@ -11,7 +11,8 @@ export type CronPipelineName =
   | "guided-brief"
   | "weekly-recap"
   | "weekend-review"
-  | "health-check";
+  | "health-check"
+  | "study-review";
 
 export async function recordCronRun(
   pipeline: CronPipelineName,

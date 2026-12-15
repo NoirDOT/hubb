@@ -97,7 +97,9 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
   const [importText, setImportText] = useState("");
   const [importMsg, setImportMsg] = useState<string | null>(null);
 
-  // Load persisted Socratic progress (localStorage) once on mount.
+  // Load persisted Socratic progress once on mount: localStorage first
+  // (instant), then merge with the server copy (newer updatedAt wins;
+  // a local-only copy is uploaded — this migrates existing learners).
   // Also honour ?module=N deep links (e.g. Guided page "Learn this").
   useEffect(() => {
     try {
@@ -109,25 +111,72 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
     } catch {
       // ignore malformed URL
     }
+    let localProgress: StudyProgress | null = null;
+    let localSavedAt = 0;
     try {
       const raw = window.localStorage.getItem(STUDY_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<StudyProgress>;
-        setProgress({ ...EMPTY_PROGRESS, ...parsed, finalMissed: parsed.finalMissed ?? [] });
+        const parsed = JSON.parse(raw) as any;
+        // New wrapper format {savedAt, progress}; legacy was the bare object.
+        if (parsed && typeof parsed === "object" && "progress" in parsed) {
+          localProgress = { ...EMPTY_PROGRESS, ...parsed.progress, finalMissed: parsed.progress.finalMissed ?? [] };
+          localSavedAt = Number(parsed.savedAt) || 0;
+        } else {
+          localProgress = { ...EMPTY_PROGRESS, ...(parsed as Partial<StudyProgress>), finalMissed: (parsed as Partial<StudyProgress>).finalMissed ?? [] };
+        }
+        if (localProgress) setProgress(localProgress);
       }
     } catch {
       // corrupted storage — start fresh
     }
-    setProgressLoaded(true);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/quant-macro/study-progress", { cache: "no-store" });
+        if (res.ok && !cancelled) {
+          const j = (await res.json()) as { progress: StudyProgress | null; updatedAt: string | null };
+          const serverMs = j.updatedAt ? new Date(j.updatedAt).getTime() : 0;
+          if (j.progress && serverMs >= localSavedAt) {
+            setProgress({ ...EMPTY_PROGRESS, ...j.progress, finalMissed: j.progress.finalMissed ?? [] });
+          } else if (localProgress) {
+            // Migrate local progress to the server (fire-and-forget).
+            void fetch("/api/quant-macro/study-progress", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ progress: localProgress }),
+            }).catch(() => {});
+          }
+        }
+      } catch {
+        // Offline/server down — localStorage copy already applied.
+      } finally {
+        if (!cancelled) setProgressLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     if (!progressLoaded) return;
     try {
-      window.localStorage.setItem(STUDY_STORAGE_KEY, JSON.stringify(progress));
+      window.localStorage.setItem(
+        STUDY_STORAGE_KEY,
+        JSON.stringify({ savedAt: Date.now(), progress }),
+      );
     } catch {
       // storage unavailable — progress lasts this session only
     }
+    // Debounced server sync (device-independent copy + reminder source).
+    const t = setTimeout(() => {
+      void fetch("/api/quant-macro/study-progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ progress }),
+      }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
   }, [progress, progressLoaded]);
 
   const lvl = (m: number) => levelOf(progress, m);

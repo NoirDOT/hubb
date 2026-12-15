@@ -104,6 +104,11 @@ export function GuidedBriefPage() {
   const [logMsg, setLogMsg] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [watch, setWatch] = useState<{ price: number | null; since: number | null; accepted: boolean }>({
+    price: null,
+    since: null,
+    accepted: false,
+  });
   const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
 
   async function load() {
@@ -137,6 +142,47 @@ export function GuidedBriefPage() {
       setRefreshing(false);
     }
   }
+
+  // Intraday acceptance watcher: poll the pair's live quote while this
+  // page is open; "accepted" = price beyond the trigger for 60s+.
+  useEffect(() => {
+    const card = data?.live?.decision === "guided_trade" ? data.live.card : null;
+    if (!card) {
+      setWatch({ price: null, since: null, accepted: false });
+      return;
+    }
+    const sym = card.pair.replace("/", "");
+    const trigger = Number(card.trigger);
+    const isLong = card.direction === "Long";
+    let cancelled = false;
+    let since: number | null = null;
+    const poll = async () => {
+      try {
+        const r = await fetch(`/api/market/quotes?symbols=${encodeURIComponent(sym)}`, { cache: "no-store" });
+        if (!r.ok) return;
+        const j = (await r.json()) as { quotes?: Array<{ symbol?: string; price?: number }> };
+        // The quotes endpoint returns the full catalogue (symbols= is
+        // ignored) — match by symbol, never by position.
+        const price = Number(j?.quotes?.find((q) => q.symbol === sym)?.price);
+        if (!Number.isFinite(price) || cancelled) return;
+        const beyond = isLong ? price >= trigger : price <= trigger;
+        if (beyond) {
+          if (since == null) since = Date.now();
+        } else {
+          since = null;
+        }
+        setWatch({ price, since, accepted: since != null && Date.now() - since >= 60_000 });
+      } catch {
+        // transient quote failure — next poll retries
+      }
+    };
+    void poll();
+    const id = setInterval(poll, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [data]);
 
   useEffect(() => {
     load();
@@ -400,6 +446,15 @@ export function GuidedBriefPage() {
           {thesis.card.size.lots != null && <p className="text-xs text-muted-foreground">Size: {thesis.card.size.lots} lots ({thesis.card.size.units?.toLocaleString()} units)</p>}
           <p className="text-xs text-muted-foreground mt-1"><span className="text-foreground font-medium">Wrong if:</span> {thesis.card.invalidation}</p>
           {thesis.card.expires && <p className="text-[11px] text-muted-foreground">Ticket expires {thesis.card.expires}.</p>}
+          {watch.price != null && (
+            <p className={"text-xs mt-2 font-medium " + (watch.accepted ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+              {watch.accepted
+                ? `✅ Auction accepted ${thesis.card.direction === "Long" ? "above" : "below"} trigger — price held beyond ${thesis.card.trigger} for 60s+ (last ${watch.price})`
+                : watch.since != null
+                  ? `👀 Beyond trigger ${thesis.card.trigger} — confirming acceptance… (last ${watch.price})`
+                  : `👀 Watching trigger ${thesis.card.trigger} — last ${watch.price}, not yet beyond`}
+            </p>
+          )}
         </div>
       )}
 

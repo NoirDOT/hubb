@@ -1675,6 +1675,19 @@ model PaperPosition {
   @@map("paper_positions")
 }
 
+// ─── Study Guide progress (server-synced Socratic levels) ──────────────────
+// Singleton row (id="current") holding the JSON StudyProgress blob from
+// StudyGuidePage. Server copy wins over localStorage when newer, so
+// progress syncs across devices and the Monday review-reminder cron can
+// read due skills without the client being open.
+model StudyProgress {
+  id        String   @id
+  data      String
+  updatedAt DateTime @updatedAt
+
+  @@map("study_progress")
+}
+
 // ─── Guided Macro Calls (pseudo-Level-4 daily guidance) ─────────────────────
 // One saved decision per UTC day: the first guided thesis built that day is
 // the record (later refreshes do not rewrite history). Outcome scoring
