@@ -11,7 +11,7 @@ import {
   type SocraticQuestion,
 } from "@/data/socratic-study";
 import { ChevronDown, BookOpen, ArrowLeft, ArrowRight, Brain, Lightbulb, ExternalLink, CheckCircle, GraduationCap, ClipboardCheck, RotateCcw } from "lucide-react";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { cn } from "@/lib/utils";
 
 const STUDY_STORAGE_KEY = "quant-hub-study-socratic-v1";
@@ -46,6 +46,36 @@ function daysSince(iso: string | undefined): number {
   if (!iso) return Infinity;
   return (Date.now() - new Date(iso).getTime()) / 86400000;
 }
+
+// ─── Recommended learning path ─────────────────────────────────────────────
+// Display order only — module numbers/ids stay stable (progress keys,
+// Socratic checks, deep links and in-text cross-references depend on them).
+// Sequence: foundations → monetary policy → inflation & labour → (bond
+// differentials inside Module 3; forward curves/implied policy inside
+// Module 2 + the Guided SOFR proxy) → risk sentiment → positioning →
+// cross-asset → putting it all together.
+const LEARNING_PATH = [0, 1, 2, 3, 4, 11, 5, 7, 8, 9, 6, 10, 12];
+const STAGE_BY_MODULE: Record<number, string> = {
+  0: "Step 0 · Foundations — skim first",
+  1: "Step 0 · Foundations — skim first",
+  2: "Step 1 · Monetary policy",
+  3: "Step 2 · Inflation & labour markets",
+  4: "Step 2 · Inflation & labour markets",
+  11: "Step 5 · Risk sentiment & haven demand",
+  5: "Step 6 · Positioning",
+  7: "Step 7 · Cross-asset relationships",
+  8: "Step 7 · Cross-asset relationships",
+  9: "Step 7 · Cross-asset relationships",
+  6: "Putting it all together",
+  10: "Putting it all together",
+  12: "Putting it all together",
+};
+const PATH_INDEX: Record<number, number> = Object.fromEntries(
+  LEARNING_PATH.map((m, i) => [m, i]),
+);
+const ORDERED_MODULES: StudyModule[] = [...STUDY_MODULES].sort(
+  (a, b) => (PATH_INDEX[a.module] ?? 99) - (PATH_INDEX[b.module] ?? 99),
+);
 
 // ════════════════════════════════════════════════════════════════════════
 // StudyGuidePage — the full 13-module macro trading curriculum.
@@ -104,7 +134,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
   const overall = overallPercent(progress.levels, STUDY_MODULES.length);
   const atLevel3Count = STUDY_MODULES.filter((m) => lvl(m.module) >= 3).length;
   const allAtLevel3 = atLevel3Count === STUDY_MODULES.length;
-  const recommended = STUDY_MODULES.find((m) => lvl(m.module) < 3) ?? today;
+  const recommended = ORDERED_MODULES.find((m) => lvl(m.module) < 3) ?? today;
 
   const reviewDueFor = (m: number): boolean => {
     if (lvl(m) < 3) return false;
@@ -169,7 +199,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
       return { ...prev, levels, level3At, diagnosticDone: true };
     });
     setShowDiagnostic(false);
-    const firstGap = STUDY_MODULES.find((m) => (progress.levels[m.module] ?? 0) < 3);
+    const firstGap = ORDERED_MODULES.find((m) => (progress.levels[m.module] ?? 0) < 3);
     if (firstGap) setExpanded(firstGap.module);
   };
 
@@ -211,9 +241,9 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
     }
   };
 
-  const currentIndex = STUDY_MODULES.findIndex((m) => m.module === expanded);
-  const prevModule = currentIndex > 0 ? STUDY_MODULES[currentIndex - 1] : null;
-  const nextModule = currentIndex < STUDY_MODULES.length - 1 ? STUDY_MODULES[currentIndex + 1] : null;
+  const currentIndex = ORDERED_MODULES.findIndex((m) => m.module === expanded);
+  const prevModule = currentIndex > 0 ? ORDERED_MODULES[currentIndex - 1] : null;
+  const nextModule = currentIndex < ORDERED_MODULES.length - 1 ? ORDERED_MODULES[currentIndex + 1] : null;
 
   return (
     <div className="min-h-screen bg-[var(--paper)] px-4 py-6 max-w-4xl mx-auto">
@@ -251,7 +281,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
           </span>
         </div>
         <div className="grid lg:grid-cols-2 gap-x-8 gap-y-1.5">
-          {STUDY_MODULES.map((m) => {
+          {ORDERED_MODULES.map((m) => {
             const level = lvl(m.module);
             const due = reviewDueFor(m.module);
             const isRecommended = !allAtLevel3 && recommended.module === m.module;
@@ -288,6 +318,10 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
           })}
         </div>
         <p className="text-[11px] text-[var(--ink-2)] font-serif mt-3 leading-relaxed">
+          Recommended path: foundations → monetary policy → inflation &amp; labour → bond differentials &amp; implied policy →
+          risk sentiment → positioning → cross-asset → putting it all together. Modules are listed in that order below.
+        </p>
+        <p className="text-[11px] text-[var(--ink-2)] font-serif mt-1 leading-relaxed">
           0 unaware · 1 heard of it · 2 can follow along (read the lesson) · 3 can do with help (pass 2 Socratic checks) ·
           4 can do independently (pass a spaced review after 7+ days) · 5 can teach it (final assessment ≥90%).
           {progress.diagnosticDone ? "" : " New here? Run the 5-question diagnostic placement first — or just open Module 0."}
@@ -352,15 +386,30 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
 
       {/* Module list */}
       <div className="space-y-3">
-        {STUDY_MODULES.map((m) => {
+        {ORDERED_MODULES.map((m, idx) => {
           const isExpanded = expanded === m.module;
           const isToday = m.module === today.module;
           const level = lvl(m.module);
           const isDone = level >= 2;
+          const stage = STAGE_BY_MODULE[m.module] ?? "";
+          const showStage =
+            idx === 0 || STAGE_BY_MODULE[ORDERED_MODULES[idx - 1].module] !== stage;
 
           return (
+            <Fragment key={m.module}>
+            {showStage && (
+              <div className="pt-4 pb-1">
+                <div className="pepy-label" style={{ fontSize: 11 }}>{stage}</div>
+                {stage.startsWith("Step 5") && (
+                  <p className="text-[11px] text-[var(--ink-2)] font-serif mt-1 leading-relaxed">
+                    Steps 3–4 in brief: bond markets &amp; rate differentials live inside Module 3 (Fisher equation,
+                    differentials); forward curves &amp; implied policy live in Module 2 (pricing vs guidance) and the
+                    Guided page&apos;s implied-path (SOFR proxy) link — seen in action daily.
+                  </p>
+                )}
+              </div>
+            )}
             <div
-              key={m.module}
               className={cn(
                 "rounded-lg border overflow-hidden transition-all",
                 isExpanded
@@ -388,7 +437,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
                       )}
                       style={{ fontSize: 10 }}
                     >
-                      WEEK {m.week} · MODULE {m.module}
+                      STEP {idx + 1} · MODULE {m.module}
                     </span>
                     {isToday && (
                       <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[var(--copper)]/10 text-[var(--copper)] border border-[var(--copper)]/20">
@@ -438,6 +487,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
                 />
               )}
             </div>
+            </Fragment>
           );
         })}
       </div>
