@@ -82,6 +82,39 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // ─── Composite history branch ───────────────────────────────────────────
+  // Per-currency composite scores over the last N days, from stored
+  // snapshot payloads (sparkline trajectories on Currency Strength).
+  if (type === "composite") {
+    try {
+      const days = Math.min(Math.max(parseInt(sp.get("days") || "30", 10) || 30, 1), 90);
+      const since = Date.now() - days * 86400000;
+      const { getMacroSnapshotHistory } = await import("@/lib/quant-macro/persist");
+      const rows = await getMacroSnapshotHistory(300, true);
+      const points = rows
+        .filter((r) => r.generatedAt.getTime() >= since && (r.payload as any)?.composite)
+        .sort((a, b) => a.generatedAt.getTime() - b.generatedAt.getTime())
+        .map((r) => {
+          const comp = (r.payload as any).composite as Record<string, unknown>;
+          const pick = (k: string) => {
+            const v = Number(comp?.[k]);
+            return Number.isFinite(v) ? v : null;
+          };
+          return {
+            date: r.generatedAt.toISOString().slice(0, 10),
+            USD: pick("USD"), EUR: pick("EUR"), GBP: pick("GBP"), JPY: pick("JPY"),
+            AUD: pick("AUD"), CAD: pick("CAD"), NZD: pick("NZD"), CHF: pick("CHF"),
+          };
+        });
+      return NextResponse.json({ type: "composite", days, points, _source: "live" });
+    } catch (e: unknown) {
+      return NextResponse.json(
+        { type: "composite", days: 30, points: [], _source: "live", error: e instanceof Error ? e.message : "failed to fetch composite history" },
+        { status: 200 },
+      );
+    }
+  }
+
   // ─── Regime history branch ──────────────────────────────────────────────
   // Returns the last N days of regime snapshots from the macro-snapshot history
   // table. Each entry has { date, regime, vix, hyOas } so the UI can render a

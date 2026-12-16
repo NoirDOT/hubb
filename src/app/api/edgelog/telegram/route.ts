@@ -14,6 +14,10 @@ import { isBrokerTicket, tradeFingerprint } from "@/lib/edgelog/trade-fingerprin
 import { buildWeekReview } from "@/lib/edgelog/week-review";
 import { newsNear, newsLines, nextUsdRelease } from "@/lib/edgelog/news-guard";
 import { getTodayStatus } from "@/lib/edgelog/today-status";
+import { getMacroSnapshot } from "@/lib/quant-macro/persist";
+import { buildGuidedThesis } from "@/lib/quant-macro/guided-thesis";
+import { STUDY_MODULES } from "@/data/macro-study-guide";
+import bundledSnapshot from "@/data/macro_last_live.json";
 import { getYfinanceLivePrice } from "@/lib/yfinance-live";
 import {
   parseTradeCommand,
@@ -679,6 +683,84 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
     };
   }
 
+  // /guided — today's guided thesis (same builder as the Guided page/brief).
+  if (lower === "/guided" || lower === "guided") {
+    try {
+      let snapshot = (await getMacroSnapshot().catch(() => null)) as Record<string, any> | null;
+      if (!snapshot) {
+        const b = bundledSnapshot as { timestamp?: string } | null;
+        snapshot = b && typeof b.timestamp === "string" ? { ...b, _source: "snapshot" } : null;
+      }
+      if (!snapshot) {
+        return { text: "No macro snapshot available yet — the daily refresh hasn't produced one." };
+      }
+      const limits = await getRiskLimits();
+      const thesis = buildGuidedThesis(
+        snapshot as any,
+        { equity: limits.equity, riskPct: limits.perTradePct, riskUsd: limits.perTradeAmount },
+        new Date(),
+      );
+      const escT = (s: unknown) => String(s).replace(/([\\_*`\[])/g, "\\$1");
+      const lines = [
+        `*🧭 Guided brief — ${escT(thesis.confidence)}*`,
+        ``,
+        escT(thesis.headline),
+        ``,
+        escT(thesis.plainSummary),
+      ];
+      if (thesis.decision === "guided_trade" && thesis.card) {
+        const c = thesis.card;
+        lines.push(
+          ``,
+          `*🎯 Trigger:* ${c.trigger}`,
+          `*🛑 Stop:* ${c.stop}`,
+          `*🏁 Target:* ${c.target} (${c.riskReward}R)`,
+          `*💰 Size:* risk $${c.size.riskUsd.toFixed(2)} (${c.size.riskPct}% of $${c.size.equityUsd.toLocaleString()})${c.size.lots != null ? ` · ${c.size.lots} lots` : ""}`,
+          `*❌ Wrong if:* ${escT(c.invalidation)}`,
+        );
+      } else {
+        const failed = thesis.gates.filter((g) => !g.passed).map((g) => g.label);
+        if (failed.length) lines.push(``, `*⛔ Blocked by:* ${escT(failed.join(", "))}`);
+      }
+      lines.push(``, `_Data: ${escT(thesis.source)} · ${escT(thesis.asof)}_`);
+      return { text: lines.join("\n") };
+    } catch (e) {
+      return { text: `⚠️ Guided brief failed: ${e instanceof Error ? e.message : "unknown error"}` };
+    }
+  }
+
+  // /review — study skills due for spaced review (server-synced progress).
+  if (lower === "/review") {
+    const row = await db.studyProgress.findUnique({ where: { id: "current" } }).catch(() => null);
+    if (!row) {
+      return { text: "No server study progress yet — open the Study Guide once to sync your levels." };
+    }
+    let prog: any;
+    try {
+      prog = JSON.parse(row.data);
+    } catch {
+      return { text: "⚠️ Study progress on the server is corrupted." };
+    }
+    const due = STUDY_MODULES.filter((m) => {
+      const lvl = Number(prog?.levels?.[m.module] ?? 0);
+      if (lvl < 3) return false;
+      const ref = prog?.lastReviewAt?.[m.module] ?? prog?.level3At?.[m.module];
+      return ref != null && Date.now() - new Date(ref).getTime() >= 7 * 86400000;
+    });
+    if (due.length === 0) {
+      return { text: `🎓 No study reviews due. 🎉` };
+    }
+    return {
+      text: [
+        `*🎓 Study reviews due (${due.length})*`,
+        ``,
+        ...due.map((m) => `• ${m.title}`),
+        ``,
+        `_Open Quant Macro → Study Guide to work through them._`,
+      ].join("\n"),
+    };
+  }
+
   // weekend — the short week-in-review template, numbers already filled in.
   // Sent on its own every Friday too (see /api/cron/weekend-review).
   if (lower === "weekend" || lower === "/weekend" || lower === "/weekly") {
@@ -759,6 +841,7 @@ async function handleMessage(text: string, name: string, chatId: string): Promis
         "`/week` — this week's summary",
         "`/risk` — risk taken today against the 0.5% rule",
         "`/open` — trades still open, with buttons to close",
+        "`/guided` — today's guided thesis · `/review` — study skills due",
       ].join("\n"),
     };
   }

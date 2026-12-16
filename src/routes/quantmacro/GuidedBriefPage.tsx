@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 interface GuidedResponse {
   live: GuidedThesis;
-  savedToday: { id: string; dateKey: string; decision: string; pair: string | null; direction: string | null; confidence: string } | null;
+  savedToday: { id: string; dateKey: string; decision: string; pair: string | null; direction: string | null; confidence: string; cronCreated?: boolean } | null;
   history: Array<{
     id: string;
     dateKey: string;
@@ -41,7 +41,7 @@ interface GuidedResponse {
   };
   cotStale?: { asof: string | null; ageDays: number | null; stale: boolean };
   snapshotInfo?: { at: string | null; source: string; ageHours: number | null; stale: boolean };
-  todaysEvents?: Array<{ time: string; currency: string; event: string; importance: string; forecast: string; previous: string }>;
+  todaysEvents?: Array<{ time: string; currency: string; event: string; importance: string; forecast: string; previous: string; actual?: string }>;
   changes?: Array<{ label: string; from: string; to: string }>;
   previousAt?: string | null;
   riskSettings: { equity: number; riskPct: number; riskUsd: number; source: string };
@@ -101,6 +101,8 @@ export function GuidedBriefPage() {
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [loggingTrade, setLoggingTrade] = useState(false);
+  const [showTicketForm, setShowTicketForm] = useState(false);
+  const [ticketInput, setTicketInput] = useState("");
   const [logMsg, setLogMsg] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -225,6 +227,16 @@ export function GuidedBriefPage() {
   const logGuidedTrade = async () => {
     const card = data?.live?.card;
     if (!card) return;
+    let brokerTicket: number | undefined;
+    const rawTicket = ticketInput.trim();
+    if (showTicketForm && rawTicket) {
+      const n = Number(rawTicket);
+      if (!Number.isInteger(n) || n < 1000) {
+        setLogMsg("Broker ticket must be a number of at least 1000 — or leave it blank to log unverified.");
+        return;
+      }
+      brokerTicket = n;
+    }
     setLoggingTrade(true);
     setLogMsg(null);
     try {
@@ -243,11 +255,14 @@ export function GuidedBriefPage() {
           auctionState:
             card.auctionState === "imbalance" ? "acceptance" : card.auctionState === "failed" ? "rejection" : card.auctionState ? "balance" : undefined,
           tags: ["guided"],
+          ...(brokerTicket ? { brokerTicket } : {}),
         }),
       });
-      const body = (await res.json().catch(() => ({}))) as { ticket?: number; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { ticket?: number; verified?: boolean; error?: string };
       if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-      setLogMsg(`Logged to journal${body.ticket ? ` — ticket #${body.ticket}` : ""}. View it in the Trade Log.`);
+      setShowTicketForm(false);
+      setTicketInput("");
+      setLogMsg(`Logged to journal${body.ticket ? ` — ticket #${body.ticket}` : ""}${body.verified ? " · ✓ verified against broker ticket" : ""}. View it in the Trade Log.`);
     } catch (e) {
       setLogMsg(e instanceof Error ? e.message : "Could not log trade");
     } finally {
@@ -349,6 +364,7 @@ export function GuidedBriefPage() {
                 <span className={"font-semibold " + (e.importance === "high" ? "text-red-500" : "text-amber-500")}>{e.currency}</span>
                 <span className="text-foreground">{e.event}</span>
                 {e.forecast && <span className="text-xs text-muted-foreground">fcast {e.forecast}{e.previous ? ` · prev ${e.previous}` : ""}</span>}
+                {e.actual && <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">printed {e.actual}</span>}
               </li>
             ))}
           </ul>
@@ -398,10 +414,10 @@ export function GuidedBriefPage() {
           </button>
           <button
             onClick={saveToday}
-            disabled={saving || !!data.savedToday}
+            disabled={saving || (!!data.savedToday && !data.savedToday.cronCreated)}
             className="text-xs border border-foreground bg-foreground text-background px-3 py-1.5 disabled:opacity-40"
           >
-            {saving ? "Saving…" : data.savedToday ? "Saved for today ✓" : "Save today's call"}
+            {saving ? "Saving…" : data.savedToday?.cronCreated ? "Replace morning call with mine" : data.savedToday ? "Saved for today ✓" : "Save today's call"}
           </button>
           <button
             onClick={toggleSpeak}
@@ -411,7 +427,7 @@ export function GuidedBriefPage() {
           </button>
           {isTrade && thesis.card && (
             <button
-              onClick={logGuidedTrade}
+              onClick={() => setShowTicketForm((v) => !v)}
               disabled={loggingTrade}
               className="text-xs border border-emerald-600/60 text-emerald-700 dark:text-emerald-400 px-3 py-1.5 disabled:opacity-40"
             >
@@ -430,6 +446,31 @@ export function GuidedBriefPage() {
             </span>
           )}
         </div>
+        {isTrade && thesis.card && showTicketForm && (
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            <input
+              value={ticketInput}
+              onChange={(e) => setTicketInput(e.target.value.replace(/[^0-9]/g, ""))}
+              placeholder="Broker ticket # (optional — verifies the trade)"
+              inputMode="numeric"
+              className="text-xs border border-border bg-transparent px-2 py-1.5 w-64 font-tabular"
+            />
+            <button
+              onClick={logGuidedTrade}
+              disabled={loggingTrade}
+              className="text-xs border border-emerald-600/60 text-emerald-700 dark:text-emerald-400 px-3 py-1.5 disabled:opacity-40"
+            >
+              {loggingTrade ? "Logging…" : "Confirm log"}
+            </button>
+            <button
+              onClick={() => { setShowTicketForm(false); setTicketInput(""); }}
+              className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+            <span className="text-[11px] text-muted-foreground">With a ticket it counts against the playbook; blank logs unverified (Telegram `verify` works too).</span>
+          </div>
+        )}
       </div>
 
       {/* Guided card */}

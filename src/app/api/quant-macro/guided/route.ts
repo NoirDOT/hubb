@@ -5,6 +5,7 @@ import { buildGuidedThesis, type GuidedThesis } from "@/lib/quant-macro/guided-t
 import { aggregateTrackRecord, scoreGuidedCall, shadowEquityCurve, type GuidedOutcome } from "@/lib/quant-macro/guided-outcome";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { fetchYahooMulti } from "@/lib/quant-macro/yahoo-fetch";
+import { fetchCalendar } from "@/lib/quant-macro/calendar";
 import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import bundledSnapshot from "@/data/macro_last_live.json";
@@ -33,6 +34,7 @@ export interface TodayEvent {
   importance: string;
   forecast: string;
   previous: string;
+  actual: string;
 }
 
 function todaysEventsOf(snapshot: Record<string, any>): TodayEvent[] {
@@ -47,6 +49,7 @@ function todaysEventsOf(snapshot: Record<string, any>): TodayEvent[] {
       importance: String(e.importance ?? ""),
       forecast: String(e.forecast ?? ""),
       previous: String(e.previous ?? ""),
+      actual: String(e.actual ?? ""),
     }))
     .sort((a, b) => a.time.localeCompare(b.time));
 }
@@ -159,6 +162,18 @@ async function buildLive(): Promise<{
 
   // Today's releases + what changed vs the previous snapshot run.
   const todaysEvents = todaysEventsOf(snapshot);
+  // Merge printed actuals from the live ForexFactory feed (the 06:00
+  // snapshot predates today's US prints; actuals land here intraday).
+  try {
+    const live = await fetchCalendar();
+    if (live.length > 0) {
+      const byKey = new Map(live.map((e) => [`${e.date}|${e.currency}|${e.event}`, e]));
+      for (const ev of todaysEvents) {
+        const hit = byKey.get(`${todayKey()}|${ev.currency}|${ev.event}`) as any;
+        if (hit && String(hit.actual ?? "").trim()) ev.actual = String(hit.actual);
+      }
+    }
+  } catch { /* live merge best-effort */ }
   let changes: SnapshotChange[] = [];
   let previousAt: string | null = null;
   try {
@@ -255,7 +270,11 @@ export async function GET() {
     return NextResponse.json({
       live: thesis,
       savedToday: savedTodayRow
-        ? { id: savedTodayRow.id, dateKey: savedTodayRow.dateKey, decision: savedTodayRow.decision, pair: savedTodayRow.pair, direction: savedTodayRow.direction, confidence: savedTodayRow.confidence }
+        ? {
+            id: savedTodayRow.id, dateKey: savedTodayRow.dateKey, decision: savedTodayRow.decision,
+            pair: savedTodayRow.pair, direction: savedTodayRow.direction, confidence: savedTodayRow.confidence,
+            cronCreated: (() => { try { return JSON.parse(savedTodayRow.thesisJson ?? "{}")._cronCreated === true; } catch { return false; } })(),
+          }
         : null,
       history: history.map((h) => ({
         id: h.id,
@@ -304,7 +323,28 @@ export async function POST(req: Request) {
     const key = todayKey();
     const existing = await db.guidedMacroCall.findUnique({ where: { dateKey: key } });
     if (existing) {
-      return NextResponse.json({ saved: existing, alreadySaved: true, live: thesis });
+      // A cron-created morning record can be replaced by the user's own
+      // Save; a human-saved call is never overwritten.
+      let cronCreated = false;
+      try { cronCreated = JSON.parse(existing.thesisJson ?? "{}")._cronCreated === true; } catch { /* manual row */ }
+      if (!cronCreated) {
+        return NextResponse.json({ saved: existing, alreadySaved: true, live: thesis });
+      }
+      const replaced = await db.guidedMacroCall.update({
+        where: { id: existing.id },
+        data: {
+          decision: thesis.decision,
+          pair: thesis.card?.pair ?? thesis.candidatePair?.replace(/^(Long|Short)\s+/, "") ?? null,
+          direction: thesis.card?.direction ?? thesis.candidateDirection ?? null,
+          confidence: thesis.confidence,
+          entry: thesis.card?.trigger ?? null,
+          stop: thesis.card?.stop ?? null,
+          target: thesis.card?.target ?? null,
+          riskReward: thesis.card?.riskReward ?? null,
+          thesisJson: JSON.stringify(thesis),
+        },
+      });
+      return NextResponse.json({ saved: replaced, alreadySaved: false, replacedCron: true, live: thesis });
     }
     const saved = await db.guidedMacroCall.create({
       data: {

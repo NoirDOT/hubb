@@ -3,6 +3,7 @@ import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { computeTradeMetrics } from "@/lib/edgelog/compute";
 import { newsNear } from "@/lib/edgelog/news-guard";
+import { isBrokerTicket, tradeFingerprint } from "@/lib/edgelog/trade-fingerprint";
 import { lastCalendarStatus } from "@/lib/edgelog/news-calendar";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +134,33 @@ export async function POST(req: NextRequest) {
     netProfit: body.netProfit ?? null,
   });
 
+  // ── Verified trade fingerprint (optional broker ticket) ──
+  // Same rule as the Telegram bot: a broker ticket + symbol hash-verifies
+  // the fill; one fingerprint can only be logged once. Verified trades
+  // with no explicit playbook fall back to the default playbook so they
+  // count against an idea.
+  let fingerprint: string | null = null;
+  if (body.brokerTicket != null && body.brokerTicket !== "") {
+    const bt = Number(body.brokerTicket);
+    if (!isBrokerTicket(bt)) {
+      return NextResponse.json(
+        { error: "Broker ticket must be a number of at least 1000" },
+        { status: 400 },
+      );
+    }
+    fingerprint = tradeFingerprint({ brokerTicket: bt, symbol });
+    const dupe = await db.trade.findUnique({ where: { fingerprint }, select: { ticket: true } });
+    if (dupe) {
+      return NextResponse.json(
+        { error: `This broker ticket is already logged (trade #${dupe.ticket})` },
+        { status: 409 },
+      );
+    }
+  }
+  const verifiedPlaybookId = fingerprint && !body.playbookId
+    ? (await db.playbook.findFirst({ where: { isDefault: true }, select: { id: true } }).catch(() => null))?.id ?? null
+    : null;
+
   // Build the create payload explicitly (don't spread body — it may contain
   // fields like 'entry'/'exit' that aren't Prisma columns; the schema uses
   // openPrice/closePrice).
@@ -185,7 +213,9 @@ export async function POST(req: NextRequest) {
       emotion: body.emotion ?? null,
       mistakes: body.mistakes ?? null,
       rating: body.rating ?? null,
-      playbookId: body.playbookId ?? null,
+      playbookId: body.playbookId ?? verifiedPlaybookId,
+      verified: fingerprint != null,
+      fingerprint: fingerprint ?? undefined,
       tags: body.tags?.length ? { create: body.tags.map((t: string) => ({ tag: t })) } : undefined,
       // (the auction-state tag is added below when no tags were sent)
     },

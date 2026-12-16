@@ -17,6 +17,7 @@ const CRONS: Array<{ pipeline: string; label: string }> = [
   { pipeline: "weekend-review", label: "Weekend review" },
   { pipeline: "health-check", label: "Health check" },
   { pipeline: "study-review", label: "Study review" },
+  { pipeline: "guided-recheck", label: "Afternoon recheck" },
 ];
 
 export async function GET() {

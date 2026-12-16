@@ -1,6 +1,7 @@
 "use client";
 import { useMacroData } from "@/lib/quant-macro/use-macro-data";
 import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
+import { CompositeSparklines } from "@/components/quantmacro/composite-sparklines";
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -217,6 +218,8 @@ export function CurrencyStrengthPage() {
           <MacroFreshnessBadge source={dataSource} at={(data as any)?._generatedAt || (data as any)?.timestamp} />
         </div>
       </div>
+
+      <CompositeSparklines />
 
       {/* Filter chips */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
