@@ -19,20 +19,46 @@ interface Trade {
 const SESSIONS = ["London", "New York", "Asia", "Sydney"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
+// Fetch every closed trade, all time. days=0 turns off the API's 30-day
+// default; the loop walks all pages so the KPIs do not stop at 500 trades.
+async function fetchAllClosedTrades(): Promise<Trade[]> {
+  const limit = 500;
+  const all: Trade[] = [];
+  for (let page = 1; page <= 200; page++) {
+    const r = await fetch(`/api/edgelog/trades?limit=${limit}&status=closed&days=0&page=${page}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    const batch: Trade[] = Array.isArray(j.trades) ? j.trades : [];
+    all.push(...batch);
+    const pages = typeof j.pages === "number" ? j.pages : 1;
+    if (page >= pages || batch.length === 0) break;
+  }
+  return all;
+}
+
 export function ConsolidatedAnalyticsPage() {
   const [trades, setTrades] = useState<Trade[]>([]);
   const [confluence, setConfluence] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([
-      fetch("/api/edgelog/trades?limit=500&status=closed").then(r => r.json()).catch(() => ({ trades: [] })),
-      fetch("/api/edgelog/confluence-analytics").then(r => r.json()).catch(() => ({ data: [] })),
-    ]).then(([tr, conf]) => {
-      setTrades(tr.trades || []);
-      setConfluence(conf.data || []);
-      setLoading(false);
-    });
+    (async () => {
+      try {
+        const [allTrades, conf] = await Promise.all([
+          fetchAllClosedTrades(),
+          fetch("/api/edgelog/confluence-analytics")
+            .then(r => (r.ok ? r.json() : { data: [] }))
+            .catch(() => ({ data: [] })),
+        ]);
+        setTrades(allTrades);
+        setConfluence(conf.data || []);
+      } catch (e: unknown) {
+        setLoadError(e instanceof Error ? e.message : "Failed to load trades");
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
   if (loading) return <div className="p-8 text-center text-[var(--text-3)]">Loading…</div>;
@@ -46,7 +72,8 @@ export function ConsolidatedAnalyticsPage() {
   const winRate = closed.length ? Math.round((wins.length / closed.length) * 100) : 0;
   const avgWin = wins.length ? wins.reduce((s, t) => s + (t.netProfit ?? 0), 0) / wins.length : 0;
   const avgLoss = losses.length ? Math.abs(losses.reduce((s, t) => s + (t.netProfit ?? 0), 0) / losses.length) : 0;
-  const profitFactor = avgLoss > 0 ? Math.round((avgWin / avgLoss) * 100) / 100 : 0;
+  // Profit factor = gross win / gross loss, the same rule the table below uses.
+  const pf = computeStats(closed).profitFactor;
   const adhered = closed.filter(t => (t as any).executedAsWritten === true).length;
   const adherence = closed.length ? Math.round((adhered / closed.length) * 100) : 0;
 
@@ -86,9 +113,15 @@ export function ConsolidatedAnalyticsPage() {
     <div className="p-5 md:p-8 max-w-[1400px] mx-auto">
       <PageHeader
         title="Analytics"
-        subtitle={`${closed.length} closed trades · ${winRate}% win rate · ${fmtR(totalR)} total R`}
+        subtitle={`${closed.length} closed trades (all time) · ${winRate}% win rate · ${fmtR(totalR)} total R`}
         icon={<BarChart3 className="w-5 h-5" />}
       />
+
+      {loadError && (
+        <div className="mb-4 p-3 border border-[var(--red)] bg-[var(--red-soft)] text-[12px] text-[var(--red)]">
+          Could not load all trades: {loadError}. The numbers below are incomplete.
+        </div>
+      )}
 
       {/* ── Process widgets (circuit breaker + stamp card + demons) ── */}
       <ProcessWidgets />
@@ -98,7 +131,7 @@ export function ConsolidatedAnalyticsPage() {
         <KpiCard label="Net P&L" value={fmtMoney(netPnl, true)} tone={netPnl >= 0 ? "profit" : "loss"} />
         <KpiCard label="Total R" value={fmtR(totalR)} tone={totalR >= 0 ? "profit" : "loss"} />
         <KpiCard label="Win Rate" value={`${winRate}%`} subValue={`${wins.length}W / ${losses.length}L`} />
-        <KpiCard label="Profit Factor" value={String(profitFactor)} tone={profitFactor >= 1 ? "profit" : "loss"} />
+        <KpiCard label="Profit Factor" value={fmtPf(pf)} tone={pf === null || pf >= 1 ? "profit" : "loss"} />
         <KpiCard label="Avg Win" value={fmtMoney(avgWin)} tone="profit" />
         <KpiCard label="Avg Loss" value={fmtMoney(-avgLoss)} tone="loss" />
         <KpiCard label="Adherence" value={`${adherence}%`} subValue="executed as written" />
@@ -201,7 +234,7 @@ export function ConsolidatedAnalyticsPage() {
             <StatRow label="Win Rate" bt={`${btStats.winRate}%`} live={`${liveStats.winRate}%`} />
             <StatRow label="Total R" bt={fmtR(btStats.totalR)} live={fmtR(liveStats.totalR)} />
             <StatRow label="Avg R" bt={fmtR(btStats.avgR)} live={fmtR(liveStats.avgR)} />
-            <StatRow label="Profit Factor" bt={String(btStats.profitFactor)} live={String(liveStats.profitFactor)} />
+            <StatRow label="Profit Factor" bt={fmtPf(btStats.profitFactor)} live={fmtPf(liveStats.profitFactor)} />
           </div>
         )}
       </div>
@@ -220,8 +253,14 @@ function computeStats(trades: Trade[]) {
     winRate: trades.length ? Math.round((wins.length / trades.length) * 100) : 0,
     totalR: Math.round(totalR * 100) / 100,
     avgR: trades.length ? Math.round((totalR / trades.length) * 100) / 100 : 0,
-    profitFactor: grossLoss > 0 ? Math.round((grossWin / grossLoss) * 100) / 100 : grossWin > 0 ? 99 : 0,
+    // null = wins but no losses, so the ratio is infinite.
+    profitFactor: grossLoss > 0 ? Math.round((grossWin / grossLoss) * 100) / 100 : grossWin > 0 ? null : 0,
   };
+}
+
+function fmtPf(pf: number | null): string {
+  if (pf === null) return "∞";
+  return pf.toFixed(2);
 }
 
 function KpiCard({ label, value, subValue, tone }: { label: string; value: string; subValue?: string; tone?: "profit" | "loss" }) {

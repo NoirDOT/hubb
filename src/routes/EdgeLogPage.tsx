@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { RefreshBadge } from "@/components/layout/RefreshBadge";
 
@@ -10,7 +10,7 @@ const PageFallback = (
   </div>
 );
 
-const d = (factory: () => Promise<any>) =>
+const d = (factory: () => Promise<any>): ComponentType<any> =>
   dynamic(factory, { ssr: false, loading: () => PageFallback });
 
 // ── 8 consolidated pages ──
@@ -55,6 +55,27 @@ interface EdgeLogPageProps {
   section: string;
 }
 
+// Read `?tradeId=` from the URL. Used when the user presses Replay on one
+// trade in the Trade Log. The replay page clears the param after it reads it.
+function readReplayTradeId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return new URLSearchParams(window.location.search).get("tradeId");
+  } catch {
+    return null;
+  }
+}
+
+// Ask the shell to switch EdgeLog sections. app/page.tsx listens for this
+// event, so child pages can navigate without a router.
+function goToEdgeLogSection(target: string) {
+  window.dispatchEvent(
+    new CustomEvent("quant-hub:navigate", {
+      detail: { project: "edgelog", section: target },
+    })
+  );
+}
+
 export function EdgeLogPage({ section }: EdgeLogPageProps) {
   const [lastUpdated, setLastUpdated] = useState<string>(() =>
     new Date().toISOString()
@@ -71,11 +92,26 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
       case "daily-routine":
         return <DailyRoutinePage />;
       case "trade-log":
-        return <TradeLogPage />;
+        return (
+          <TradeLogPage
+            onReplayTrade={(tradeId) => {
+              if (tradeId) {
+                try {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set("tradeId", tradeId);
+                  window.history.replaceState({}, "", url.toString());
+                } catch {
+                  /* replaceState can throw; the replay page still opens */
+                }
+              }
+              goToEdgeLogSection("trade-replay");
+            }}
+          />
+        );
       case "trade-replay":
-        return <TradeReplayPage />;
+        return <TradeReplayPage initialTradeId={readReplayTradeId()} />;
       case "playbooks":
-        return <PlaybooksPage />;
+        return <PlaybooksPage onNavigate={(target: string) => goToEdgeLogSection(target)} />;
       case "weekend-review":
         return <WeekendReviewPage />;
       case "analytics":
@@ -104,7 +140,18 @@ export function EdgeLogPage({ section }: EdgeLogPageProps) {
       case "process":
       case "calendar":
       case "notes":
-        return <TradeLogPage />;
+        return <TradeLogPage onReplayTrade={(tradeId) => {
+          if (tradeId) {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.set("tradeId", tradeId);
+              window.history.replaceState({}, "", url.toString());
+            } catch {
+              /* ignore */
+            }
+          }
+          goToEdgeLogSection("trade-replay");
+        }} />;
       default:
         return <DailyRoutinePage />;
     }

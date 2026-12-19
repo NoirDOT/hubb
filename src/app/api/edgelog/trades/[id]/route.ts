@@ -4,7 +4,10 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export async function PATCH(req: NextRequest) {
+export async function PATCH(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+) {
   try {
     await requireAdmin();
   } catch (e) {
@@ -13,8 +16,13 @@ export async function PATCH(req: NextRequest) {
     }
     throw e;
   }
-  const body = await req.json();
-  const { id, tags, playbookId, playbookClear, ...tradeData } = body;
+  // The trade id comes from the URL path. Older callers also send `id` in
+  // the body; keep that as a fallback so they still work.
+  const { id: pathId } = await ctx.params;
+  const body = await req.json().catch(() => ({}));
+  const { id: bodyId, tags, playbookId, playbookClear, ...tradeData } = body;
+  const id: string | undefined = pathId || bodyId;
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
   // Mass-assignment defense — caught in AUDIT-EDGELOG. Previously spread
   // `...tradeData` directly into db.trade.update({ data }), so a caller could

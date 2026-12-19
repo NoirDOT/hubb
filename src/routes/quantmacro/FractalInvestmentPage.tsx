@@ -6,19 +6,16 @@
 // Lives under Quant Macro → Fractal Investment. Shows:
 //   1. Markov regime probabilities per asset (from /api/fractal/regimes)
 //   2. Dynamic Kelly position sizing
-//   3. Today's active seasonal signals (from /investment/today_signals.json)
-//   4. Strategy track record (from /investment/strategy_results.json)
-//   5. Strategy decomposition + critical issues (from /investment/decomposition_and_validation.json)
-//   6. Micro-account simulation ($10-$20 start) (from /investment/micro_account_simulation.json)
-//   7. Portfolio variations (from /investment/portfolio_results.json)
+//   3. v15 seasonal portfolio plan (static text from the v15 bundle)
+//
+// The old signals / track-record / decomposition / micro-account tabs read
+// JSON files that are not in this repo, so they always rendered blank. They
+// were removed until real data exists for them.
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Activity, AlertTriangle, TrendingUp, TrendingDown,
-  DollarSign, Target, Zap, Calendar, CheckCircle, XCircle,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle } from "lucide-react";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -47,63 +44,6 @@ interface FractalSnapshot {
   source: string;
 }
 
-interface InvestmentSignal {
-  signal: string;
-  symbol?: string;
-  strategy?: string;
-  fomc_date?: string;
-  days_to_fomc?: number;
-  entry_price?: number;
-  hold_days?: number;
-  friction_pct?: number;
-  reason?: string;
-}
-
-interface TodaySignals {
-  date: string;
-  variation: string;
-  month_active_strategies: string[];
-  signals: Record<string, InvestmentSignal>;
-}
-
-interface StrategyMetrics {
-  trades?: Array<{ net_ret?: number }>;
-  metrics?: {
-    total_return_pct?: number;
-    cagr_pct?: number;
-    max_dd_pct?: number;
-    sharpe?: number;
-    pf?: number;
-    n_trades?: number;
-    win_rate_pct?: number;
-    avg_win_pct?: number;
-    avg_loss_pct?: number;
-    years?: number;
-  };
-}
-
-interface DecompositionData {
-  strategies_decomposed: string[];
-  issues_found: number;
-  critical_issues: number;
-  moderate_issues: number;
-  minor_issues: number;
-  issues_detail?: Array<{ strategy: string; issue: string; severity: string; impact: string }>;
-}
-
-interface MicroAccountEntry {
-  strategy: string;
-  symbol: string;
-  start_capital: number;
-  final_equity: number;
-  total_return_pct: number;
-  max_dd_pct: number;
-  sharpe: number;
-  n_trades_taken: number;
-  blown_up: boolean;
-  leverage_used: number;
-}
-
 // ─── Plain-English helpers ──────────────────────────────────────────────────
 
 function regimeEnglish(regime: string): string {
@@ -125,7 +65,7 @@ function kellyEnglish(kelly: number, risk: string): string {
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function FractalInvestmentPage() {
-  const [tab, setTab] = useState<"regimes" | "v15" | "signals" | "track-record" | "decomposition" | "micro-account">("regimes");
+  const [tab, setTab] = useState<"regimes" | "v15">("regimes");
 
   const fractalQ = useQuery<FractalSnapshot>({
     queryKey: ["fractal", "regimes"],
@@ -137,50 +77,10 @@ export function FractalInvestmentPage() {
     staleTime: 5 * 60_000,
   });
 
-  const signalsQ = useQuery<TodaySignals>({
-    queryKey: ["investment", "today-signals"],
-    queryFn: async () => {
-      const r = await fetch("/investment/today_signals.json");
-      return r.json();
-    },
-    staleTime: 5 * 60_000,
-  });
-
-  const strategiesQ = useQuery<Record<string, StrategyMetrics>>({
-    queryKey: ["investment", "strategies"],
-    queryFn: async () => {
-      const r = await fetch("/investment/strategy_results.json");
-      return r.json();
-    },
-    staleTime: 5 * 60_000,
-  });
-
-  const decompQ = useQuery<DecompositionData>({
-    queryKey: ["investment", "decomposition"],
-    queryFn: async () => {
-      const r = await fetch("/investment/decomposition_and_validation.json");
-      return r.json();
-    },
-    staleTime: 5 * 60_000,
-  });
-
-  const microQ = useQuery<Record<string, MicroAccountEntry>>({
-    queryKey: ["investment", "micro-account"],
-    queryFn: async () => {
-      const r = await fetch("/investment/micro_account_simulation.json");
-      return r.json();
-    },
-    staleTime: 5 * 60_000,
-  });
-
   const snap = fractalQ.data;
   const tabs = [
     { id: "regimes" as const, label: "Regime Probabilities" },
     { id: "v15" as const, label: "v15 Seasonal Portfolio" },
-    { id: "signals" as const, label: "Today's Signals" },
-    { id: "track-record" as const, label: "Track Record" },
-    { id: "decomposition" as const, label: "Decomposition" },
-    { id: "micro-account" as const, label: "Micro Account" },
   ];
 
   // ── v15 Seasonal Portfolio composition (governance-passing) ────────────
@@ -268,6 +168,19 @@ export function FractalInvestmentPage() {
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
+        </div>
+      )}
+      {tab === "regimes" && fractalQ.isError && (
+        <div className="border border-amber-500/40 rounded-lg p-4 bg-amber-500/5">
+          <div className="flex items-center gap-2 mb-1">
+            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <span className="pepy-label">REGIME DATA NOT AVAILABLE</span>
+          </div>
+          <p className="pepy-body-serif m-0">
+            Could not load regime data from /api/fractal/regimes. {
+              fractalQ.error instanceof Error ? fractalQ.error.message : ""
+            }. The season plan tab above still works.
+          </p>
         </div>
       )}
 
@@ -451,179 +364,6 @@ export function FractalInvestmentPage() {
               <li className="pepy-body-serif">• <b>Regime decay</b> — seasonal edges can erode. SE11 WTI Summer Driving produced -58.9% over 2015–2026 because shale-oil elasticity killed the summer-demand edge. Monitor deployed strategies for similar decay.</li>
               <li className="pepy-body-serif">• <b>CFD costs may exceed model</b> — friction assumptions are based on typical Pepperstone/IC Markets 2026 pricing. Verify against your broker's actual spreads before going live.</li>
             </ul>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: Today's Signals */}
-      {tab === "signals" && signalsQ.data && (
-        <div className="space-y-4">
-          <div className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)]">
-            <span className="pepy-label">SIGNALS FOR {signalsQ.data.date}</span>
-            <h3 className="pepy-heading-md m-0 mt-1">Active Seasonal Strategies</h3>
-            <p className="pepy-body-serif m-0 mt-2">
-              These are concrete BUY/SELL signals triggered today by the seven v15 seasonal strategies.
-              Each comes with entry price, hold period, and historical track record.
-            </p>
-          </div>
-          {Object.entries(signalsQ.data.signals).map(([strategy, sig]) => (
-            <div key={strategy} className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)]">
-              <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-                <span className="pepy-heading-md m-0">{strategy.replace(/_/g, " ")}</span>
-                {sig.signal === "BUY" && <span className="pepy-tag-green">BUY {sig.symbol ?? ""}</span>}
-                {sig.signal === "SELL" && <span className="pepy-tag-red">SELL {sig.symbol ?? ""}</span>}
-                {sig.signal === "none" && <span className="pepy-tag">No signal</span>}
-              </div>
-              {sig.reason && <p className="pepy-body-serif m-0">{sig.reason}</p>}
-              {sig.entry_price != null && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-                  <div><span className="pepy-label">ENTRY</span><div className="font-serif">${sig.entry_price}</div></div>
-                  <div><span className="pepy-label">HOLD</span><div className="font-serif">{sig.hold_days}d</div></div>
-                  {sig.fomc_date && <div><span className="pepy-label">FOMC</span><div className="font-serif">{sig.fomc_date}</div></div>}
-                  {sig.days_to_fomc != null && <div><span className="pepy-label">DAYS TO FOMC</span><div className="font-serif">{sig.days_to_fomc}</div></div>}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Tab 3: Track Record */}
-      {tab === "track-record" && strategiesQ.data && (
-        <div className="space-y-4">
-          <div className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)]">
-            <span className="pepy-label">16-YEAR BACKTEST</span>
-            <h3 className="pepy-heading-md m-0 mt-1">Strategy Track Record</h3>
-            <p className="pepy-body-serif m-0 mt-2">
-              Each strategy was tested across 16+ years of historical data. Win rate is the percentage
-              of trades that closed profitable. Total return is cumulative across all trades.
-            </p>
-          </div>
-          <div className="border border-[var(--rule)] rounded-lg overflow-hidden bg-[var(--paper)]">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[var(--rule)] bg-[var(--paper-2)]">
-                  <th className="text-left py-2 px-3 pepy-label">STRATEGY</th>
-                  <th className="text-right py-2 px-3 pepy-label">WIN RATE</th>
-                  <th className="text-right py-2 px-3 pepy-label">TOTAL RETURN</th>
-                  <th className="text-right py-2 px-3 pepy-label">SHARPE</th>
-                  <th className="text-right py-2 px-3 pepy-label">MAX DD</th>
-                  <th className="text-right py-2 px-3 pepy-label">TRADES</th>
-                  <th className="text-right py-2 px-3 pepy-label">YEARS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(strategiesQ.data).map(([name, s]) => {
-                  const m = s.metrics;
-                  if (!m) return null;
-                  return (
-                    <tr key={name} className="border-b border-[var(--rule)]/40 last:border-b-0">
-                      <td className="py-2 px-3 font-serif text-[var(--ink)]">{name.replace(/_/g, " ")}</td>
-                      <td className="text-right py-2 px-3 font-serif tabular-nums">{(m.win_rate_pct ?? 0).toFixed(0)}%</td>
-                      <td className="text-right py-2 px-3 font-serif tabular-nums" style={{ color: (m.total_return_pct ?? 0) >= 0 ? "var(--profit)" : "var(--loss)" }}>
-                        {(m.total_return_pct ?? 0) >= 0 ? "+" : ""}{(m.total_return_pct ?? 0).toFixed(1)}%
-                      </td>
-                      <td className="text-right py-2 px-3 font-serif tabular-nums">{(m.sharpe ?? 0).toFixed(2)}</td>
-                      <td className="text-right py-2 px-3 font-serif tabular-nums" style={{ color: "var(--loss)" }}>{(m.max_dd_pct ?? 0).toFixed(1)}%</td>
-                      <td className="text-right py-2 px-3 font-serif tabular-nums">{m.n_trades ?? 0}</td>
-                      <td className="text-right py-2 px-3 font-serif tabular-nums">{(m.years ?? 0).toFixed(1)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 4: Decomposition */}
-      {tab === "decomposition" && decompQ.data && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="border border-[var(--loss)]/40 rounded-lg p-4 bg-[var(--paper)]">
-              <span className="pepy-label">CRITICAL ISSUES</span>
-              <div className="pepy-heading-lg m-0" style={{ color: "var(--loss)" }}>{decompQ.data.critical_issues}</div>
-            </div>
-            <div className="border border-[var(--copper)]/40 rounded-lg p-4 bg-[var(--paper)]">
-              <span className="pepy-label">MODERATE ISSUES</span>
-              <div className="pepy-heading-lg m-0" style={{ color: "var(--copper)" }}>{decompQ.data.moderate_issues}</div>
-            </div>
-            <div className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)]">
-              <span className="pepy-label">MINOR ISSUES</span>
-              <div className="pepy-heading-lg m-0" style={{ color: "var(--ink-2)" }}>{decompQ.data.minor_issues}</div>
-            </div>
-          </div>
-          <div className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)]">
-            <h3 className="pepy-heading-md m-0 mb-3">Strategies Decomposed</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {decompQ.data.strategies_decomposed.map((s, i) => (
-                <div key={i} className="flex items-center gap-2 pepy-body-serif">
-                  <CheckCircle size={14} style={{ color: "var(--stem)" }} />
-                  {s}
-                </div>
-              ))}
-            </div>
-          </div>
-          {decompQ.data.issues_detail && decompQ.data.issues_detail.length > 0 && (
-            <div className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)]">
-              <h3 className="pepy-heading-md m-0 mb-3">Issue Details</h3>
-              {decompQ.data.issues_detail.filter(i => i.severity === "critical").map((issue, i) => (
-                <div key={i} className="border border-[var(--loss)]/30 rounded-lg p-3 mb-2 bg-[var(--loss)]/5">
-                  <div className="flex items-center gap-2 mb-1">
-                    <AlertTriangle size={14} style={{ color: "var(--loss)" }} />
-                    <span className="font-serif font-semibold text-[var(--ink)]">{issue.strategy}</span>
-                    <span className="pepy-tag-red">{issue.severity}</span>
-                  </div>
-                  <p className="pepy-body-serif m-0">{issue.issue}</p>
-                  {issue.impact && <p className="pepy-body-serif m-0 mt-1 text-xs" style={{ color: "var(--loss)" }}>Impact: {issue.impact}</p>}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab 5: Micro Account */}
-      {tab === "micro-account" && microQ.data && (
-        <div className="space-y-4">
-          <div className="border border-[var(--stem)]/40 rounded-lg p-4 bg-[var(--paper)]">
-            <span className="pepy-label">MICRO ACCOUNT SIMULATION</span>
-            <h3 className="pepy-heading-md m-0 mt-1">$10–$20 Starting Capital</h3>
-            <p className="pepy-body-serif m-0 mt-2">
-              Every strategy was tested with $10, $15, and $20 starting capital at 1:100, 1:200, and 1:500 leverage.
-              64% of configurations blew up the account. Only the Santa Rally and Gold Summer strategies survived consistently.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {Object.entries(microQ.data)
-              .filter(([_, v]) => !v.blown_up && v.total_return_pct > 100)
-              .sort((a, b) => b[1].total_return_pct - a[1].total_return_pct)
-              .slice(0, 12)
-              .map(([key, v]) => (
-                <div key={key} className="border border-[var(--stem)]/30 rounded-lg p-4 bg-[var(--paper)]">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-serif font-semibold text-[var(--ink)]">{v.strategy.replace(/_/g, " ")}</span>
-                    <span className="pepy-tag-green">SURVIVED</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div><span className="pepy-label">START</span><div className="font-serif">${v.start_capital}</div></div>
-                    <div><span className="pepy-label">FINAL</span><div className="font-serif" style={{ color: "var(--profit)" }}>${v.final_equity.toFixed(0)}</div></div>
-                    <div><span className="pepy-label">RETURN</span><div className="font-serif" style={{ color: "var(--profit)" }}>+{v.total_return_pct.toFixed(0)}%</div></div>
-                    <div><span className="pepy-label">MAX DD</span><div className="font-serif" style={{ color: "var(--loss)" }}>{v.max_dd_pct.toFixed(0)}%</div></div>
-                  </div>
-                </div>
-              ))}
-          </div>
-          <div className="border border-[var(--loss)]/30 rounded-lg p-4 bg-[var(--paper)]">
-            <div className="flex items-center gap-2 mb-2">
-              <XCircle size={16} style={{ color: "var(--loss)" }} />
-              <span className="font-serif font-semibold text-[var(--ink)]">Blown Up Accounts (64%)</span>
-            </div>
-            <p className="pepy-body-serif m-0">
-              {Object.values(microQ.data).filter(v => v.blown_up).length} of {Object.keys(microQ.data).length} configurations
-              blew up the account. This means the strategy lost more than the starting capital — the account went negative.
-              This is why position sizing matters more than strategy selection.
-            </p>
           </div>
         </div>
       )}

@@ -66,7 +66,7 @@ interface Trade {
  deviations?: string | null;
  fixForNext?: string | null;
  // Confluence scoring
- confluenceChecks?: Record<string, boolean>;
+ confluenceChecks?: Record<string, boolean> | string | null;
 }
 
 interface ApiResponse {
@@ -133,6 +133,9 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
   const params = new URLSearchParams({
    page: String(p),
    limit: "25",
+   // days=0 means all time. Without it the API defaults to 30 days and
+   // hides older trades from the log.
+   days: "0",
    status: f.status,
    direction: f.direction,
    symbol: f.symbol,
@@ -180,18 +183,24 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
  }, []);
 
  const handleSave = async (updated: Partial<Omit<Trade, 'tags'>> & { tags?: string[] }) => {
+  if (!selectedTrade) return;
   try {
-   const r = await fetch(`/api/edgelog/trades/${selectedTrade!.id}`, {
+   const r = await fetch(`/api/edgelog/trades/${selectedTrade.id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(updated),
+    body: JSON.stringify({ id: selectedTrade.id, ...updated }),
    });
-   const j = await r.json();
+   const j = await r.json().catch(() => ({}));
+   if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
    setTrades(prev => prev.map(t => t.id === j.id ? j : t));
    setSelectedTrade(j);
    toast({ title: "Saved", description: "Journal entry updated", duration: 2000 });
-  } catch (e) {
-   toast({ title: "Error", description: "Failed to save", variant: "destructive" });
+  } catch (e: unknown) {
+   toast({
+    title: "Not saved",
+    description: (e instanceof Error ? e.message : String(e)) || "Failed to save",
+    variant: "destructive",
+   });
   }
  };
 
@@ -618,8 +627,21 @@ function TradeDrawer({
  const [deviations, setDeviations] = useState(trade.deviations ?? "");
  const [fixForNext, setFixForNext] = useState(trade.fixForNext ?? "");
  // ── Confluence scoring (JeaFx methodology) ──
- const [confluence, setConfluence] = useState<Record<string, boolean>>({
-   htfBias: false, zoneFresh: false, liquiditySwept: false, ltfBos: false, minRR: false,
+ // Start from the trade's saved checks so saving does not wipe them to 0/5.
+ const [confluence, setConfluence] = useState<Record<string, boolean>>(() => {
+   let parsed: Record<string, unknown> = {};
+   const raw = trade.confluenceChecks;
+   if (raw && typeof raw === "object") parsed = raw as Record<string, unknown>;
+   else if (typeof raw === "string") {
+     try { parsed = JSON.parse(raw); } catch { parsed = {}; }
+   }
+   return {
+     htfBias: !!parsed.htfBias,
+     zoneFresh: !!parsed.zoneFresh,
+     liquiditySwept: !!parsed.liquiditySwept,
+     ltfBos: !!parsed.ltfBos,
+     minRR: !!parsed.minRR,
+   };
  });
  // ── Linked consequences of the audit ──
  // "Yes" → optionally stamp the card (one box). "No" → pick a demon to bump.

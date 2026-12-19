@@ -94,6 +94,26 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
+  // Follow the trade picked in the Trade Log. When it changes, open it.
+  useEffect(() => {
+    if (initialTradeId) setSelectedId(initialTradeId);
+  }, [initialTradeId]);
+
+  // Clear the `?tradeId=` param after the page has read it, so a later visit
+  // to Replay from the side nav opens the newest trade again.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("tradeId")) {
+        url.searchParams.delete("tradeId");
+        window.history.replaceState({}, "", url.toString());
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   // Load trade list
   useEffect(() => {
     (async () => {

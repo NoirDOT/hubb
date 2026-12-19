@@ -632,7 +632,7 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
        } catch {
         /* pushState may throw in rare cross-origin cases — non-fatal */
        }
-       onNavigate("trades");
+       onNavigate("trade-log");
        onClose();
       }}
       className="w-full py-2.5 bg-[var(--bg-3)] border border-[var(--rule)] hover:bg-[var(--bg-4)] font-medium text-[12px] flex items-center justify-center gap-2"
