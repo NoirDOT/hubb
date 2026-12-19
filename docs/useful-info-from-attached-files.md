@@ -215,3 +215,99 @@ Copilot) are eligibility-dependent — nice if eligible, never a foundation.
    just-tell-me, free-link column per module, edge-taxonomy/calendar-edge content.
 5. **AI pack:** Ollama fallback provider, numbers-from-code sourcing in briefings,
    chief-of-staff morning/evening digest, second-brain note templates.
+
+## Appendix: every website link, checked one by one (Dec 2026)
+
+184 unique URLs extracted (183 fetched + tradeloq.net from the attached profile):
+170 returned 200, 6×404, 6 connection-refused (localhost/LAN endpoints from other
+machines), 1×999 (LinkedIn bot block). `t.co` shortlinks were resolved to their
+destinations; X posts were read via mirror text extraction.
+
+### X posts — new since the notes file (already-read ones marked ✓)
+
+- ✓ Post 1 @MacroTrench (Sunday prep), ✓ Post 2 @ridajarid2 (fundamentals field guide),
+  ✓ Seb_TFX auction masterclass, ✓ jeeniuzx macro-thesis chain.
+- **@lodestarmacro weekly (16 Dec)** — same G10-terminal series as Tradeloq Post 11:
+  Wednesday update kills the GBP/AUD bias after UK CPI 3.6%/core 2.8% missed and PMI 50.5
+  missed; USD/CHF new highs 0.8727; DXY 21-month high. A textbook story-test invalidation.
+- **@lodestarmacro "How to Use MACRO to Win at Trading"** (7 images, title-level review).
+- **@ridajarid2 CPI Field Manual** (6 images; cover read: "42 rules for trading gold and
+  the dollar on CPI day") and **fundamentals playbook** (17 images — fetched, sampled).
+- **@GoshawkTrades systematic core concepts** (6 images; cover read).
+- **@QGFinance Build Alpha MCP prompt** — the attached Build Alpha image itself; template
+  already captured in §2.
+- @0xPerps_ "10 best trading articles" roundup (20 images — fetched, sampled);
+  @51bodila "100 lessons AI trading" (7 images — fetched, sampled); @ConsciousRide
+  Agent Memory Architecture (8 images — fetched, sampled; relevant to §6 second-brain);
+  @kdtrader1999 NZD fundamentals (RBNZ hike vs dovish presser — priced-in/path thinking,
+  already a HUBB rule); @dmartin_trading systematic maturity ("let systems trade, fix
+  bugs" — aligns with Boss/Employee mode); @SmallwoodAl_ LLM regime-shift test (same
+  Primer study below); @jfsrev TradingView indicators (Pocket Pivots, ATR% from 50MA —
+  the ATR-extension idea in §2.18).
+
+### Articles deep-read
+
+- **Primer — Identifying Regime Shifts with Language Models:** Claude Opus 4.5 given only
+  point-in-time-visible info identified the real re-rating reason 71% of the time (vs 1%
+  shuffled), picked movers 66% — but never committed to a call. Lesson for HUBB: LLM as
+  hypothesis generator inside a monitoring system, never the signal itself (matches §6).
+- **Bridgewater AIA Labs — Replicating Expert Judgment:** frontier LLMs score ~50% → mid-70s%
+  with expert prompting on financial relevance filtering; fine-tuned on *expert-labelled*
+  data (contested examples routed to experts) reaches 84.7% at ~14× lower cost. Free
+  takeaway: the 3-label scheme (relevant+interesting / relevant-uninteresting / irrelevant)
+  demonstrably improves triage — adopt it in Newsfeed/AI-briefing prompts; prompt-only
+  ceilings are real, label quality is the lever.
+- **Kieran Duff — Chief of Staff:** scheduled agent team (06:50 morning plan ≤6 tasks/3 phone
+  lines, scout, editorial verifier, skunkworks, dev studio, 17:55 evening, 22:49 backup),
+  idea ladder seed→developing→ready→build/not-now, agents creative but read-only (can't send),
+  human final authorisation, **incubator yes / live book never**. Cost warning: frontier API
+  runs $300–400/mo vs subscription-first validation. Directly maps to HUBB's cron briefs +
+  "AI proposes, code decides, human authorises" doctrine.
+- **Kieran Duff — First trading strategy:** previous-day breakout, OCO stops, ATR sizing,
+  session window, one trade/day; honest verdict "not tradable raw" + the robustness checklist
+  (lookback optimisation, ±20% param nudge, remove top trades/days, double costs, 1h delay,
+  walk-forward, long/short + cross-asset splits). Free MT5 code included — rules already in §2.
+- **Algomatic — Raschke EMA Reversion:** no-touch 15m EMA session → next-open fade to the EMA,
+  target = trailing EMA, flat EOD, ATR sizing; 463 trades 2012–2026, 70.8% WR, PF 1.55,
+  ±50% EMA sensitivity + cross-platform validation. Code paywalled; rules public — implementable
+  as a Fractal-lab preset where intraday history permits (data-limited on free Yahoo 15m).
+- **HoleyProfit news planning:** paywalled after the intro ("news = template trade, fast move
+  60–70% of the time") — headline idea only, already covered by the news gate.
+- **Jeff Sun method/flow (Qullamaggie):** US-equity diary system — breadth (% above 20MA >50%
+  + 10>20MA), NH−NL, equal-weight vs cap-weight divergence (RSP/SPY), sector % from 52w low
+  (ADR-adjusted), <60-result mover scans, 142-stock watchlist reviewed daily, stalk-list
+  bases, no entries with earnings <5d away. FX transfer: currency-breadth thrust (§3) and
+  watchlist discipline; equity specifics don't transfer.
+- **arXiv Kronos:** candlestick foundation model, +93% RankIC vs prior TSFM zero-shot —
+  research-grade; GPU/serve cost makes it impractical here (see paid/impractical list in
+  the source extraction; code is public at shiyu-coder/Kronos).
+- **Tao of Mac — Qwen4-35B-A3B on 12GB RTX 3060:** credible first-hand report — MoE expert
+  streaming (Strata) at 262K context, ~132 tok/s decode. Verifies the local-LLM fallback
+  (§6) is real on modest hardware; single-request-at-a-time is the limit.
+- **Capital Flows Research:** free macro/market primers hub (YouTube channel live) — useful
+  Study Guide external-link candidate.
+
+### GitHub (47, all 200 except two malformed concatenations)
+
+Worth knowing: **firecrawl/firecrawl** (self-host crawl→LLM pipeline, §6), **ggml-org/llama.cpp**
+(local inference backbone), **Helldez/BigMoeOnEdge** (MoE bigger-than-RAM serving — the
+Tao-of-Mac class of tooling), **ea-forexlab/open-source-forex-ea** (MQL4 research archive —
+reference only), **daviddme/capitol-alpha-terminal** (US politician-trade disclosures —
+a free positioning-signal idea), **Carm1ne6/quant-strategies** (GPT-agent strategy factory —
+hype-adjacent, treat as leads not facts), **HMphysics Strategies-OMA-Quant** (001-risk-parity
+sample). The rest are LLM-training/learning repos (MiniMind, TinyLlama, TransformerLens,
+lm-evaluation-harness, Chinese-LLM lists, Unsloth) — useful for the local-AI track, not
+trading features. Sports-analytics repos, OCR, neuroai: irrelevant here.
+
+### Dead / noise / paywalled
+
+- 404: `github.com/Carm1ne6/quant-strategiesHistory`, the malformed `capitol-alpha-terminalWhile`
+  concatenation, `greenpicks.xyz/216`, a malformed jfsrev Substack URL, `@JaymesRosenthal`.
+- Connection-refused (other people's localhost/LAN servers): 127.0.0.1:8765, :8080,
+  localhost:8998, 192.168.1.208:8112, sandbox.foo.ts.net — unreachable by design.
+- LinkedIn profile (999 bot block). TradingView script pages (4, all live — Pocket Pivots,
+  941 Signature, VARS histogram, ATR% from 50MA by jfsrev; indicator references only).
+- Paid/storefront: tradingkernel EA store, greenpicks (sports predictions — irrelevant),
+  algoadvantage.io (disclaimer page only), x.ai/grok.com product page.
+- YouTube: the two playlists already transcribed in the archive file; @CapitalFlowsResearch
+  live; one watch link. No new content beyond the archive.
