@@ -60,6 +60,13 @@ function str(v: unknown): string {
   return String(v).trim();
 }
 
+function detectSession(date: Date): string {
+  const h = date.getUTCHours();
+  if (h >= 7 && h < 16) return "London";
+  if (h >= 16 && h < 22) return "New York";
+  return "Asia";
+}
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
@@ -126,6 +133,13 @@ export async function POST(req: NextRequest) {
         const outcome = parseOutcome(outcomeRaw);
         const isTrade = position !== "none" && outcome !== "skipped";
 
+        // "No Trade" rows are discipline notes, not trades. Skip them so they
+        // do not become phantom open positions in the journal.
+        if (!isTrade) {
+          skipped.push({ sheet: sheetName, sn, reason: "No Trade row" });
+          continue;
+        }
+
         // Compute open/close times from Excel serials.
         let openTime: Date | null = null;
         let closeTime: Date | null = null;
@@ -145,6 +159,9 @@ export async function POST(req: NextRequest) {
         else if (outcome === "breakeven") rMultiple = 0;
 
         const noteWithUrl = notes + (url ? `\n\nChart: ${url}` : "");
+        // The sheet gives % return, not dollars. Keep them apart: pctReturn
+        // holds the %, and netProfit stays empty (no dollar figure exists).
+        const resolvedOpen = openTime ?? new Date();
 
         const trade = await db.trade.create({
           data: {
@@ -156,17 +173,18 @@ export async function POST(req: NextRequest) {
             sl: null,
             tp: null,
             closePrice: null,
-            netProfit: pct != null ? pct : null,
+            netProfit: null,
+            pctReturn: pct,
             rMultiple,
-            status: isTrade ? "closed" : "open", // "No Trade" rows as open + skipped
-            session: "London",
+            status: "closed",
+            session: detectSession(resolvedOpen),
             setup: setupLabel,
             notes: noteWithUrl || null,
             emotion: null,
             mistakes: outcome === "loss" ? "Review notes" : null,
             rating: outcome === "win" ? 4 : outcome === "loss" ? 2 : 3,
-            openTime: openTime ?? new Date(),
-            closeTime: isTrade ? (closeTime ?? openTime ?? new Date()) : null,
+            openTime: resolvedOpen,
+            closeTime: closeTime ?? resolvedOpen,
           },
         });
         imported.push({ sheet: sheetName, sn, symbol, position, outcome, rMultiple, tradeId: trade.id });

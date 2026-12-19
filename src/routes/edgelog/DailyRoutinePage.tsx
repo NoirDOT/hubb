@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { PositionSizeCalculator } from "@/components/edgelog/position-size-calculator";
 import { cn } from "@/lib/utils";
+import sheetStats from "@/data/strategy-stats.json";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DailyRoutinePage — merged Pre-Market + Daily SOP into one page.
@@ -410,16 +411,16 @@ export function DailyRoutinePage() {
         {saving ? "Saving…" : "Save Daily Routine"}
       </Button>
 
-      {/* System evidence footer */}
+      {/* Tested sheet footer — same numbers as Playbooks */}
       <div className="edgelog-card p-4 mt-6">
         <div className="grid grid-cols-4 gap-3 text-center">
-          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Baseline WR</p><p className="text-[16px] font-bold font-serif text-[var(--text-1)]">62.3%</p></div>
-          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Merged WR</p><p className="text-[16px] font-bold font-serif text-[var(--green)]">82.6%</p></div>
-          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Expectancy</p><p className="text-[16px] font-bold font-serif text-[var(--green)]">3.18R</p></div>
-          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Max DD</p><p className="text-[16px] font-bold font-serif text-[var(--text-1)]">1R</p></div>
+          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Win rate</p><p className="text-[16px] font-bold font-serif text-[var(--text-1)]">{sheetStats.headline.winRatePct}%</p></div>
+          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Expectancy</p><p className="text-[16px] font-bold font-serif text-[var(--green)]">+{sheetStats.headline.expectancyR.toFixed(2)}R</p></div>
+          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Total R</p><p className="text-[16px] font-bold font-serif text-[var(--green)]">+{sheetStats.headline.totalR.toFixed(1)}R</p></div>
+          <div><p className="text-[10px] text-[var(--text-3)] uppercase">Max loss streak</p><p className="text-[16px] font-bold font-serif text-[var(--text-1)]">{sheetStats.headline.maxLossStreak}</p></div>
         </div>
         <p className="text-[10px] text-[var(--text-4)] mt-2 text-center italic">
-          Hot and cold phases are normal. A month at 40-55% does not mean the edge is broken.
+          Tested 687-chart sheet as of {sheetStats.asOf}. Hot and cold phases are normal. A month at 40-55% does not mean the edge is broken.
         </p>
       </div>
     </div>

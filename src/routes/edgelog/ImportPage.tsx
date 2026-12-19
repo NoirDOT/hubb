@@ -5,11 +5,9 @@ import { Upload, FileText, CheckCircle2, AlertCircle, Download, Table2, FileSpre
 import { PageHeader } from "@/components/edgelog/period-selector";
 import { useToast } from "@/hooks/use-toast";
 
-// Excel parsing — uses dynamic import to keep the bundle small + avoid
-// the CVE-2023-30533 vulnerability in xlsx@0.18.5 (prototype pollution).
-// We parse .xlsx/.xls files manually (unzip → read sheet XML → extract
-// cell values) which is lighter than pulling in the full xlsx library.
-// For CSV files, no library is needed — we parse them directly.
+// Excel parsing on this page is done by hand (unzip → read sheet XML →
+// extract cell values) so the browser bundle does not load xlsx. The server
+// route /api/edgelog/import-excel still uses the xlsx package.
 
 const SAMPLE_CSV = `Ticket,Open Time,Type,Volume,Symbol,Price Open,SL,TP,Price Close,Close Time,Profit,Commission,Swap
 500100001,2026-06-15 08:30:00,buy,0.50,EURUSD,1.0845,1.0810,1.0900,1.0895,2026-06-15 10:45:00,250.00,-2.50,0.00

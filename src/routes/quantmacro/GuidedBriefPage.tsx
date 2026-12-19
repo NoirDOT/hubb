@@ -84,7 +84,10 @@ function mondayKey(d = new Date()): string {
   const day = d.getDay();
   const diff = day === 0 ? -6 : 1 - day;
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
-  return monday.toISOString().slice(0, 10);
+  // Format from the local calendar date. toISOString() would shift to the
+  // previous day in UTC+ timezones.
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
 }
 
 const verdictCls: Record<string, string> = {

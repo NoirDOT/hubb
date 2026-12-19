@@ -210,7 +210,7 @@ function PlaybookCard({ playbook, onClick, onDelete }: { playbook: Playbook; onC
     <div>
      <div className="flex items-center gap-2 mb-1">
       {playbook.category && (
-       <span className="pill" style={{ background: `${playbook.color}22`, color: playbook.color }}>
+       <span className="pill" style={{ background: `color-mix(in srgb, ${playbook.color} 14%, transparent)`, color: playbook.color }}>
         {playbook.category}
        </span>
       )}
@@ -445,7 +445,7 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
       <div>
        <div className="flex items-center gap-2 mb-2">
         {playbook.category && (
-         <span className="pill" style={{ background: `${playbook.color}22`, color: playbook.color }}>
+         <span className="pill" style={{ background: `color-mix(in srgb, ${playbook.color} 14%, transparent)`, color: playbook.color }}>
           {playbook.category}
          </span>
         )}
@@ -620,7 +620,7 @@ function PlaybookDetail({ playbook, onClose, onNavigate = () => {}, onMakeDefaul
          <div key={i} className="flex items-start gap-3">
           <span
            className="w-5 h-5 flex items-center justify-center text-[10px] font-serif font-bold flex-shrink-0 mt-0.5"
-           style={{ background: `${playbook.color}22`, color: playbook.color }}
+           style={{ background: `color-mix(in srgb, ${playbook.color} 14%, transparent)`, color: playbook.color }}
           >
            {i + 1}
           </span>

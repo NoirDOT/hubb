@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   Play, Pause, SkipBack, SkipForward, Rewind, FastForward,
-  ChevronLeft, ChevronRight, Trophy, TrendingDown, Target,
+  ChevronLeft, ChevronRight, Trophy, TrendingDown, TrendingUp, Target,
   Activity, Clock, Zap, Bookmark, BarChart3, ArrowRight,
   ZoomIn, ZoomOut, Maximize2, MousePointer2, Move, AlertTriangle,
 } from "lucide-react";
@@ -538,7 +538,7 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                       onChange={(e) => { setPlaying(false); setCurrent(parseInt(e.target.value)); }}
                       className="flex-1 edgelog-range"
                       style={{
-                        background: `linear-gradient(to right, var(--green) 0%, var(--green) ${(current / (data.candles.length - 1)) * 100}%, var(--bg-3) ${(current / (data.candles.length - 1)) * 100}%, var(--bg-3) 100%)`,
+                        background: `linear-gradient(to right, var(--green) 0%, var(--green) ${(current / Math.max(1, data.candles.length - 1)) * 100}%, var(--bg-3) ${(current / Math.max(1, data.candles.length - 1)) * 100}%, var(--bg-3) 100%)`,
                       }}
                     />
                     <span className="label-mono whitespace-nowrap">{data.candles.length} bars</span>
@@ -690,7 +690,7 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                     e.type === "entry" ? Target :
                     e.type === "exit" ? Trophy :
                     e.type === "mae" ? TrendingDown :
-                    e.type === "mfe" ? TrendingDown :
+                    e.type === "mfe" ? TrendingUp :
                     e.type === "breakeven" ? Activity :
                     Activity
                   );
@@ -757,11 +757,11 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                 </div>
                 <div className="h-2 rounded-full bg-[var(--bg-3)] overflow-hidden relative">
                   <div className="absolute top-0 bottom-0 w-px bg-[var(--gold)] opacity-60"
-                    style={{ left: `${(data.meta.entryIndex / (data.candles.length - 1)) * 100}%` }} />
+                    style={{ left: `${(data.meta.entryIndex / Math.max(1, data.candles.length - 1)) * 100}%` }} />
                   <div className="absolute top-0 bottom-0 w-px bg-[var(--text-3)] opacity-60"
-                    style={{ left: `${(data.meta.exitIndex / (data.candles.length - 1)) * 100}%` }} />
+                    style={{ left: `${(data.meta.exitIndex / Math.max(1, data.candles.length - 1)) * 100}%` }} />
                   <div className="h-full rounded-full transition-all" style={{
-                    width: `${(current / (data.candles.length - 1)) * 100}%`,
+                    width: `${(current / Math.max(1, data.candles.length - 1)) * 100}%`,
                     background: livePnl >= 0 ? "var(--green)" : "var(--red)", opacity: 0.7,
                   }} />
                 </div>

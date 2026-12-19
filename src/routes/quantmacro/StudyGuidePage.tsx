@@ -281,9 +281,51 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
       const cleanLevels: Record<number, number> = {};
       for (const [k, v] of Object.entries(parsed.levels)) {
         const n = Number(v);
-        if (Number.isFinite(n)) cleanLevels[Number(k)] = Math.min(5, Math.max(0, Math.round(n)));
+        const key = Number(k);
+        if (Number.isFinite(n) && Number.isFinite(key)) {
+          cleanLevels[key] = Math.min(5, Math.max(0, Math.round(n)));
+        }
       }
-      setProgress({ ...EMPTY_PROGRESS, ...parsed, levels: cleanLevels, finalMissed: parsed.finalMissed ?? [] });
+      // Copy only known fields with the right shape. A malformed paste must
+      // not leave strings where the page expects arrays or objects.
+      const numberMap = (raw: unknown): Record<number, number> => {
+        const out: Record<number, number> = {};
+        if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+          for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+            const n = Number(v);
+            const key = Number(k);
+            if (Number.isFinite(n) && Number.isFinite(key)) out[key] = n;
+          }
+        }
+        return out;
+      };
+      const stringMap = (raw: unknown): Record<number, string> => {
+        const out: Record<number, string> = {};
+        if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+          for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+            const key = Number(k);
+            if (Number.isFinite(key) && typeof v === "string") out[key] = v;
+          }
+        }
+        return out;
+      };
+      const missed = Array.isArray(parsed.finalMissed)
+        ? parsed.finalMissed.filter((x): x is number => typeof x === "number" && Number.isFinite(x))
+        : [];
+      const score = typeof parsed.finalScorePct === "number" && Number.isFinite(parsed.finalScorePct)
+        ? Math.max(0, Math.min(100, parsed.finalScorePct))
+        : null;
+      setProgress({
+        ...EMPTY_PROGRESS,
+        levels: cleanLevels,
+        correctByModule: numberMap(parsed.correctByModule),
+        lastReviewAt: stringMap(parsed.lastReviewAt),
+        level3At: stringMap(parsed.level3At),
+        diagnosticDone: parsed.diagnosticDone === true,
+        finalPassed: parsed.finalPassed === true,
+        finalScorePct: score,
+        finalMissed: missed,
+      });
       setImportMsg("State restored — welcome back.");
     } catch {
       setImportMsg("Couldn't parse that — paste the full exported block.");

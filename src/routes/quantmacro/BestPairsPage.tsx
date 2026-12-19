@@ -221,13 +221,22 @@ export function BestPairsPage() {
   const [logState, setLogState] = useState<Record<string, "busy" | "done" | "error">>({});
 
   /** Send one ticket to the trade journal (EdgeLog). */
+  // One stable key per ticket row, so two rows with the same pair do not
+  // share state and cannot log twice or block each other.
+  function tradeKey(p: BestPair): string {
+    const t = p.ticket;
+    return `${p.pair ?? ""}|${t?.entry ?? ""}|${t?.stop ?? ""}|${t?.target ?? ""}`;
+  }
+
   async function logTrade(p: BestPair) {
     const t = p.ticket;
     if (!t) return;
     const m = (p.pair ?? "").match(/^(Long|Short)\s+(.+)$/);
     if (!m) return;
     const [base, quote] = m[2].split("/");
-    const key = p.pair ?? "";
+    const key = tradeKey(p);
+    // Block a second save while one is in flight or after it succeeded.
+    if (logState[key] === "busy" || logState[key] === "done") return;
     setLogState((s) => ({ ...s, [key]: "busy" }));
     try {
       const res = await fetch("/api/edgelog/trades", {
@@ -505,7 +514,7 @@ export function BestPairsPage() {
           </p>
           <p className="text-[10px] text-muted-foreground leading-relaxed">
             The older feature tests were re-run with the fixed p-value. Their
-            edge flag is not stable: 4 edges in July, 41 today. The top rows are
+            edge flag is not stable: 4 edges in one run, 41 in a later run. The top rows are
             all "Seasonality", with a Sharpe near 2.5 but a 45% win rate and
             0.4% a year. Those numbers cannot all be true — the Sharpe is
             inflated by the many days when that rule holds no position. Do not
@@ -782,27 +791,27 @@ export function BestPairsPage() {
                     <button
                       onClick={() => logTrade(p)}
                       disabled={
-                        logState[p.pair ?? ""] === "busy" ||
-                        logState[p.pair ?? ""] === "done"
+                        logState[tradeKey(p)] === "busy" ||
+                        logState[tradeKey(p)] === "done"
                       }
                       className={cn(
                         "text-[10px] uppercase tracking-wider border px-2 py-1 transition-colors",
-                        logState[p.pair ?? ""] === "done"
+                        logState[tradeKey(p)] === "done"
                           ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400"
-                          : logState[p.pair ?? ""] === "error"
+                          : logState[tradeKey(p)] === "error"
                             ? "border-red-500/40 text-red-700 dark:text-red-400"
                             : "border-border text-muted-foreground hover:text-foreground hover:border-foreground",
                       )}
                     >
-                      {logState[p.pair ?? ""] === "busy"
+                      {logState[tradeKey(p)] === "busy"
                         ? "Saving..."
-                        : logState[p.pair ?? ""] === "done"
+                        : logState[tradeKey(p)] === "done"
                           ? "In journal"
-                          : logState[p.pair ?? ""] === "error"
+                          : logState[tradeKey(p)] === "error"
                             ? "Not saved \u00b7 retry"
                             : "Log this trade"}
                     </button>
-                    {logState[p.pair ?? ""] === "error" && (
+                    {logState[tradeKey(p)] === "error" && (
                       <span className="text-[10px] text-muted-foreground">
                         Sign in as admin to save.
                       </span>
