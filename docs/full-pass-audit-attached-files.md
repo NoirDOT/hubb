@@ -115,7 +115,8 @@ numbers, the missing files (PDF, HTML, 5 dashboards) and a corrected link count.
 - Several X posts exist in the files as headline only (images not saved): @ridajarid2 CPI
   and macro manuals, @Seb_TFX masterclass, @lodestarmacro 7-image guide, @GoshawkTrades,
   @0xPerps_, @ConsciousRide, @51bodila, @thegreatola, @SmallwoodAl_. Do not claim to have
-  read their image slides.
+  read their image slides. Follow-up 19 Dec 2026: those slides were pulled with the
+  public X mirror and read; see `docs/x-image-slides-extracted.md`.
 - `jfsrev.substack.com` URL is malformed (merged with "Google for Developers"); the paid
   guide text it refers to is saved in `the rest AI, TRADING.txt` 5556-6740.
 - The `Seb_TFX` URL line has a broken tail (`…github.com/daviddme/capitol-alpha-ter`);
