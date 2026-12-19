@@ -47,6 +47,9 @@ export function WeekendReviewPage() {
   //    "Read your week's Process Journals, pick up repeated words and hesitation,
   //     and surface the beliefs behind the thoughts."
   const load = useCallback(async () => {
+    const weekStart = new Date();
+    weekStart.setUTCHours(0, 0, 0, 0);
+    weekStart.setUTCDate(weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7));
     try {
       // Same numbers as the bot's `weekend` message and the card below:
       // this week (Monday to Sunday), trades counted by open time.
@@ -70,9 +73,6 @@ export function WeekendReviewPage() {
       // Load this week's saved answers, so the form does not start blank.
       if (rvRes.ok) {
         const d = await rvRes.json();
-        const weekStart = new Date();
-        weekStart.setUTCHours(0, 0, 0, 0);
-        weekStart.setUTCDate(weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7));
         const saved = (d.reviews || []).find(
           (r: any) => new Date(r.weekOf).getTime() === weekStart.getTime()
         );
@@ -93,7 +93,9 @@ export function WeekendReviewPage() {
       }
       if (dmRes.ok) {
         const d = await dmRes.json();
-        setDemons((d.demons || []).filter((dm: any) => dm.count > 0));
+        setDemons((d.demons || []).filter((dm: any) =>
+          dm.count > 0 && dm.lastSeen && new Date(dm.lastSeen).getTime() >= weekStart.getTime()
+        ));
       }
     } catch {
       // graceful — stats stay at 0
@@ -137,7 +139,12 @@ export function WeekendReviewPage() {
         if (typeof window !== "undefined") {
           window.dispatchEvent(new Event("weekend-review-saved"));
         }
+      } else {
+        const j = await res.json().catch(() => ({}));
+        toast({ title: "Not saved", description: j?.error || `HTTP ${res.status}`, variant: "destructive", duration: 4000 });
       }
+    } catch (e) {
+      toast({ title: "Not saved", description: e instanceof Error ? e.message : "Network error", variant: "destructive", duration: 4000 });
     } finally {
       setSubmitting(false);
     }

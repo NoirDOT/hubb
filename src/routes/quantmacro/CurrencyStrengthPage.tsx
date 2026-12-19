@@ -140,13 +140,22 @@ export function CurrencyStrengthPage() {
 
   const ranked = useMemo(() => {
     if (!data) return [];
-    const composite = data.composite as unknown as Record<string, number>;
-    const attribution = data.attribution as unknown as Record<string, PillarAttribution>;
-    const entries = Object.entries(composite).map(([ccy, score]) => ({
-      ccy,
-      score,
-      attribution: attribution[ccy],
-    }));
+    const composite = (data.composite ?? {}) as unknown as Record<string, number>;
+    const attribution = (data.attribution ?? {}) as unknown as Record<string, Record<string, number> | undefined>;
+    const entries = Object.entries(composite).map(([ccy, rawScore]) => {
+      const score = Number.isFinite(Number(rawScore)) ? Number(rawScore) : 0;
+      const rawAttr = attribution[ccy] ?? {};
+      return {
+        ccy,
+        score,
+        attribution: {
+          Monetary: Number(rawAttr.Monetary) || 0,
+          Inflation: Number(rawAttr.Inflation) || 0,
+          Growth: Number(rawAttr.Growth) || 0,
+          Sentiment: Number(rawAttr.Sentiment) || 0,
+        } as unknown as PillarAttribution,
+      };
+    });
     return entries.sort((a, b) => b.score - a.score);
   }, [data]);
 

@@ -44,7 +44,11 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
   try {
    const r = await fetch("/api/edgelog/playbooks");
    const j = await r.json();
+   if (!r.ok || !Array.isArray(j)) throw new Error(j?.error || `HTTP ${r.status}`);
    setPlaybooks(j);
+  } catch (e) {
+   setPlaybooks([]);
+   toast({ title: "Could not load playbooks", description: e instanceof Error ? e.message : "Server error", variant: "destructive" });
   } finally {
    setLoading(false);
   }
@@ -59,13 +63,16 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
    });
-   if (r.ok) {
+     if (r.ok) {
     toast({ title: "Playbook created", duration: 2000 });
     setShowCreate(false);
     load();
+   } else {
+    const j = await r.json().catch(() => ({}));
+    toast({ title: "Playbook not created", description: j?.error || `HTTP ${r.status}`, variant: "destructive" });
    }
   } catch (e) {
-   toast({ title: "Error", variant: "destructive" });
+   toast({ title: "Error", description: e instanceof Error ? e.message : "Network error", variant: "destructive" });
   }
  };
 
@@ -111,11 +118,16 @@ export function PlaybooksPage({ onNavigate = () => {} }: { onNavigate?: (p: any)
  const handleDelete = async (id: string) => {
   if (!confirm("Delete this playbook? Trades tagged to it will keep their setup field.")) return;
   try {
-   await fetch(`/api/edgelog/playbooks?id=${id}`, { method: "DELETE" });
+   const r = await fetch(`/api/edgelog/playbooks?id=${id}`, { method: "DELETE" });
+   if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j?.error || `HTTP ${r.status}`);
+   }
    toast({ title: "Deleted", duration: 2000 });
+   setSelected((s) => (s && s.id === id ? null : s));
    load();
   } catch (e) {
-   toast({ title: "Error", variant: "destructive" });
+   toast({ title: "Playbook not deleted", description: e instanceof Error ? e.message : "Server error", variant: "destructive" });
   }
  };
 

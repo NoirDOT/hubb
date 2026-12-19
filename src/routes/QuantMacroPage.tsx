@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RefreshBadge } from "@/components/layout/RefreshBadge";
+import { useMacroData } from "@/lib/quant-macro/use-macro-data";
 
 const PageFallback = (
   <div className="flex h-[50vh] w-full items-center justify-center">
@@ -74,14 +75,14 @@ interface QuantMacroPageProps {
 export function QuantMacroPage({ section }: QuantMacroPageProps) {
   const qc = getQueryClient();
 
-  // Track when the workspace was last loaded — shown in the header as
-  // "updated Xm ago" via the RefreshBadge component.
-  const [lastUpdated, setLastUpdated] = useState<string>(() =>
-    new Date().toISOString()
-  );
-  useEffect(() => {
-    setLastUpdated(new Date().toISOString());
-  }, [section]);
+  // Show the macro snapshot's own time, not the time this section opened.
+  const { data: macroData } = useMacroData();
+  const lastUpdated = (() => {
+    const raw = (macroData as any)?._generatedAt || (macroData as any)?.timestamp;
+    if (!raw) return null;
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? null : d.toISOString();
+  })();
 
   const sectionLabel = SECTION_LABELS[section] ?? "Quant Macro";
 

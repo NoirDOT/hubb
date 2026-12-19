@@ -19,25 +19,38 @@ function scoreClass(v: number) {
 }
 
 function fmt(v: number, digits = 2) {
-  if (v === 0) return "0";
-  return v >= 0 ? `+${v.toFixed(digits)}` : v.toFixed(digits);
+  const n = Number.isFinite(Number(v)) ? Number(v) : 0;
+  if (n === 0) return "0";
+  return n >= 0 ? `+${n.toFixed(digits)}` : n.toFixed(digits);
 }
 
-function isUsdEmpty(c: CotDetail) {
+const EMPTY_COT: CotDetail = {
+  net_long_k: 0,
+  lev_l: 0,
+  lev_s: 0,
+  net_pct: 0,
+  cot_score: 0,
+  percentile: 0,
+  crowded: false,
+} as CotDetail;
+
+function isUsdEmpty(c?: Partial<CotDetail> | null) {
+  if (!c) return true;
   return (
-    c.net_long_k === 0 &&
-    c.lev_l === 0 &&
-    c.lev_s === 0 &&
-    c.net_pct === 0 &&
-    c.cot_score === 0
+    (c.net_long_k ?? 0) === 0 &&
+    (c.lev_l ?? 0) === 0 &&
+    (c.lev_s ?? 0) === 0 &&
+    (c.net_pct ?? 0) === 0 &&
+    (c.cot_score ?? 0) === 0
   );
 }
 
 /** Check if all COT details are zero (data unavailable) */
-function isCotDataUnavailable(cot: Record<string, CotDetail>): boolean {
-  return Object.values(cot).every(
-    (c) => c.net_long_k === 0 && c.lev_l === 0 && c.lev_s === 0 && c.net_pct === 0 && c.cot_score === 0,
-  );
+function isCotDataUnavailable(cot?: Record<string, CotDetail> | null): boolean {
+  if (!cot || typeof cot !== "object") return true;
+  const list = Object.values(cot);
+  if (list.length === 0) return true;
+  return list.every((c) => isUsdEmpty(c));
 }
 
 /** Map COT source to display label */
@@ -106,8 +119,8 @@ export function CotPage() {
   const rows = useMemo(() => {
     if (!data) return [];
     const entries = Object.entries(data.cot ?? {})
-      .filter(([ccy, c]) => !(ccy === "USD" && isUsdEmpty(c)))
-      .map(([ccy, c]) => ({ ccy, ...c }));
+      .filter(([ccy, c]) => !!c && !(ccy === "USD" && isUsdEmpty(c)))
+      .map(([ccy, c]) => ({ ccy, ...EMPTY_COT, ...c }));
     return entries.sort((a, b) => (b.cot_score ?? 0) - (a.cot_score ?? 0));
   }, [data]);
 
@@ -191,7 +204,7 @@ export function CotPage() {
       </div>
 
       {/* COT CSV upload panel + staleness banner */}
-      <CotUploadPanel />
+      <CotUploadPanel onUploaded={() => refetch()} />
       {/* Crowded-position warning (Lodestar rule 14) */}
       <div className="border border-border bg-card p-3 mb-4 text-xs text-muted-foreground leading-relaxed">
         <span className="text-foreground font-medium">Crowded positions:</span> crowded longs can fail on good news. Crowded shorts can fail on bad news. Thin liquidity around holidays and session gaps brings sharp spikes. COT data is published with a delay, so use it as context, not as an entry trigger.

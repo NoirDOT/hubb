@@ -123,7 +123,7 @@ export function EconomicDataPage() {
     );
   }
 
-  const economic = data.economic_data as any;
+  const economic = (data.economic_data ?? {}) as any;
 
   return (
     <div className="p-6 max-w-5xl">
@@ -145,6 +145,8 @@ export function EconomicDataPage() {
           const ed = economic?.[ccy];
           const fieldAsOf = data?.data_quality?.field_asof?.[ccy];
           if (!ed) return null;
+          const indicators = (ed.indicators ?? {}) as Record<string, { current: number | null; unit: string }>;
+          const composite = Number.isFinite(Number(ed.composite)) ? Number(ed.composite) : 0;
           return (
             <div
               key={ccy}
@@ -157,9 +159,9 @@ export function EconomicDataPage() {
                   </h3>
                   <span className="font-tabular text-xs text-muted-foreground">
                     composite{" "}
-                    <span className={compositeColor(ed.composite)}>
-                      {ed.composite > 0 ? "+" : ""}
-                      {ed.composite.toFixed(3)}
+                    <span className={compositeColor(composite)}>
+                      {composite > 0 ? "+" : ""}
+                      {composite.toFixed(3)}
                     </span>
                   </span>
                 </div>
@@ -175,7 +177,7 @@ export function EconomicDataPage() {
 
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                 {INDICATOR_KEYS.map((key) => {
-                  const ind = ed.indicators[key];
+                  const ind = indicators[key] ?? { current: null, unit: "" };
                   return (
                     <div key={key} className="min-w-0">
                       <p className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">
@@ -250,7 +252,7 @@ export function EconomicDataPage() {
                   {ccy}
                 </div>
                 {INDICATOR_KEYS.map((k) => {
-                  const ind = ed.indicators[k];
+                  const ind = ((ed.indicators ?? {}) as Record<string, { current: number | null; unit: string }>)[k] ?? { current: null, unit: "" };
                   return (
                     <div
                       key={k}

@@ -25,17 +25,18 @@ export function SentimentPanel() {
   const [envStatus, setEnvStatus] = useState<AlpacaEnvStatus | null>(null);
 
   // On mount, check whether the backend has ALPACA_API_KEY / ALPACA_API_SECRET
-  // set in .env. The backend news API uses the env vars as a fallback when no
-  // body credentials are passed, so when envSet===true the panel is effectively
-  // connected even if the user hasn't typed keys into the Data Source panel.
+  // set in .env. The real check is the env audit route.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/datasource/alpaca/env-status', { cache: 'no-store' });
+        const res = await fetch('/api/quant-macro/env-audit', { cache: 'no-store' });
         if (res.ok) {
-          const json = (await res.json()) as AlpacaEnvStatus;
-          if (!cancelled) setEnvStatus(json);
+          const json = await res.json();
+          const keys: Array<{ envVar: string; status: string; present: boolean }> = Array.isArray(json?.keys) ? json.keys : [];
+          const keyOk = keys.some((k) => k.envVar === 'ALPACA_API_KEY' && k.present && k.status === 'ok');
+          const secretOk = keys.some((k) => k.envVar === 'ALPACA_API_SECRET' && k.present && k.status === 'ok');
+          if (!cancelled) setEnvStatus({ envSet: keyOk && secretOk, hasKey: keyOk, hasSecret: secretOk, source: 'env' });
         }
       } catch {
         // Status check is informational — leave envStatus null on failure.

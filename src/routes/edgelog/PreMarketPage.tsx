@@ -62,7 +62,10 @@ export function PreMarketPage() {
       if (newsRes?.calendar) {
         const today = new Date().toISOString().slice(0, 10);
         const highImpact = (newsRes.calendar as NewsItem[]).filter(
-          (c) => c.impact === "High" || c.impact === "Medium"
+          (c: any) => {
+            const imp = String(c.impact ?? c.importance ?? "").toLowerCase();
+            return imp === "high" || imp === "medium";
+          }
         );
         setNews(highImpact.slice(0, 8));
       }

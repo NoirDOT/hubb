@@ -155,11 +155,21 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
     const params = buildParams(filters, page);
     const r = await fetch(`/api/edgelog/trades?${params}`);
     const j = await r.json();
+    if (!r.ok || !Array.isArray(j?.trades)) {
+      setTrades([]);
+      setTotal(0);
+      setPages(1);
+      toast({ title: "Could not load trades", description: j?.error || `HTTP ${r.status}`, variant: "destructive" });
+      return;
+    }
     setTrades(j.trades);
     setTotal(j.total);
     setPages(j.pages);
    } catch (e) {
-    console.error(e);
+    setTrades([]);
+    setTotal(0);
+    setPages(1);
+    toast({ title: "Could not load trades", description: e instanceof Error ? e.message : "Network error", variant: "destructive" });
    } finally {
     setLoading(false);
    }
@@ -225,9 +235,11 @@ export function TradeLogPage({ onReplayTrade }: { onReplayTrade?: (tradeId?: str
    const params = buildParams(filters, 1);
    const refresh = await fetch(`/api/edgelog/trades?${params}`);
    const refreshJ = await refresh.json();
-   setTrades(refreshJ.trades);
-   setTotal(refreshJ.total);
-   setPages(refreshJ.pages);
+   if (refresh.ok && Array.isArray(refreshJ?.trades)) {
+    setTrades(refreshJ.trades);
+    setTotal(refreshJ.total);
+    setPages(refreshJ.pages);
+   }
    const r2 = await fetch("/api/edgelog/analytics?days=0");
    const j2 = await r2.json();
    if (j2.bySymbol) {

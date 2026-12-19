@@ -28,7 +28,8 @@ interface PreviewRow {
 
 export function ImportPage() {
   const [csvContent, setCsvContent] = useState("");
-  const [mode, setMode] = useState<"merge" | "replace">("replace");
+  // Merge is the safe default: a misclick must not delete saved trades.
+  const [mode, setMode] = useState<"merge" | "replace">("merge");
   // Account label stamped on every imported trade (e.g. "Prop 2500").
   // Empty means the main account. Trades can later be filtered by it on
   // the Trade Log page, and the size for this account is set on the
@@ -508,7 +509,7 @@ export function ImportPage() {
                     Replace All
                   </div>
                   <div className="text-[10px] text-[var(--text-3)]">
-                    Delete all + import fresh
+                    Delete this account&apos;s trades + import fresh
                   </div>
                 </button>
               </div>

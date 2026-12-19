@@ -52,8 +52,9 @@ export function CalendarPage() {
   const loading = macroLoading && !data;
   const error = macroError != null;
 
-  const events = data?.calendar ?? [];
-  const todayDate = (data?.timestamp ?? "").slice(0, 10);
+  const events = Array.isArray(data?.calendar) ? data!.calendar : [];
+  // Compare with the real UTC date, not the snapshot date.
+  const todayDate = new Date().toISOString().slice(0, 10);
 
   const filtered = useMemo(() => {
     if (filter === "all") return events;

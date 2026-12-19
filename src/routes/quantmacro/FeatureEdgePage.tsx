@@ -224,14 +224,37 @@ export function FeatureEdgePage() {
           <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Quant Macro</p>
           <h1 className="font-serif text-2xl md:text-3xl text-foreground">Feature Edge Backtest</h1>
         </div>
+        {toast && (
+          <div
+            role="status"
+            className={cn(
+              "mb-4 px-4 py-3 border text-sm flex items-start gap-2",
+              toast.kind === "success" &&
+                "border-emerald-500/40 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300",
+              toast.kind === "error" &&
+                "border-rose-500/40 bg-rose-500/5 text-rose-700 dark:text-rose-300",
+              toast.kind === "info" &&
+                "border-amber-500/40 bg-amber-500/5 text-amber-700 dark:text-amber-300"
+            )}
+          >
+            <span className="flex-1">{toast.message}</span>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setToast(null)}
+              className="text-xs uppercase tracking-wider hover:opacity-70"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         <Card>
           <CardHeader>
             <CardTitle>No data yet</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground space-y-3">
             <p>
-              No feature-edge backtest results are available. The feature-edge
-              API returned no rows (HTTP 404).
+              No feature-edge backtest results are stored yet.
             </p>
             <p>
               Click below to run the edge backtest and populate this page.

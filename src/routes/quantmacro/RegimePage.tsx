@@ -321,11 +321,14 @@ export function RegimePage() {
   }
 
   // ── Render-time derived values (only computed when data is non-null) ──────
-  const regime = data.regime as Regime;
-  const riskSentiment = data.risk_sentiment as RiskSentiment;
-  const regimeStyle = regimeStyles[regime.regime_label as string];
-  const bullishFactorsRows = riskSentiment.bullish_factors ?? [];
-  const bearishFactorRows = riskSentiment.bearish_factors ?? [];
+  const regime = (data.regime ?? {}) as Regime;
+  const riskSentiment = (data.risk_sentiment ?? {}) as RiskSentiment;
+  const regimeStyle = regimeStyles[String(regime.regime_label ?? "")] ?? regimeStyles.NEUTRAL;
+  const bullishFactorsRows = Array.isArray(riskSentiment.bullish_factors) ? riskSentiment.bullish_factors : [];
+  const bearishFactorRows = Array.isArray(riskSentiment.bearish_factors) ? riskSentiment.bearish_factors : [];
+  const fgRaw = (riskSentiment.fear_greed as any)?.value;
+  const fgValue = typeof fgRaw === "number" && Number.isFinite(fgRaw) ? fgRaw : null;
+  const fgLabel = String((riskSentiment.fear_greed as any)?.label ?? "");
 
   return (
     <div className="p-6 max-w-5xl">
@@ -436,10 +439,11 @@ export function RegimePage() {
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">
               Fear &amp; Greed
             </p>
-            <FearGreedGauge
-              value={(riskSentiment.fear_greed as any)?.value}
-              label={(riskSentiment.fear_greed as any)?.label}
-            />
+            {fgValue != null ? (
+              <FearGreedGauge value={fgValue} label={fgLabel} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Fear &amp; Greed is not in this snapshot.</p>
+            )}
           </div>
           <div className="md:w-1/2 md:border-l md:border-border md:pl-6">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-3">

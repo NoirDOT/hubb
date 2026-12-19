@@ -20,7 +20,7 @@ const biasBg: Record<string, string> = {
 };
 
 function rateChangeColor(change: string): string {
-  const m = change.match(/([+-]?\d+(?:\.\d+)?)([a-z%]*)/i);
+  const m = String(change ?? "").match(/([+-]?\d+(?:\.\d+)?)([a-z%]*)/i);
   if (!m) return "text-muted-foreground";
   const sign = change.trim().startsWith("+")
     ? "up"
@@ -95,7 +95,7 @@ export function CentralBanksPage() {
     );
   }
 
-  const banks = data.central_banks ?? [];
+  const banks = Array.isArray(data.central_banks) ? data.central_banks : [];
   const hawkish = banks.filter((b) => b.bias === "HAWKISH").length;
   const neutral = banks.filter((b) => b.bias === "NEUTRAL").length;
   const dovish = banks.filter((b) => b.bias === "DOVISH").length;
@@ -199,7 +199,7 @@ export function CentralBanksPage() {
               <span
                 className={cn(
                   "font-tabular text-xs",
-                  rateChangeColor(b.rate_change as unknown as string),
+                  rateChangeColor(String(b.rate_change ?? "")),
                 )}
               >
                 {b.rate_change} · 3M

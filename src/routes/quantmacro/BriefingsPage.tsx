@@ -121,8 +121,9 @@ function changeIcon(change: string) {
   if (n < 0) return <ArrowDown size={11} />;
   return <Minus size={11} />;
 }
+// The API stores confidence on a 0–100 scale. Clamp it to that range.
 function confidenceBar(conf: number): { pct: number; color: string } {
-  const pct = Math.max(0, Math.min(100, conf * 100));
+  const pct = Math.max(0, Math.min(100, Number.isFinite(conf) ? conf : 0));
   const color = pct >= 70 ? "var(--stem)" : pct >= 40 ? "var(--copper)" : "var(--loss)";
   return { pct, color };
 }
@@ -177,9 +178,14 @@ export function BriefingsPage() {
     } finally { setGenerating(false); }
   }, [generating, lens, question, qc, toast]);
 
-  const items = listQ.data?.items ?? [];
+  const items = Array.isArray(listQ.data?.items) ? listQ.data!.items : [];
   const briefing = detailQ.data;
   const isLoading = detailQ.isLoading || (listQ.isLoading && !effectiveId);
+  const loadError = listQ.isError
+    ? (listQ.error instanceof Error ? listQ.error.message : "Could not load briefings")
+    : detailQ.isError && effectiveId
+      ? (detailQ.error instanceof Error ? detailQ.error.message : "Could not load this briefing")
+      : null;
 
   return (
     <div className="px-3 sm:px-4 lg:px-6 pt-6 pb-16 max-w-[1400px] mx-auto">
@@ -240,8 +246,22 @@ export function BriefingsPage() {
         </div>
       )}
 
+      {/* Load error — keep this separate from the empty state */}
+      {!isLoading && loadError && (
+        <div className="border border-red-500/40 bg-red-500/5 rounded-lg p-6 text-center mb-5">
+          <h3 className="pepy-heading-md m-0">Could not load briefings</h3>
+          <p className="pepy-body-serif m-0 mt-1 text-[var(--ink-2)]">{loadError}</p>
+          <button
+            onClick={() => { listQ.refetch(); if (effectiveId) detailQ.refetch(); }}
+            className="mt-3 text-xs border border-[var(--rule)] px-3 py-1.5 hover:border-[var(--ink-2)]"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
       {/* Empty state */}
-      {!isLoading && !briefing && (
+      {!isLoading && !briefing && !loadError && (
         <div className="border border-dashed border-[var(--rule)] rounded-lg py-16 flex flex-col items-center gap-3 text-center">
           <Brain size={32} className="text-[var(--ink-2)]" />
           <h3 className="pepy-heading-md m-0">No briefings yet</h3>
@@ -297,21 +317,21 @@ export function BriefingsPage() {
               </div>
               {/* Drivers + shift triggers + narrative — in a grid BELOW the regime word with clear separation */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {briefing.regime.drivers.length > 0 && (
+                {(briefing.regime.drivers ?? []).length > 0 && (
                   <div>
                     <span className="pepy-label">DRIVERS</span>
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                      {briefing.regime.drivers.map((d, i) => (
+                      {(briefing.regime.drivers ?? []).map((d, i) => (
                         <span key={i} className="pepy-tag-green">{d}</span>
                       ))}
                     </div>
                   </div>
                 )}
-                {briefing.regime.shiftTriggers.length > 0 && (
+                {(briefing.regime.shiftTriggers ?? []).length > 0 && (
                   <div>
                     <span className="pepy-label">WHAT WOULD FLIP THE REGIME</span>
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                      {briefing.regime.shiftTriggers.map((t, i) => (
+                      {(briefing.regime.shiftTriggers ?? []).map((t, i) => (
                         <span key={i} className="pepy-tag-orange">{t}</span>
                       ))}
                     </div>
@@ -382,11 +402,11 @@ export function BriefingsPage() {
                         <span className="pepy-label tabular-nums" style={{ color }}>{pct.toFixed(0)}%</span>
                       </div>
                       <p className="pepy-body-serif m-0 text-sm">{p.description}</p>
-                      {p.evidence.length > 0 && (
+                      {(p.evidence ?? []).length > 0 && (
                         <div className="mt-2">
                           <span className="pepy-label">EVIDENCE</span>
                           <ul className="m-0 mt-1 pl-4 space-y-0.5">
-                            {p.evidence.map((e, j) => <li key={j} className="text-xs font-serif text-[var(--ink-2)] list-disc">{e}</li>)}
+                            {(p.evidence ?? []).map((e, j) => <li key={j} className="text-xs font-serif text-[var(--ink-2)] list-disc">{e}</li>)}
                           </ul>
                         </div>
                       )}
@@ -408,7 +428,7 @@ export function BriefingsPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {briefing.setups.map((s, i) => {
                   const isLong = s.direction === "LONG";
-                  const { pct, color } = confidenceBar(s.confidence / 100);
+                  const { pct, color } = confidenceBar(s.confidence);
                   return (
                     <div key={i} className="border border-[var(--rule)] rounded-lg p-4 bg-[var(--paper)]">
                       <div className="flex items-center justify-between mb-2">
@@ -423,9 +443,9 @@ export function BriefingsPage() {
                         <span className="pepy-label">{s.timeHorizon}</span>
                         <span className="pepy-label tabular-nums" style={{ color }}>{pct.toFixed(0)}% conf</span>
                       </div>
-                      {s.riskFlags.length > 0 && (
+                      {(s.riskFlags ?? []).length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-2">
-                          {s.riskFlags.map((r, j) => <span key={j} className="pepy-tag-orange"><AlertTriangle size={9} />{r}</span>)}
+                          {(s.riskFlags ?? []).map((r, j) => <span key={j} className="pepy-tag-orange"><AlertTriangle size={9} />{r}</span>)}
                         </div>
                       )}
                     </div>
@@ -494,7 +514,7 @@ export function BriefingsPage() {
           {briefing.id && <FollowUpQuestion briefingId={briefing.id} />}
 
           {/* Pipeline passes */}
-          {briefing.passes && briefing.passes.length > 0 && (
+          {Array.isArray(briefing.passes) && briefing.passes.length > 0 && (
             <div className="border border-[var(--rule)] rounded-lg overflow-hidden bg-[var(--paper)]">
               <div className="flex items-center gap-2 px-4 py-2.5 border-b border-[var(--rule)] bg-[var(--paper-2)]">
                 <Cpu size={14} className="text-[var(--accent)]" />

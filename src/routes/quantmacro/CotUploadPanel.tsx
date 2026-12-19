@@ -31,7 +31,7 @@ interface CotStatus {
 const CFTC_DOWNLOAD_URL =
   "https://www.cftc.gov/MarketReports/CommitmentsofTraders/HistoricalCompressed/index.htm";
 
-export function CotUploadPanel() {
+export function CotUploadPanel({ onUploaded }: { onUploaded?: () => void } = {}) {
   const [status, setStatus] = useState<CotStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -80,13 +80,14 @@ export function CotUploadPanel() {
           `✓ Uploaded ${file.name} — ${json.records} records, last date ${json.lastDate}.`,
         );
         await loadStatus();
+        onUploaded?.();
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         setUploading(false);
       }
     },
-    [loadStatus],
+    [loadStatus, onUploaded],
   );
 
   const handleDrop = useCallback(

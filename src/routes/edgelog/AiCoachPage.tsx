@@ -55,7 +55,7 @@ export function AiCoachPage() {
    try {
     const r = await fetch("/api/edgelog/ai-coach");
     const j = await r.json();
-    setSessions(j);
+    if (r.ok && Array.isArray(j)) setSessions(j);
    } catch (e) {}
   })();
  }, []);
@@ -91,7 +91,7 @@ export function AiCoachPage() {
     // Refresh sessions
     const r2 = await fetch("/api/edgelog/ai-coach");
     const j2 = await r2.json();
-    setSessions(j2);
+    if (r2.ok && Array.isArray(j2)) setSessions(j2);
    }
   } catch (e: unknown) {
    setCurrentAnswer((e instanceof Error ? e.message : String(e)) || "Failed to reach AI coach. Check your connection and try again.");

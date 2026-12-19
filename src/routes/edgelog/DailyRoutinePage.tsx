@@ -66,7 +66,21 @@ const NEVER_DO = [
 
 const STORAGE_KEY = "edgelog-daily-routine";
 
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function impactOf(item: any): string {
+  return String(item?.impact ?? item?.importance ?? "").toLowerCase();
+}
+
+function readyScoreOf(sleep: number, stress: number, clarity: number): number {
+  const calm = 6 - stress;
+  return Math.round(((sleep + calm + clarity) / 15) * 5);
+}
+
 export function DailyRoutinePage() {
+  const storageKey = `${STORAGE_KEY}-${todayKey()}`;
   const [readiness, setReadiness] = useState({ sleep: 3, stress: 3, clarity: 3 });
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState<string | null>("readiness");
@@ -84,7 +98,7 @@ export function DailyRoutinePage() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         const d = JSON.parse(saved);
         if (d.readiness) setReadiness(d.readiness);
@@ -94,20 +108,26 @@ export function DailyRoutinePage() {
         if (d.levels) setLevels(d.levels);
         if (d.session) setSession(d.session);
         if (d.gamePlan) setGamePlan(d.gamePlan);
+        if (typeof d.maxTrades === "number") setMaxTrades(d.maxTrades);
+        if (typeof d.riskPerTrade === "number") setRiskPerTrade(d.riskPerTrade);
+        if (typeof d.maxDailyRisk === "number") setMaxDailyRisk(d.maxDailyRisk);
       }
     } catch {}
     // Fetch today's high-impact news from Quant Macro
     fetch("/api/quant-macro/macro-data").then(r => r.json()).then(d => {
       if (d?.calendar) {
-        const hi = (d.calendar as any[]).filter(c => c.impact === "High" || c.impact === "Medium");
+        const hi = (d.calendar as any[]).filter(c => {
+          const imp = impactOf(c);
+          return imp === "high" || imp === "medium";
+        });
         setNews(hi.slice(0, 8));
       }
     }).catch(() => {});
-  }, []);
+  }, [storageKey]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ readiness, checks, activePairs, bias, levels, session, gamePlan }));
-  }, [readiness, checks, activePairs, bias, levels, session, gamePlan]);
+    localStorage.setItem(storageKey, JSON.stringify({ readiness, checks, activePairs, bias, levels, session, gamePlan, maxTrades, riskPerTrade, maxDailyRisk }));
+  }, [storageKey, readiness, checks, activePairs, bias, levels, session, gamePlan, maxTrades, riskPerTrade, maxDailyRisk]);
 
   // Load today's saved routine from the database (pre-market row). A fresh
   // save wins; this only fills the page when it is opened. localStorage stays
@@ -123,6 +143,16 @@ export function DailyRoutinePage() {
           if (row.levelsJson) setLevels(JSON.parse(row.levelsJson));
           if (row.session) setSession(row.session);
           if (row.notes) setGamePlan(row.notes);
+          if (typeof row.maxTrades === "number") setMaxTrades(row.maxTrades);
+          if (typeof row.riskPerTrade === "number") setRiskPerTrade(row.riskPerTrade);
+          if (typeof row.maxDailyRisk === "number") setMaxDailyRisk(row.maxDailyRisk);
+          if (typeof row.readinessScore === "number") {
+            setReadiness((prev) => {
+              const hasLocal = !!localStorage.getItem(storageKey);
+              if (hasLocal) return prev;
+              return { sleep: row.readinessScore, stress: 3, clarity: row.readinessScore };
+            });
+          }
           if (row.checksJson) setChecks((prev) => ({ ...JSON.parse(row.checksJson), ...prev }));
           if (row.preReleaseJson) {
             const pr = JSON.parse(row.preReleaseJson);
@@ -163,12 +193,23 @@ export function DailyRoutinePage() {
       const preRelease = Object.fromEntries(
         PRE_RELEASE_CHECKS.map((_, i) => [`r${i}`, !!checks[`r${i}`]])
       );
-      await fetch("/api/edgelog/pre-market", {
+      const res = await fetch("/api/edgelog/pre-market", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bias, levels, news, session, maxTrades, riskPerTrade, maxDailyRisk, notes: gamePlan, preRelease, checks }),
+        body: JSON.stringify({
+          bias, levels, news, session, maxTrades, riskPerTrade, maxDailyRisk, notes: gamePlan,
+          preRelease, checks, readiness,
+          readinessScore: readyScoreOf(readiness.sleep, readiness.stress, readiness.clarity),
+        }),
       });
+      if (!res.ok) {
+        toast({ title: "Not saved", description: `Server error (HTTP ${res.status})`, variant: "destructive", duration: 4000 });
+        return;
+      }
       toast({ title: "Daily routine saved", duration: 2500 });
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("routine-saved"));
+    } catch (e) {
+      toast({ title: "Not saved", description: e instanceof Error ? e.message : "Network error", variant: "destructive", duration: 4000 });
     } finally {
       setSaving(false);
     }
@@ -291,7 +332,7 @@ export function DailyRoutinePage() {
               <div key={i} className="flex items-center gap-3 text-[11px] p-2 bg-[var(--bg-3)] border border-[var(--rule)]">
                 <span className="font-mono w-12 text-[var(--text-3)]">{n.time ?? "—"}</span>
                 <span className="font-bold w-10">{n.currency ?? "—"}</span>
-                <span className={cn("pill text-[9px]", n.impact === "High" ? "bg-[var(--red-soft)] text-[var(--red)]" : "bg-[var(--gold-soft)] text-[var(--gold)]")}>{n.impact}</span>
+                <span className={cn("pill text-[9px] capitalize", impactOf(n) === "high" ? "bg-[var(--red-soft)] text-[var(--red)]" : "bg-[var(--gold-soft)] text-[var(--gold)]")}>{impactOf(n) || "—"}</span>
                 <span className="flex-1 font-serif text-[var(--text-2)]">{n.event}</span>
               </div>
             ))}
@@ -447,10 +488,15 @@ export default DailyRoutinePage;
 function TodayStrip() {
   const [t, setT] = useState<any>(null);
   useEffect(() => {
-    fetch("/api/edgelog/today")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setT(d))
-      .catch(() => {});
+    const load = () => {
+      fetch("/api/edgelog/today")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setT(d))
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener("routine-saved", load);
+    return () => window.removeEventListener("routine-saved", load);
   }, []);
   if (!t) return null;
 

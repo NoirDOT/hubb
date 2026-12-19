@@ -12,6 +12,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
+import { Button } from "@/components/ui/button";
 
 // BATCH-QMACRO: sample-data fallback removed — page now shows an empty-state
 // Card when the API returns no data instead of rendering fabricated sample data.
@@ -254,22 +255,52 @@ export function FeatureComboPage() {
           <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Quant Macro</p>
           <h1 className="font-serif text-2xl md:text-3xl text-foreground">Feature Combination Backtest</h1>
         </div>
+        {toast && (
+          <div
+            role="status"
+            className={cn(
+              "mb-4 px-4 py-3 border text-sm flex items-start gap-2",
+              toast.kind === "success" &&
+                "border-emerald-500/40 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300",
+              toast.kind === "error" &&
+                "border-rose-500/40 bg-rose-500/5 text-rose-700 dark:text-rose-300",
+              toast.kind === "info" &&
+                "border-amber-500/40 bg-amber-500/5 text-amber-700 dark:text-amber-300"
+            )}
+          >
+            <span className="flex-1">{toast.message}</span>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setToast(null)}
+              className="text-xs uppercase tracking-wider hover:opacity-70"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         <Card>
           <CardHeader>
             <CardTitle>No data yet</CardTitle>
           </CardHeader>
-          <CardContent className="text-sm text-muted-foreground space-y-2">
+          <CardContent className="text-sm text-muted-foreground space-y-3">
             <p>
-              No feature-combo backtest results are available. The feature-combo
-              API returned no rows (HTTP 404).
+              No feature-combo backtest results are stored yet.
+              Run the combo backtest to populate this page (it requires the
+              edge backtest to have run first).
             </p>
-            <p>
-              Run the combo backtest to populate this page:{" "}
-              <code className="font-serif text-foreground">
-                POST /api/quant-macro/run-combo
-              </code>{" "}
-              (requires the edge backtest to have run first).
-            </p>
+            <div className="pt-2">
+              <Button
+                type="button"
+                onClick={handleRunBacktest}
+                disabled={running}
+                className="inline-flex items-center gap-1.5"
+                aria-label="Run combo backtest"
+              >
+                {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                {running ? "Running backtest…" : "Run Combo Backtest"}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>

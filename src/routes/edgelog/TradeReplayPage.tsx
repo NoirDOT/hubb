@@ -58,6 +58,9 @@ const SPEEDS = [0.5, 1, 2, 4, 8];
 export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageProps) {
   const [tradeList, setTradeList] = useState<TradeListItem[]>([]);
   const [listLoading, setListLoading] = useState(true);
+  const [listLoadingMore, setListLoadingMore] = useState(false);
+  const [listPage, setListPage] = useState(1);
+  const [listPages, setListPages] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(initialTradeId ?? null);
   const [data, setData] = useState<PlaybackData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -114,18 +117,21 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
     }
   }, []);
 
-  // Load trade list
+  // Load trade list (page 1). Older pages load on demand.
   useEffect(() => {
     (async () => {
       setListLoading(true);
       try {
         // days=3650: the trades API defaults to a 30-day window, which hid
         // older trades from the replay library entirely.
-        const r = await fetch("/api/edgelog/trades?limit=200&status=closed&days=3650");
+        const r = await fetch("/api/edgelog/trades?limit=200&page=1&status=closed&days=3650");
         const j = await r.json();
-        setTradeList(j.trades || []);
-        if (!selectedId && j.trades?.length) {
-          setSelectedId(j.trades[0].id);
+        const rows = Array.isArray(j?.trades) ? j.trades : [];
+        setTradeList(rows);
+        setListPage(1);
+        setListPages(Number(j?.pages) || 1);
+        if (!selectedId && rows.length) {
+          setSelectedId(rows[0].id);
         }
       } catch (e) {
         console.error(e);
@@ -134,6 +140,29 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
       }
     })();
   }, []);
+
+  const loadMoreTrades = async () => {
+    if (listLoadingMore || listPage >= listPages) return;
+    setListLoadingMore(true);
+    try {
+      const next = listPage + 1;
+      const r = await fetch(`/api/edgelog/trades?limit=200&page=${next}&status=closed&days=3650`);
+      const j = await r.json();
+      const rows: TradeListItem[] = Array.isArray(j?.trades) ? j.trades : [];
+      if (r.ok && rows.length) {
+        setTradeList((prev) => {
+          const seen = new Set(prev.map((t) => t.id));
+          return [...prev, ...rows.filter((t) => !seen.has(t.id))];
+        });
+        setListPage(next);
+      }
+      if (Number(j?.pages)) setListPages(Number(j.pages));
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setListLoadingMore(false);
+    }
+  };
 
   // Load playback data when selectedId or timeframe changes
   useEffect(() => {
@@ -864,7 +893,7 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
           ) : filteredList.length === 0 ? (
             <div className="text-[12px] text-[var(--text-3)] px-2 py-1">No trades match.</div>
           ) : (
-            filteredList.slice(0, 50).map((t) => {
+            filteredList.map((t) => {
               const isWin = (t.netProfit ?? 0) >= 0;
               const isSelected = t.id === selectedId;
               return (
@@ -887,6 +916,15 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                 </button>
               );
             })
+          )}
+          {!listLoading && listPage < listPages && (
+            <button
+              onClick={loadMoreTrades}
+              disabled={listLoadingMore}
+              className="shrink-0 px-3 py-2 border border-[var(--rule)] bg-[var(--bg-2)] text-[11px] font-serif text-[var(--text-2)] hover:border-[var(--green)] disabled:opacity-50"
+            >
+              {listLoadingMore ? "Loading…" : "Load older trades"}
+            </button>
           )}
         </div>
       </div>

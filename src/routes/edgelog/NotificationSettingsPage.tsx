@@ -17,15 +17,22 @@ const TRIGGERS = [
 export function NotificationSettingsPage() {
   const [channels, setChannels] = useState<Channels>({ discord: false, telegram: false });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const { toast } = useToast();
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/edgelog/notify-channels");
       const d = await res.json();
-      setChannels(d);
+      if (!res.ok || typeof d?.discord !== "boolean" || typeof d?.telegram !== "boolean") {
+        throw new Error(d?.error || `HTTP ${res.status}`);
+      }
+      setChannels({ discord: !!d.discord, telegram: !!d.telegram });
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : "Network error");
     } finally {
       setLoading(false);
     }
@@ -37,12 +44,16 @@ export function NotificationSettingsPage() {
     setTesting(true);
     try {
       const res = await fetch("/api/edgelog/notify-test", { method: "POST" });
-      const d = await res.json();
-      if (d.sent.length > 0) {
-        toast({ title: `Test sent to ${d.sent.join(" + ")}`, duration: 3000 });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.error || `HTTP ${res.status}`);
+      const sent: string[] = Array.isArray(d?.sent) ? d.sent : [];
+      if (sent.length > 0) {
+        toast({ title: `Test sent to ${sent.join(" + ")}`, duration: 3000 });
       } else {
         toast({ title: "No channels configured", variant: "destructive", duration: 3000 });
       }
+    } catch (e) {
+      toast({ title: "Test not sent", description: e instanceof Error ? e.message : "Network error", variant: "destructive", duration: 4000 });
     } finally {
       setTesting(false);
     }
@@ -57,7 +68,7 @@ export function NotificationSettingsPage() {
         right={
           <Button
             onClick={testSend}
-            disabled={testing || (!channels.discord && !channels.telegram)}
+            disabled={testing || loading || !!loadError || (!channels.discord && !channels.telegram)}
             style={{ borderRadius: 0, background: "var(--green)", color: "var(--paper)" }}
           >
             <Send size={14} style={{ marginRight: 6 }} />
@@ -79,16 +90,29 @@ export function NotificationSettingsPage() {
             name="Discord"
             emoji="💬"
             configured={channels.discord}
+            loading={loading}
             setupHint="Set DISCORD_WEBHOOK_URL in your .env (channel webhook URL)."
           />
           <ChannelCard
             name="Telegram"
             emoji="📱"
             configured={channels.telegram}
+            loading={loading}
             setupHint="Create a bot via @BotFather, message it, then set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID."
           />
         </div>
-        {!channels.discord && !channels.telegram && (
+        {loadError && (
+          <div style={{
+            marginTop: 12, padding: 12,
+            border: "1px solid var(--red)", background: "var(--red-soft)",
+          }}>
+            <p style={{ fontSize: 12, color: "var(--text-1)", lineHeight: 1.5 }}>
+              <strong>Could not load channel status.</strong> {loadError}.{" "}
+              <button onClick={load} style={{ textDecoration: "underline", cursor: "pointer" }}>Try again</button>
+            </p>
+          </div>
+        )}
+        {!loading && !loadError && !channels.discord && !channels.telegram && (
           <div style={{
             marginTop: 12, padding: 12,
             border: "1px solid var(--gold)", background: "var(--gold-soft)",
@@ -164,8 +188,8 @@ export function NotificationSettingsPage() {
   );
 }
 
-function ChannelCard({ name, emoji, configured, setupHint }: {
-  name: string; emoji: string; configured: boolean; setupHint: string;
+function ChannelCard({ name, emoji, configured, loading, setupHint }: {
+  name: string; emoji: string; configured: boolean; loading?: boolean; setupHint: string;
 }) {
   return (
     <div style={{
@@ -182,7 +206,7 @@ function ChannelCard({ name, emoji, configured, setupHint }: {
           background: configured ? "var(--green)" : "var(--bg-3)",
           color: configured ? "var(--paper)" : "var(--text-3)",
         }}>
-          {configured ? "CONNECTED" : "NOT SET"}
+          {loading ? "…" : configured ? "CONNECTED" : "NOT SET"}
         </span>
       </div>
       <p style={{ fontSize: 10, color: "var(--text-3)", lineHeight: 1.4 }}>{setupHint}</p>

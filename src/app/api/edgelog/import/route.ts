@@ -726,10 +726,19 @@ export async function POST(req: NextRequest) {
 
     console.log("[Import] Successfully parsed", parsed.length, "trades. Starting database insert...");
 
-    // Replace mode: wipe first
+    // Replace mode: wipe only the account this import targets. A book label
+    // scopes the wipe to that book; an empty label scopes it to the default
+    // book (book null or ""). Other accounts keep their history.
     if (mode === "replace") {
-      await db.tradeTag.deleteMany();
-      await db.trade.deleteMany();
+      const scope = bookLabel
+        ? { book: bookLabel }
+        : { OR: [{ book: null }, { book: "" }] };
+      const doomed = await db.trade.findMany({ where: scope, select: { id: true } });
+      const ids = doomed.map((t) => t.id);
+      if (ids.length) {
+        await db.tradeTag.deleteMany({ where: { tradeId: { in: ids } } });
+        await db.trade.deleteMany({ where: { id: { in: ids } } });
+      }
     }
 
     let inserted = 0;

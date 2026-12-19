@@ -46,6 +46,9 @@ export async function POST(req: NextRequest) {
     notes: body.notes ?? null,
     preReleaseJson: JSON.stringify(body.preRelease ?? {}),
     checksJson: JSON.stringify(body.checks ?? {}),
+    ...(body.readinessScore !== undefined && body.readinessScore !== null
+      ? { readinessScore: Number(body.readinessScore) }
+      : {}),
   };
 
   const routine = existing

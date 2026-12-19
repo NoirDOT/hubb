@@ -284,8 +284,10 @@ export function useMacroData(): MacroDataState {
 
   let loading: boolean;
   if (!cache.data) {
-    // Cold start: show loading while the first fetch is in flight.
-    loading = isFetching;
+    // Cold start: the first fetch starts on a microtask after subscribe, so
+    // `isFetching` is still false on the first render. Stay in loading until
+    // a payload or an error arrives, otherwise pages flash "Failed to load".
+    loading = !cache.lastError;
   } else if (cache.forceLoading) {
     // Forced refetch (Retry button): always show loading.
     loading = true;
