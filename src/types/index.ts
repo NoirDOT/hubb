@@ -213,6 +213,8 @@ export interface CalendarEvent {
   forecast: string;
   previous: string;
   actual?: string;
+  /** ISO UTC timestamp of the release (e.g. "2026-12-04T13:30:00Z"). */
+  release_ts_utc?: string;
 }
 
 export interface WatchlistItem {

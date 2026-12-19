@@ -1,0 +1,260 @@
+{
+ "generated_at": "2026-12-19T12:30:14.065Z",
+ "window": {
+  "start": "2011-12-23",
+  "end": "2026-12-19"
+ },
+ "events": [
+  {
+   "event": "US CPI",
+   "release_id": 10,
+   "events": 190,
+   "surprise_definition": "change in the year-over-year rate vs the last reading, divided by its own 36-reading standard deviation",
+   "proxy_used": "DX-Y.NYB (up = USD stronger)",
+   "buckets": [
+    {
+     "label": "hot: z >= +1",
+     "n": 47,
+     "mean_1d_pct": 0.0238,
+     "mean_5d_pct": 0.1498,
+     "hit_1d": 0.468,
+     "t_1d": 0.25,
+     "p_1d": 0.8051
+    },
+    {
+     "label": "in line: |z| < 1",
+     "n": 119,
+     "mean_1d_pct": -0.0422,
+     "mean_5d_pct": 0.0005,
+     "hit_1d": 0.529,
+     "t_1d": -0.6,
+     "p_1d": 0.5517
+    },
+    {
+     "label": "cold: z <= -1",
+     "n": 24,
+     "mean_1d_pct": -0.0308,
+     "mean_5d_pct": 0.357,
+     "hit_1d": 0.625,
+     "t_1d": -0.17,
+     "p_1d": 0.8664
+    }
+   ],
+   "corr_z_1d": 0.063,
+   "corr_z_1d_p": 0.3861,
+   "hiking": {
+    "n": 108,
+    "mean_1d_pct": -0.0257,
+    "hit_1d": 0.546
+   },
+   "cutting": {
+    "n": 82,
+    "mean_1d_pct": -0.0229,
+    "hit_1d": 0.5
+   }
+  },
+  {
+   "event": "US PPI",
+   "release_id": 46,
+   "events": 188,
+   "surprise_definition": "change in the year-over-year rate vs the last reading, divided by its own 36-reading standard deviation",
+   "proxy_used": "DX-Y.NYB (up = USD stronger)",
+   "buckets": [
+    {
+     "label": "hot: z >= +1",
+     "n": 28,
+     "mean_1d_pct": 0.0614,
+     "mean_5d_pct": 0.0201,
+     "hit_1d": 0.607,
+     "t_1d": 0.63,
+     "p_1d": 0.529
+    },
+    {
+     "label": "in line: |z| < 1",
+     "n": 132,
+     "mean_1d_pct": 0.0077,
+     "mean_5d_pct": 0.0776,
+     "hit_1d": 0.492,
+     "t_1d": 0.14,
+     "p_1d": 0.8918
+    },
+    {
+     "label": "cold: z <= -1",
+     "n": 28,
+     "mean_1d_pct": 0.006,
+     "mean_5d_pct": 0.0377,
+     "hit_1d": 0.464,
+     "t_1d": 0.05,
+     "p_1d": 0.959
+    }
+   ],
+   "corr_z_1d": 0.059,
+   "corr_z_1d_p": 0.4182,
+   "hiking": {
+    "n": 108,
+    "mean_1d_pct": 0.0186,
+    "hit_1d": 0.509
+   },
+   "cutting": {
+    "n": 80,
+    "mean_1d_pct": 0.0111,
+    "hit_1d": 0.5
+   }
+  },
+  {
+   "event": "US PCE",
+   "release_id": 53,
+   "events": 203,
+   "surprise_definition": "change in the year-over-year rate vs the last reading, divided by its own 36-reading standard deviation",
+   "proxy_used": "DX-Y.NYB (up = USD stronger)",
+   "buckets": [
+    {
+     "label": "hot: z >= +1",
+     "n": 9,
+     "mean_1d_pct": 0.1463,
+     "mean_5d_pct": 0.62,
+     "hit_1d": 0.667,
+     "t_1d": 0.95,
+     "p_1d": 0.3421
+    },
+    {
+     "label": "in line: |z| < 1",
+     "n": 178,
+     "mean_1d_pct": -0.0243,
+     "mean_5d_pct": -0.0824,
+     "hit_1d": 0.444,
+     "t_1d": -0.53,
+     "p_1d": 0.5936
+    },
+    {
+     "label": "cold: z <= -1",
+     "n": 16,
+     "mean_1d_pct": 0.0437,
+     "mean_5d_pct": 0.2259,
+     "hit_1d": 0.688,
+     "t_1d": 0.27,
+     "p_1d": 0.7882
+    }
+   ],
+   "corr_z_1d": 0.013,
+   "corr_z_1d_p": 0.8504,
+   "hiking": {
+    "n": 115,
+    "mean_1d_pct": -0.0046,
+    "hit_1d": 0.504
+   },
+   "cutting": {
+    "n": 88,
+    "mean_1d_pct": -0.0201,
+    "hit_1d": 0.432
+   }
+  },
+  {
+   "event": "Euro area HICP",
+   "release_id": 251,
+   "events": 130,
+   "surprise_definition": "change in the year-over-year rate vs the last reading, divided by its own 36-reading standard deviation",
+   "proxy_used": "EURUSD=X (up = EUR stronger)",
+   "buckets": [
+    {
+     "label": "hot: z >= +1",
+     "n": 21,
+     "mean_1d_pct": 0.0428,
+     "mean_5d_pct": -0.1305,
+     "hit_1d": 0.571,
+     "t_1d": 0.28,
+     "p_1d": 0.7775
+    },
+    {
+     "label": "in line: |z| < 1",
+     "n": 103,
+     "mean_1d_pct": -0.0576,
+     "mean_5d_pct": -0.0341,
+     "hit_1d": 0.427,
+     "t_1d": -1.04,
+     "p_1d": 0.2962
+    },
+    {
+     "label": "cold: z <= -1",
+     "n": 6,
+     "mean_1d_pct": -0.0934,
+     "mean_5d_pct": -0.3095,
+     "hit_1d": 0.5,
+     "t_1d": -0.37,
+     "p_1d": 0.709
+    }
+   ],
+   "corr_z_1d": 0.201,
+   "corr_z_1d_p": 0.0201,
+   "hiking": {
+    "n": 75,
+    "mean_1d_pct": -0.0777,
+    "hit_1d": 0.413
+   },
+   "cutting": {
+    "n": 55,
+    "mean_1d_pct": 0.0042,
+    "hit_1d": 0.509
+   }
+  },
+  {
+   "event": "US payrolls",
+   "release_id": 50,
+   "events": 184,
+   "surprise_definition": "change in the monthly change vs the last reading, divided by its own 36-reading standard deviation",
+   "proxy_used": "DX-Y.NYB (up = USD stronger)",
+   "buckets": [
+    {
+     "label": "hot: z >= +1",
+     "n": 44,
+     "mean_1d_pct": 0.1626,
+     "mean_5d_pct": 0.0394,
+     "hit_1d": 0.659,
+     "t_1d": 2.11,
+     "p_1d": 0.035
+    },
+    {
+     "label": "in line: |z| < 1",
+     "n": 131,
+     "mean_1d_pct": -0.0135,
+     "mean_5d_pct": -0.041,
+     "hit_1d": 0.527,
+     "t_1d": -0.22,
+     "p_1d": 0.8258
+    },
+    {
+     "label": "cold: z <= -1",
+     "n": 9,
+     "mean_1d_pct": 0.0218,
+     "mean_5d_pct": 0.2978,
+     "hit_1d": 0.444,
+     "t_1d": 0.2,
+     "p_1d": 0.8427
+    }
+   ],
+   "corr_z_1d": -0.028,
+   "corr_z_1d_p": 0.7033,
+   "hiking": {
+    "n": 104,
+    "mean_1d_pct": 0.0111,
+    "hit_1d": 0.558
+   },
+   "cutting": {
+    "n": 80,
+    "mean_1d_pct": 0.0553,
+    "hit_1d": 0.55
+   }
+  }
+ ],
+ "assumptions": [
+  "Release dates come from the FRED release calendar. Only dates with real releases are used.",
+  "The number released is the first-release (ALFRED) value, dated by the day it was published. Later revisions are excluded.",
+  "Surprise is the change from the last reading. Free consensus forecasts do not exist, so this is not a beat or miss of expectations.",
+  "The reaction is measured from the close before the release to the close on the release day, and 5 trading days later, in that currency's own price.",
+  "A morning release sits inside that day's close-to-close return. Other news in the same day also counts.",
+  "US PPI uses the all-commodities producer index (PPIACO), which is broader and more volatile than the headline finished-goods number.",
+  "Euro area HICP is read against EURUSD, so a positive number means the euro rose.",
+  "Hiking means the policy rate was higher than six months earlier on the release date."
+ ],
+ "warnings": []
+}

@@ -5,7 +5,8 @@
 //
 // For each event we need three things:
 //   1. the release date           — FRED release calendar (exact dates)
-//   2. the number released        — FRED series value on that date
+//   2. the number released        — the FIRST-RELEASE value (ALFRED vintage),
+//                                   dated by the day it was published
 //   3. the market's reaction      — dollar index close on that day vs the day
 //                                   before (releases print at 08:30 New York,
 //                                   so the daily close contains the move)
@@ -23,6 +24,7 @@
 // separately for a hiking Fed (DFF up over 6 months) and a cutting Fed.
 
 import type { MarketCandle } from "./yahoo-fetch";
+import { fetchFredFirstReleaseSeries } from "./fred-vintage";
 
 const FRED_BASE = "https://api.stlouisfed.org/fred/series/observations";
 const FRED_RELEASES = "https://api.stlouisfed.org/fred/release/dates";
@@ -282,12 +284,24 @@ export async function runNewsStudy(): Promise<NewsStudyResult> {
   ];
 
   for (const spec of specs) {
-    const [series, dates] = await Promise.all([
-      fetchFredSeries(spec.series, shiftDays(start, -800)),
+    // First-release series: each point is dated by the day that value was
+    // published, so a lookup at a release date returns the print the market
+    // saw, not a later revision or a not-yet-published month.
+    const obsStart = shiftDays(start, -800);
+    const [firstRelease, dates] = await Promise.all([
+      fetchFredFirstReleaseSeries(spec.series, { observationStart: obsStart }),
       fetchReleaseDates(spec.releaseId, start),
     ]);
-    if (!series.length || !dates.length) {
-      warnings.push(`${spec.name}: no FRED series or release dates — skipped`);
+    const series: Obs[] = firstRelease;
+    if (!series.length) {
+      // Do not fall back to the revised series: it reads the wrong month.
+      warnings.push(
+        `${spec.name}: first-release (ALFRED) data unavailable — skipped (no revised-data look-ahead)`
+      );
+      continue;
+    }
+    if (!dates.length) {
+      warnings.push(`${spec.name}: no FRED release dates — skipped`);
       continue;
     }
 
@@ -412,7 +426,7 @@ export async function runNewsStudy(): Promise<NewsStudyResult> {
     events,
     assumptions: [
       "Release dates come from the FRED release calendar. Only dates with real releases are used.",
-      "The number released is the FRED series value on the release date. FRED holds revised values, so it can differ from what printed.",
+      "The number released is the first-release (ALFRED) value, dated by the day it was published. Later revisions are excluded.",
       "Surprise is the change from the last reading. Free consensus forecasts do not exist, so this is not a beat or miss of expectations.",
       "The reaction is measured from the close before the release to the close on the release day, and 5 trading days later, in that currency's own price.",
       "A morning release sits inside that day's close-to-close return. Other news in the same day also counts.",

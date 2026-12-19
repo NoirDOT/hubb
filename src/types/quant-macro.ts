@@ -249,6 +249,8 @@ export interface MacroCalendarEvent {
   previous?: number | string;
   time?: string;
   currency?: string;
+  /** ISO UTC timestamp of the release (e.g. "2026-12-04T13:30:00Z"). */
+  release_ts_utc?: string;
 }
 
 export type CalendarEvent = MacroCalendarEvent;

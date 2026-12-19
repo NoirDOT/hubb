@@ -113,6 +113,88 @@ export function buildPlaybooks(events: CalendarEvent[]): CalendarPlaybook[] {
  * Returns a map: currency → short line, e.g.
  *   "USD CPI due 13:30 — no new entry within 15 minutes."
  */
+// ─── Playbook gate JSON (for MT5 EAs and ICT setups) ───────────────────────
+//
+// Exports a daily JSON with event risk windows in UTC. Macro is a top‑down bias
+// + risk gate, not an entry trigger. EAs read this file to avoid entries during
+// blackout windows around high‑impact releases.
+//
+// Schema:
+//   {
+//     "date": "2026-12-04",
+//     "generated_at_utc": "2026-12-04T06:00:00Z",
+//     "regime": "tightening",
+//     "bias": "USD-bullish",
+//     "event_risk_windows_utc": [
+//       { "currency": "USD", "event": "NFP", "start_utc": "2026-12-04T13:30:00Z",
+//         "end_utc": "2026-12-04T13:45:00Z", "impact": "high" }
+//     ],
+//     "stand_aside": ["USD", "EUR"]
+//   }
+
+export interface PlaybookGateWindow {
+  currency: string;
+  event: string;
+  start_utc: string;
+  end_utc: string;
+  impact: string;
+}
+
+export interface PlaybookGateJson {
+  date: string;
+  generated_at_utc: string;
+  regime: string;
+  bias: string;
+  event_risk_windows_utc: PlaybookGateWindow[];
+  stand_aside: string[];
+}
+
+/**
+ * Build the daily playbook gate JSON from playbooks + regime.
+ * Returns a JSON string ready to write to disk or serve via API.
+ */
+export function buildPlaybookGateJson(
+  playbooks: CalendarPlaybook[],
+  regime: string = "unknown",
+  bias: string = "neutral",
+  blackoutMinutes: number = 15
+): PlaybookGateJson {
+  const now = new Date();
+  const isoDate = now.toISOString().slice(0, 10);
+  const windows: PlaybookGateWindow[] = [];
+  const standAside = new Set<string>();
+
+  for (const pb of playbooks) {
+    if (pb.impact !== "high") continue;
+    if (pb.date !== isoDate) continue;
+    const [hh, mm] = pb.time.split(":").map((x) => Number(x));
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
+
+    // Build UTC ISO timestamps for start and end of blackout window.
+    const start = new Date(now);
+    start.setUTCHours(hh, mm, 0, 0);
+    const end = new Date(start.getTime() + blackoutMinutes * 60000);
+
+    windows.push({
+      currency: pb.currency,
+      event: pb.event,
+      start_utc: start.toISOString(),
+      end_utc: end.toISOString(),
+      impact: pb.impact,
+    });
+    standAside.add(pb.currency);
+  }
+
+  return {
+    date: isoDate,
+    generated_at_utc: now.toISOString(),
+    regime,
+    bias,
+    event_risk_windows_utc: windows,
+    stand_aside: Array.from(standAside),
+  };
+}
+
 export function eventGuards(
   playbooks: CalendarPlaybook[],
   now: Date = new Date(),
@@ -126,8 +208,9 @@ export function eventGuards(
     if (pb.date !== iso) continue;
     const [hh, mm] = pb.time.split(":").map((x) => Number(x));
     if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
-    const due = new Date(now);
-    due.setHours(hh, mm, 0, 0);
+    // Use UTC hours/minutes so the guard does not shift across DST transitions.
+    const due = new Date(now.getTime());
+    due.setUTCHours(hh, mm, 0, 0);
     const minsAway = (due.getTime() - now.getTime()) / 60000;
     if (minsAway < -15 || minsAway > windowMinutes) continue;
     const line =

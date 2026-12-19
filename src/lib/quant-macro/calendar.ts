@@ -46,12 +46,12 @@ function parseTime(rawTime: string): string {
   // rawTime looks like "2025-08-01T08:30:00-04:00" or "...Z"
   if (!rawTime) return "TBD";
   try {
-    // Try replacing trailing Z (Python `raw_time.replace("Z","")` then
-    // `datetime.fromisoformat`).
+    // Use UTC hours/minutes so the value does not depend on the server timezone.
+    // Local getHours() breaks across US/UK/EU DST transitions.
     const dt = new Date(rawTime);
     if (!isNaN(dt.getTime())) {
-      const hh = String(dt.getHours()).padStart(2, "0");
-      const mm = String(dt.getMinutes()).padStart(2, "0");
+      const hh = String(dt.getUTCHours()).padStart(2, "0");
+      const mm = String(dt.getUTCMinutes()).padStart(2, "0");
       return `${hh}:${mm}`;
     }
   } catch {
@@ -99,9 +99,15 @@ export async function fetchCalendar(): Promise<CalendarEvent[]> {
           if (!weekdays.has(evDate)) continue;
 
           const imp = String(ev?.impact || "low").toLowerCase();
+          // Store ISO UTC timestamp for release-time computations (avoids DST breaks).
+          const rawDateStr = String(rawDate);
+          // Full ISO UTC timestamp (seconds + Z) so downstream Date parsing
+          // does not fall back to local time / DST.
+          const releaseIso = new Date(rawDateStr).toISOString();
           events.push({
             date: evDate,
-            time: parseTime(String(rawDate)),
+            time: parseTime(rawDateStr),
+            release_ts_utc: releaseIso,
             currency: String(ev?.country || "USD").toUpperCase(),
             event: String(ev?.title || ""),
             importance: imp as CalendarEvent["importance"],
