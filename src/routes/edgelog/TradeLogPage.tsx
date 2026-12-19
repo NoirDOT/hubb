@@ -802,6 +802,18 @@ function TradeDrawer({
      {/* Playbook / Setup */}
      <div>
       <label className="label-mono block mb-2">Strategy / Setup</label>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+       {["Continuation", "Fade", "Divergence", "Range break"].map((s) => (
+        <button
+         key={s}
+         type="button"
+         onClick={() => setSetup(s)}
+         className={`px-2 py-1 border text-[10px] font-serif transition-colors ${setup === s ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--rule)] bg-[var(--bg-3)] text-[var(--text-2)] hover:border-[var(--green)]"}`}
+        >
+         {s}
+        </button>
+       ))}
+      </div>
       <input
        type="text"
        value={setup}
@@ -809,6 +821,9 @@ function TradeDrawer({
        placeholder="e.g. OTE Resonance, Silver Bullet"
        className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] font-serif focus:outline-none focus:ring-1 focus:ring-[var(--green)]"
       />
+      <p className="text-[10px] font-serif text-[var(--text-3)] mt-1">
+       Macro setups: pick one before the release, never after the candle. The chart is only for the entry.
+      </p>
      </div>
 
      {/* ── Process Journal Link (PDF: pre-trade thought → trade) ── */}
@@ -1003,11 +1018,14 @@ function TradeDrawer({
      {/* Notes */}
      <div>
       <label className="label-mono block mb-2">Trade Notes</label>
+      <p className="text-[10px] font-serif text-[var(--text-3)] mb-1.5">
+       Write the chain: catalyst → surprise → repricing → entry → review. Grade the read first, then the result.
+      </p>
       <textarea
        value={notes}
        onChange={(e) => setNotes(e.target.value)}
        rows={4}
-       placeholder="What was your thesis? What did you observe? How did the trade play out?"
+       placeholder="Catalyst? Surprise vs forecast? What repriced? Where was the entry? What did the review show?"
        className="w-full bg-[var(--bg-3)] border border-[var(--rule)] px-3 py-2 text-[12px] focus:outline-none focus:ring-1 focus:ring-[var(--green)] resize-none"
       />
      </div>

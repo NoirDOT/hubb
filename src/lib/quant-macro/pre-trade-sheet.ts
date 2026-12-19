@@ -35,13 +35,26 @@ export interface PreTradeEventLike {
 export interface PreTradeSheetFields {
   /** What rate futures already price / institutional range (user-filled). */
   pricing: string;
+  /** Core vs forecast reading for inflation/jobs (CPI manual: core counts, not the headline). */
+  coreReading: string;
   /** The one number that would change the central bank's next move. */
   pathChanger: string;
   /** Where the dollar sits into the print: rising | falling | flat. */
   dollarLean: string;
   /** The level where acceptance or rejection will show. */
   level: string;
+  /** Weakest link in the chain from data to price (Lodestar rule 15). */
+  weakestLink: string;
 }
+
+/** Five checks before any macro trade (Lodestar rule 19). */
+export const PRETRADE_FIVE_CHECKS = [
+  "Event",
+  "Surprise",
+  "Pricing",
+  "Divergence",
+  "Risk",
+] as const;
 
 export function classifyRelease(eventTitle: string): ReleaseClass {
   const t = (eventTitle || "").toLowerCase();

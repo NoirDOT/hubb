@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CalendarEvent } from "@/types/quant-macro";
 import {
+  PRETRADE_FIVE_CHECKS,
   buildReleaseBranches,
   preTradeSheetKey,
   type PreTradeSheetFields,
@@ -19,9 +20,11 @@ import {
 
 const EMPTY: PreTradeSheetFields = {
   pricing: "",
+  coreReading: "",
   pathChanger: "",
   dollarLean: "flat",
   level: "",
+  weakestLink: "",
 };
 
 function loadFields(key: string): PreTradeSheetFields {
@@ -102,7 +105,17 @@ export function PreTradeSheet({ events }: { events: CalendarEvent[] }) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+      {/* Five checks (Lodestar rule 19): Event → Surprise → Pricing → Divergence → Risk */}
+      <div className="flex flex-wrap items-center gap-1.5 mb-3 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+        {PRETRADE_FIVE_CHECKS.map((step, i) => (
+          <span key={step} className="flex items-center gap-1.5">
+            <span className="border border-border px-1.5 py-0.5 text-foreground">{step}</span>
+            {i < PRETRADE_FIVE_CHECKS.length - 1 && <span aria-hidden>→</span>}
+          </span>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-3">
         <div>
           <label className={labelCls} htmlFor="pts-pricing">
             Pricing / range (from futures)
@@ -113,6 +126,18 @@ export function PreTradeSheet({ events }: { events: CalendarEvent[] }) {
             placeholder="e.g. 10bp hike priced; core >0.3% m/m = hot"
             value={fields.pricing}
             onChange={(e) => update({ pricing: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="pts-core">
+            Core vs forecast
+          </label>
+          <input
+            id="pts-core"
+            className={inputCls}
+            placeholder="Core counts, not the headline (e.g. core 0.2% vs 0.3% fc)"
+            value={fields.coreReading}
+            onChange={(e) => update({ coreReading: e.target.value })}
           />
         </div>
         <div>
@@ -154,6 +179,18 @@ export function PreTradeSheet({ events }: { events: CalendarEvent[] }) {
             onChange={(e) => update({ level: e.target.value })}
           />
         </div>
+        <div>
+          <label className={labelCls} htmlFor="pts-weakest">
+            Weakest link
+          </label>
+          <input
+            id="pts-weakest"
+            className={inputCls}
+            placeholder="Name the weakest link and what data would break it"
+            value={fields.weakestLink}
+            onChange={(e) => update({ weakestLink: e.target.value })}
+          />
+        </div>
       </div>
 
       <div className="grid md:grid-cols-3 gap-3">
@@ -171,11 +208,15 @@ export function PreTradeSheet({ events }: { events: CalendarEvent[] }) {
           </div>
         ))}
       </div>
-      <p className="text-[10px] text-muted-foreground/70 mt-2">
+      <p className="text-[10px] text-muted-foreground/70 mt-2 leading-relaxed">
         Written before the release and saved on this device. After the print,
-        check which branch played out — don't improvise in the first five
-        minutes. Institutional forecast ranges are paid data; the pricing
-        field above is yours to fill, nothing is invented here.
+        check which branch played out — don&apos;t improvise in the first five
+        minutes. <span className="text-foreground">Wait 15 minutes and the
+        15-minute close:</span> the first candle is noise. Five links at 80%
+        confidence each leave the view at 33%, so name the weakest link. If you
+        cannot say what would break it, you do not have a view. Institutional
+        forecast ranges are paid data; the pricing field above is yours to
+        fill, nothing is invented here.
       </p>
     </div>
   );

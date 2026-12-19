@@ -319,6 +319,36 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
         </p>
       </div>
 
+      {/* Four stages before real size (Lodestar rules 16 & 20) */}
+      <div className="rounded-lg border border-[var(--rule)] p-4 mb-6" style={{ background: "var(--paper-2)" }}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span className="pepy-label">Four stages before real size</span>
+          <span className="font-mono text-[10px] text-[var(--ink-2)]">
+            one stage at a time · if a stage fails, go back down
+          </span>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
+          {[
+            { n: "1", name: "Watch", desc: "Follow releases. Write what you expect before each one. Cheap, and it shows your bias." },
+            { n: "2", name: "Journal", desc: "Record the surprise, what was priced, and what price did a day and a week later." },
+            { n: "3", name: "Paper trade", desc: "Shows spreads, event gaps and your discipline. It does not show real nerves." },
+            { n: "4", name: "Small real size", desc: "Real fills, real costs, real emotions. The only stage that tests all of them." },
+          ].map((s) => (
+            <div key={s.n} className="border border-[var(--rule)] p-3" style={{ background: "var(--paper)" }}>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="font-mono text-[10px] text-[var(--ink-2)]">{s.n}</span>
+                <span className="font-serif text-sm font-semibold text-[var(--ink)]">{s.name}</span>
+              </div>
+              <p className="text-[11px] font-serif text-[var(--ink-2)] leading-relaxed">{s.desc}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] font-serif text-[var(--ink-2)]">
+          Every macro edge fades. Set a review date after every major release and every
+          central-bank meeting for the currencies in the view. Decide in advance what data ends the view.
+        </p>
+      </div>
+
       {/* Socratic skill map */}
       <div className="rounded-lg border border-[var(--rule)] p-4 mb-6" style={{ background: "var(--paper-2)" }}>
         <div className="flex items-center justify-between gap-3 mb-2">

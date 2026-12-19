@@ -192,6 +192,10 @@ export function CotPage() {
 
       {/* COT CSV upload panel + staleness banner */}
       <CotUploadPanel />
+      {/* Crowded-position warning (Lodestar rule 14) */}
+      <div className="border border-border bg-card p-3 mb-4 text-xs text-muted-foreground leading-relaxed">
+        <span className="text-foreground font-medium">Crowded positions:</span> crowded longs can fail on good news. Crowded shorts can fail on bad news. Thin liquidity around holidays and session gaps brings sharp spikes. COT data is published with a delay, so use it as context, not as an entry trigger.
+      </div>
       {/* COT data unavailable warning */}
       {cotUnavailable && (
         <div className="border border-amber-500/40 bg-amber-500/5 p-4 mb-4 flex items-center gap-3">
