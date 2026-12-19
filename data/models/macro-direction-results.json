@@ -1,0 +1,118 @@
+{
+  "task": "Next week (about 5 trading days) direction of EURUSD (USD per EUR)",
+  "sources": {
+    "prices": "Yahoo Finance chart API (EURUSD=X, ^VIX, DX-Y.NYB, GC=F)",
+    "yields": "US Treasury daily yield curve CSV (2Y, 10Y)",
+    "cot": "data/cot-data.csv (CFTC, EURO FX net position %)"
+  },
+  "rows": 885,
+  "firstWeek": "2010-01-01",
+  "lastWeek": "2026-12-11",
+  "upShare": 0.4847,
+  "walkForward": {
+    "minTrainWeeks": 260,
+    "retrainEveryWeeks": 13,
+    "folds": 49,
+    "testWeeks": 625,
+    "testStart": "2014-12-26",
+    "testEnd": "2026-12-11"
+  },
+  "features": [
+    "eur_ret_1w",
+    "eur_ret_4w",
+    "eur_vol_13w",
+    "vix_level",
+    "vix_chg_4w",
+    "us_2y",
+    "us_10y",
+    "slope_10y_2y",
+    "dxy_ret_4w",
+    "gold_ret_4w",
+    "cot_net_pct",
+    "cot_chg_4w"
+  ],
+  "resultsAll": {
+    "alwaysLong": 0.4896,
+    "majorityLast52w": 0.4928,
+    "logistic": {
+      "accuracy": 0.4992,
+      "logLoss": 0.7215,
+      "hitByClass": {
+        "up": 0.3366013071895425,
+        "down": 0.6551724137931034
+      }
+    },
+    "gbt": {
+      "accuracy": 0.5008,
+      "logLoss": 0.7046,
+      "hitByClass": {
+        "up": 0.3888888888888889,
+        "down": 0.6081504702194357
+      }
+    },
+    "coinFlip": 0.5
+  },
+  "resultsLast2Years": {
+    "alwaysLong": 0.5192,
+    "majorityLast52w": 0.5288,
+    "logistic": {
+      "accuracy": 0.4615,
+      "logLoss": 0.7317
+    },
+    "gbt": {
+      "accuracy": 0.4327,
+      "logLoss": 0.7137
+    },
+    "weeks": 104
+  },
+  "fullSampleLogisticWeights": [
+    {
+      "feature": "dxy_ret_4w",
+      "weight": -0.1997
+    },
+    {
+      "feature": "eur_ret_4w",
+      "weight": -0.1236
+    },
+    {
+      "feature": "cot_net_pct",
+      "weight": -0.0975
+    },
+    {
+      "feature": "eur_vol_13w",
+      "weight": 0.0876
+    },
+    {
+      "feature": "gold_ret_4w",
+      "weight": -0.0804
+    },
+    {
+      "feature": "eur_ret_1w",
+      "weight": -0.076
+    },
+    {
+      "feature": "cot_chg_4w",
+      "weight": 0.0669
+    },
+    {
+      "feature": "slope_10y_2y",
+      "weight": -0.0502
+    },
+    {
+      "feature": "vix_chg_4w",
+      "weight": -0.0303
+    },
+    {
+      "feature": "us_2y",
+      "weight": 0.0221
+    },
+    {
+      "feature": "vix_level",
+      "weight": -0.0143
+    },
+    {
+      "feature": "us_10y",
+      "weight": 0.0081
+    }
+  ]
+}
