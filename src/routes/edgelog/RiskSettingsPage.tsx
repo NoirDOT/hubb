@@ -11,6 +11,50 @@ import { Wallet, Save, AlertCircle } from "lucide-react";
 import { PageHeader } from "@/components/edgelog/period-selector";
 import { useToast } from "@/hooks/use-toast";
 
+interface FirmPreset {
+  id: string;
+  name: string;
+  source: string;
+  caps: { equity: number; perTradePct: number; maxOpenPct: number; maxDailyLossPct: number };
+  rules: string[];
+}
+
+// Account rules taken from the attached account terminals. A preset only
+// fills the form; the trader still checks the numbers and presses Save.
+const FIRM_PRESETS: FirmPreset[] = [
+  {
+    id: "equity-edge-instant-2500",
+    name: "Equity Edge Instant · $2,500",
+    source: "Account_Rules_Terminal.png · verified 12 Dec 2026",
+    caps: { equity: 2500, perTradePct: 0.5, maxOpenPct: 1, maxDailyLossPct: 3 },
+    rules: [
+      "Firm daily loss 3% = $75",
+      "Firm max loss 5% trailing = $125 (resets to $2,500)",
+      "Firm per-trade cap 1% = $25. Your rule 0.5% = $12.50",
+      "Consistency gate 15% · profit split 90%",
+      "Flat by Friday · no weekend holds",
+      "No new trade in the ±8 minutes around high-impact news",
+      "Min average trade duration 2 min",
+      "Two losses in a day → stop for the day",
+    ],
+  },
+  {
+    id: "the5ers-20k-pro",
+    name: "The5ers · $20K Pro",
+    source: "strategy_terminal_bootcamp_final.html · verified 07 Dec 2026",
+    caps: { equity: 20000, perTradePct: 0.5, maxOpenPct: 1.5, maxDailyLossPct: 3 },
+    rules: [
+      "Pro stage 5% target = $1,000 · 4% max loss = $800",
+      "Daily pause 3% = $600",
+      "Your rule 0.5% = $100 per trade",
+      "One budget per group: EURUSD/GBPUSD/GBPCAD · NZDCHF/AUDCHF · JP225",
+      "Two losses → stop · halve risk in drawdown",
+      "News allowed except bracketing · overnight and weekend holds allowed",
+      "Leverage 1:30 · 30 days no activity closes the account",
+    ],
+  },
+];
+
 interface RiskLimits {
   equity: number;
   perTradePct: number;
@@ -56,6 +100,18 @@ export function RiskSettingsPage() {
   const maxOpenAmount = num(equity) * (num(maxOpenPct) / 100);
   const maxDailyLossAmount = num(equity) * (num(maxDailyLossPct) / 100);
 
+  const applyPreset = (p: FirmPreset) => {
+    setEquity(String(p.caps.equity));
+    setPerTradePct(String(p.caps.perTradePct));
+    setMaxOpenPct(String(p.caps.maxOpenPct));
+    setMaxDailyLossPct(String(p.caps.maxDailyLossPct));
+    toast({
+      title: `${p.name} loaded`,
+      description: "Check the caps and press Save to put them in force.",
+      duration: 3000,
+    });
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -99,6 +155,43 @@ export function RiskSettingsPage() {
         subtitle="The account size and the caps the Telegram bot checks before it saves a trade."
         icon={<Wallet className="w-5 h-5" />}
       />
+
+      <div className="edgelog-card p-5 mb-4">
+        <div className="label-mono mb-1">Firm presets</div>
+        <p className="text-[11px] font-serif text-[var(--text-3)] mb-3">
+          From your attached account rules. Press Apply to fill the caps, check the numbers, then press Save.
+          Rules without a box below stay with you; the bot only enforces the four caps.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {FIRM_PRESETS.map((p) => (
+            <div key={p.id} className="border border-[var(--rule)] bg-[var(--bg-3)] p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[13px] font-serif font-semibold">{p.name}</div>
+                  <div className="text-[10px] font-serif text-[var(--text-3)]">{p.source}</div>
+                </div>
+                <button
+                  onClick={() => applyPreset(p)}
+                  className="shrink-0 px-2.5 py-1 border border-[var(--rule)] text-[11px] font-semibold hover:bg-[var(--bg-2)]"
+                >
+                  Apply
+                </button>
+              </div>
+              <ul className="mt-2 space-y-1 text-[11px] font-serif text-[var(--text-2)]">
+                {p.rules.map((r) => (
+                  <li key={r}>· {r}</li>
+                ))}
+              </ul>
+              <div className="mt-2 text-[10px] font-serif text-[var(--text-3)]">
+                Fills: ${p.caps.equity.toLocaleString()} · {p.caps.perTradePct}% per trade ($
+                {(p.caps.equity * p.caps.perTradePct / 100).toFixed(2)}) · {p.caps.maxOpenPct}% open ( $
+                {(p.caps.equity * p.caps.maxOpenPct / 100).toFixed(2)}) · {p.caps.maxDailyLossPct}% daily loss ($
+                {(p.caps.equity * p.caps.maxDailyLossPct / 100).toFixed(2)})
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 edgelog-card p-5">

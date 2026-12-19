@@ -67,6 +67,12 @@ Learn in this order. Then put it all together.
   target-rate series is the free proxy HUBB uses.
 - **Gap:** HUBB has no live OIS path feed yet. The app states this gap.
   Treat this step as study plus manual FedWatch checks.
+- **Worked example (pricing for the first 2027 meetings, Dec 2026):** BoE
+  +20.3bp, Fed +20.0bp, SNB +12.3bp, BoC +3.4bp, ECB +3.0bp, BoJ +1.7bp,
+  RBA −1.5bp. RBA was the only bank priced to ease (CognitoMacro, saved at
+  `Local AI and Macro.txt` 362-371). 12-month gap: Fed +56bp vs RBA −36bp =
+  92bp, expression short AUDUSD (same file, 648-656). Read the gap, not the
+  level.
 
 ## Step 5 — Risk sentiment and haven demand
 
@@ -87,7 +93,10 @@ Learn in this order. Then put it all together.
 - **Rule (post 1):** review positioning before the week opens, not after the
   move.
 - **Free source:** CFTC Commitments of Traders (weekly, no key). Use both
-  level and change.
+  level and change. Example (Dec 2026): large speculators cut the AUD net
+  short by 71,559 contracts in one week and were still net short 95,822
+  (`Local AI and Macro.txt` 604-608). A big change is not the same as a
+  small position.
 - **In HUBB:** COT page; auto COT via FuturesBench and FRED mapping.
 
 ## Step 7 — Cross-asset relationships
@@ -129,6 +138,8 @@ Learn in this order. Then put it all together.
 | Yahoo Finance chart | none | Daily and intraday candles |
 | RSS news feeds | none | Headlines |
 | CME FedWatch | none (manual) | Implied policy path, viewed by hand |
+| Quant Shelf (hft.md/quant-books) | none | 216 free quant and maths books with a 5-stage reading map (study only) |
+| Capital Flows primers | none | Free macro primers hub: FX primer 1-5, rates, regime and country primers, book list (study only) |
 
 ## Known gaps for free data
 
