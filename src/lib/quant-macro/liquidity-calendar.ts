@@ -87,8 +87,25 @@ export interface LiquidityFlags {
   quarterEnd: boolean;
   holidays: string[]; // currencies on holiday
   thinAsia: boolean;
+  /** Saturday/Sunday (UTC): FX markets are closed or nearly so. */
+  weekend: boolean;
   isThin: boolean;
   tags: string[];
+}
+
+/**
+ * True when the FX week is closed: Friday from 22:00 UTC, all Saturday, and
+ * Sunday before 22:00 UTC (the week reopens Sunday evening, ~Sydney open).
+ * Approximate by design — exact open varies with DST, the point is that the
+ * app must not present a Saturday as a trading day.
+ */
+export function isWeekendMarketClosed(dateUtc: Date): boolean {
+  const dow = dateUtc.getUTCDay(); // 0=Sun ... 5=Fri, 6=Sat
+  const hour = dateUtc.getUTCHours();
+  if (dow === 6) return true;
+  if (dow === 5 && hour >= 22) return true;
+  if (dow === 0 && hour < 22) return true;
+  return false;
 }
 
 /** Liquidity flags for one UTC day. Pure. */
@@ -101,7 +118,10 @@ export function liquidityFlags(dateUtc: Date | string): LiquidityFlags {
   const holidays = HOLIDAYS[date] ?? [];
   const thinAsia = holidays.some((c) => c === "JPY" || c === "AUD" || c === "NZD");
 
+  const weekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+
   const tags: string[] = [];
+  if (weekend) tags.push("weekend");
   if (monthEnd) tags.push("month_end");
   if (quarterEnd) tags.push("quarter_end");
   if (thinAsia) tags.push("thin_asia");
@@ -113,7 +133,8 @@ export function liquidityFlags(dateUtc: Date | string): LiquidityFlags {
     quarterEnd,
     holidays,
     thinAsia,
-    isThin: monthEnd || quarterEnd || thinAsia || holidays.length > 0,
+    weekend,
+    isThin: weekend || monthEnd || quarterEnd || thinAsia || holidays.length > 0,
     tags,
   };
 }

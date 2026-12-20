@@ -46,6 +46,7 @@ interface GateJson {
   prop_blackout_active: boolean;
   prop_blackout_minutes: number;
   surprise_kind?: "consensus" | "proxy" | "none";
+  market_closed?: boolean;
   direction_states: Record<string, { stance: string; evidence: string }>;
   pair_drift_scores?: Record<string, PairDriftScore>;
 }
@@ -312,7 +313,15 @@ export function AdvisorPage() {
     decisions.some(([, d]) => d === "STAND_ASIDE") ||
     (gate.stand_aside?.length ?? 0) > 0;
   const hasReduce = decisions.some(([, d]) => d === "REDUCE_SIZE");
-  const status = hasStandAside
+  const status = gate.market_closed
+    ? {
+        title: "Market closed — weekend",
+        detail:
+          "FX reopens Sunday 22:00 UTC (23:00 Lagos). No entries until then — use the direction states and alerts below to prep Monday.",
+        cls: "border-sky-500/50 bg-sky-500/5",
+        dot: "bg-sky-500",
+      }
+    : hasStandAside
     ? {
         title: "Stand aside — news window active",
         detail: gate.prop_blackout_active

@@ -17,7 +17,7 @@ import type { CalendarEvent } from "./types";
 import { buildPlaybooks } from "./playbook";
 import { classifyEvent, type DirectionState } from "./direction-state";
 import { getPropConfig } from "./prop-config";
-import { liquidityFlags, type LiquidityFlags } from "./liquidity-calendar";
+import { isWeekendMarketClosed, liquidityFlags, type LiquidityFlags } from "./liquidity-calendar";
 import { digestState } from "./digested";
 import {
   driftForCurrencyEvent,
@@ -78,6 +78,9 @@ export interface GateJsonV2 {
    * buckets are never mixed; the gate always states which one it used.
    */
   surprise_kind: "consensus" | "proxy" | "none";
+  /** FX week closed (Fri 22:00 UTC → Sun 22:00 UTC). Decisions are unchanged;
+   *  UIs must not present a closed weekend market as “clear to trade”. */
+  market_closed: boolean;
   direction_states: Record<string, { stance: string; evidence: string }>;
   pair_drift_scores: Record<string, PairDriftScore>;
   liquidity: LiquidityFlags;
@@ -286,6 +289,7 @@ export function buildGateJson(args: {
     correlated_usd_exposure: exposure,
     cross_asset_confirmed: args.crossAssetConfirmed ?? null,
     surprise_kind: surpriseKind,
+    market_closed: isWeekendMarketClosed(now),
     direction_states: directionStates,
     pair_drift_scores: pairDriftScores(args.eventReactions, windowEvents),
     liquidity: liquidityFlags(now),

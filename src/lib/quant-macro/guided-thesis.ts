@@ -26,6 +26,7 @@
 
 import { futuresTickerForPair } from "./volume-profile";
 import { capConfidenceByTrackRecord } from "./guided-outcome";
+import { isWeekendMarketClosed } from "./liquidity-calendar";
 
 export type GuidedVerdict = "supports" | "against" | "unclear";
 export type GuidedConfidence = "High" | "Medium" | "Low" | "Stand aside";
@@ -355,6 +356,16 @@ export function buildGuidedThesis(
   });
 
   const confirmationPassed = !!ticket && ticket.action !== "Wait" && String(ticket.auction_state ?? "") !== "failed";
+  const marketClosed = isWeekendMarketClosed(now);
+  gates.push({
+    key: "market_open",
+    label: "Market open",
+    passed: !marketClosed,
+    detail: marketClosed
+      ? "Weekend — the FX market is closed (reopens Sunday 22:00 UTC / 23:00 Lagos). No entries today; use the Sunday checklist below to prep Monday."
+      : "weekday trading hours",
+  });
+
   gates.push({
     key: "confirmation",
     label: "Price confirmation",

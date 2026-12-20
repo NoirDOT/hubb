@@ -68,6 +68,7 @@ import {
   rollingMeanForecasts,
 } from "../src/lib/quant-macro/fred-proxy-backfill";
 import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-macro/gate-trade-score";
+import { isWeekendMarketClosed, liquidityFlags } from "../src/lib/quant-macro/liquidity-calendar";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -471,6 +472,27 @@ async function main() {
   check("gate-vs-trades: entries inside USD blackout bucket as STAND_ASIDE", sa.trades === 2 && sa.avgR === 0.5, JSON.stringify(score));
   check("gate-vs-trades: entries outside every window bucket as outside", outB.trades === 2 && outB.totalR === 1.5, JSON.stringify(score));
   check("gate-vs-trades: EURUSD touches EUR+USD", JSON.stringify(currenciesForSymbol("EURUSD")) === JSON.stringify(["USD", "EUR"]) || JSON.stringify(currenciesForSymbol("EURUSD").sort()) === JSON.stringify(["EUR", "USD"]));
+
+  // 22. Weekend awareness: the app must not present a closed weekend market
+  // as a trading day (2026-12-19 = Saturday, 2026-12-20 = Sunday).
+  check("weekend: Friday 21:00 UTC still open", !isWeekendMarketClosed(new Date("2026-12-18T21:00:00Z")));
+  check("weekend: Friday 23:00 UTC closed", isWeekendMarketClosed(new Date("2026-12-18T23:00:00Z")));
+  check("weekend: Saturday closed all day", isWeekendMarketClosed(new Date("2026-12-19T12:00:00Z")));
+  check("weekend: Sunday 21:00 UTC still closed", isWeekendMarketClosed(new Date("2026-12-20T21:00:00Z")));
+  check("weekend: Sunday 23:00 UTC reopened", !isWeekendMarketClosed(new Date("2026-12-20T23:00:00Z")));
+  check("weekend: Monday open", !isWeekendMarketClosed(new Date("2026-12-21T09:00:00Z")));
+  const satLiq = liquidityFlags("2026-12-19");
+  const monLiq = liquidityFlags("2026-12-21");
+  check("weekend: liquidity flags mark Saturday thin/weekend", satLiq.weekend && satLiq.isThin && satLiq.tags.includes("weekend"), JSON.stringify(satLiq));
+  check("weekend: liquidity flags leave Monday alone", !monLiq.weekend, JSON.stringify(monLiq));
+  const gateSat = buildGateJson({ events: [], now: new Date("2026-12-19T12:00:00Z") });
+  const gateMon = buildGateJson({ events: [], now: new Date("2026-12-21T12:00:00Z") });
+  check("weekend: gate JSON states market_closed on Saturday", gateSat.market_closed === true);
+  check("weekend: gate JSON states market open on Monday", gateMon.market_closed === false);
+  const guidedSat = buildGuidedThesis(guidedSnapshot, { equity: 20000, riskPct: 0.5, riskUsd: 100 }, new Date("2026-12-19T08:00:00Z"));
+  const satGate = guidedSat.gates.find((g) => g.key === "market_open");
+  check("weekend: guided thesis blocks on Saturday (stand aside)", !!satGate && !satGate.passed && guidedSat.blockers.includes("market_open") && guidedSat.decision === "stand_aside", JSON.stringify({ gate: satGate, blockers: guidedSat.blockers, decision: guidedSat.decision }));
+  check("weekend: guided thesis keeps Sunday checklist on Saturday", guidedSat.sundayChecklist.length === 5, JSON.stringify(guidedSat.sundayChecklist.map((c) => c.key)));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
