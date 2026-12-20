@@ -57,6 +57,15 @@ jobs:
       - name: 🏷  Type-check (tsc --noEmit)
         run: bunx tsc --noEmit
 
+      # Durable behaviour checks (flip tests, no-look-ahead proxy, weekend
+      # gates, gate-vs-trades bucketing). Pure functions only — the dummy
+      # URLs are never connected to. A failure here blocks the build.
+      - name: 🧪 Quant Macro behaviour checks
+        run: bun run scripts/check-quant-macro-v2.ts
+        env:
+          DATABASE_URL: file:/tmp/prod.db
+          DIRECT_URL: postgresql://user:pass@localhost:5432/prod
+
       - name: 🏗  Build (Next.js standalone)
         run: bun run build
         env:

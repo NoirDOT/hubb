@@ -178,6 +178,10 @@ export async function computeEventReactions(
   const acc = new Map<string, Acc>();
 
   for (const ev of events) {
+    // Belt-and-braces quarantine: non-US proxy series have unverified FRED
+    // release dates (OECD load dates). Never measure them, even if an old
+    // row predates the source retag.
+    if (surpriseKind === "proxy" && ["EUR", "GBP", "JPY"].includes(ev.currency.toUpperCase())) continue;
     const f = parseNum(ev.forecastLast);
     const a = parseNum(ev.actual);
     if (f == null || a == null) continue;
@@ -345,6 +349,9 @@ export async function getEventReactionMap(
       },
     });
     for (const r of rows) {
+      // Same quarantine at read time: stored non-US proxy rows (written
+      // before the retag) must not reach the gate via the proxy fallback.
+      if (surpriseKind === "proxy" && /^(EUR|GBP|JPY)_/.test(r.eventCode)) continue;
       const list = map[r.eventCode] ?? [];
       if (list.some((x) => x.pair === r.pair)) continue;
       list.push({

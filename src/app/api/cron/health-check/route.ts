@@ -60,8 +60,11 @@ async function run(req: Request) {
       : null;
     if (!latestGuidedRun) {
       problems.push("no guided-brief run on record (daily 06:30 UTC cron may not be running)");
-    } else if (guidedAgeMs != null && guidedAgeMs > STALE_MS) {
-      problems.push(`latest guided brief finished ${Math.round(guidedAgeMs / 3600000)}h ago — daily brief looks stalled`);
+    } else if (guidedAgeMs != null && guidedAgeMs > 26 * 60 * 60 * 1000) {
+      // Tighter than STALE_MS: the brief runs daily at 06:30 UTC and this
+      // check runs at 12:30, so a missed today means yesterday's is 30h old
+      // — alert the same day instead of waiting for a second miss.
+      problems.push(`latest guided brief finished ${Math.round(guidedAgeMs / 3600000)}h ago - daily brief looks stalled`);
     }
 
     const snapAgeMs = snapshot ? now - new Date(snapshot.generatedAt).getTime() : null;

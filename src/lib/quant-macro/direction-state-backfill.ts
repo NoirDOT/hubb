@@ -112,6 +112,9 @@ export async function backfillDirectionStates(
   for (const ev of events) {
     const ccy = ev.currency.toUpperCase();
     const kind = ev.surpriseKind === "proxy" ? "proxy" : "consensus";
+    // Quarantined series (unverified non-US proxy dates) never move a state,
+    // even for rows written before the source retag.
+    if (kind === "proxy" && ["EUR", "GBP", "JPY"].includes(ccy)) continue;
     const actual = parseEventNumber(ev.actual);
     const forecast = parseEventNumber(ev.forecastLast);
     if (actual == null || forecast == null) continue;
