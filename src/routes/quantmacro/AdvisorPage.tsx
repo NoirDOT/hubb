@@ -129,12 +129,83 @@ function fmtCountdown(iso: string, nowMs: number): string {
   return diff >= 0 ? `in ${span}` : `${span} ago`;
 }
 
+const PLACE_LABEL: Record<string, string> = {
+  USD: "US", EUR: "Euro area", GBP: "UK", JPY: "Japan",
+  AUD: "Australia", CHF: "Switzerland", CAD: "Canada", NZD: "New Zealand",
+};
+
+const EVENT_LABEL: Record<string, string> = {
+  USD_CPI_Y_Y: "US inflation (year-on-year)",
+  USD_CPI_M_M: "US inflation (month-on-month)",
+  USD_CONSUMER_PRICE_INDEX: "US inflation",
+  USD_CORE_PCE_PRICE_INDEX_M_M: "US core PCE inflation (month-on-month)",
+  USD_CORE_PCE_PRICE_INDEX: "US core PCE inflation",
+  USD_NON_FARM_EMPLOYMENT_CHANGE: "US jobs change (non-farm)",
+  USD_UNEMPLOYMENT_RATE: "US unemployment rate",
+  USD_UNEMPLOYMENT_CLAIMS: "US jobless claims",
+  USD_INDUSTRIAL_PRODUCTION_M_M: "US industrial production (month-on-month)",
+  EUR_CPI_Y_Y: "Euro area inflation (year-on-year)",
+  EUR_HICP: "Euro area inflation",
+  GBP_CPI_Y_Y: "UK inflation (year-on-year)",
+  JPY_CPI_Y_Y: "Japan inflation (year-on-year)",
+};
+
+/** "USD_CORE_PCE_PRICE_INDEX_M_M" -> "US core PCE inflation (month-on-month)" */
+function prettyEventCode(code: string): string {
+  const known = EVENT_LABEL[code];
+  if (known) return known;
+  const parts = code.split("_").filter(Boolean);
+  const place = PLACE_LABEL[parts[0] ?? ""];
+  const rest = parts.slice(place ? 1 : 0).join(" ").toLowerCase()
+    .replace(/\by y\b/g, "(year-on-year)").replace(/\bm m\b/g, "(month-on-month)")
+    .replace(/\bcpi\b/g, "inflation");
+  const title = rest.charAt(0).toUpperCase() + rest.slice(1);
+  return place ? `${place} ${title}` : title || code;
+}
+
+function prettyTier(tier: string): string {
+  if (tier === "direction_setter") return "Direction setter";
+  if (tier === "day_shifter") return "Day mover";
+  if (tier === "noise") return "Background noise";
+  return tier.replace(/_/g, " ");
+}
+
+function prettyKind(kind: string): string {
+  if (kind === "proxy") return "Proxy estimate";
+  if (kind === "consensus") return "Real forecast";
+  return kind;
+}
+
+function prettyEvidence(evidence: string): string {
+  return evidence
+    .replace(/\[proxy surprise\]/g, "(proxy estimate)")
+    .replace(/\[consensus surprise\]/g, "(real forecast)")
+    .replace(/σ/g, " std devs");
+}
+
+function prettyAlertKind(kind: string): string {
+  if (kind.startsWith("gap")) return "Data gap";
+  if (kind.startsWith("revision:")) {
+    const series = kind.slice("revision:".length);
+    return series === "PAYEMS" ? "Revision alert — payrolls" : `Revision alert — ${series}`;
+  }
+  if (kind.endsWith(":rejected")) return "Note blocked by number check";
+  if (kind.startsWith("note:")) return "Event note";
+  if (kind.startsWith("rhythm:monday")) return "Monday brief";
+  if (kind.startsWith("rhythm:friday")) return "Friday scorecard";
+  if (kind.startsWith("rhythm:")) return "Daily digest";
+  if (kind.includes("trigger")) return "Market trigger";
+  if (kind.includes("situation")) return "World situation";
+  const words = kind.replace(/[:_]+/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : kind;
+}
+
 function bucketLabel(kind: GateJson["surprise_kind"]): { label: string; detail: string } {
   if (kind === "consensus")
-    return { label: "Consensus", detail: "measured against logged forecasts" };
+    return { label: "Real forecasts", detail: "measured against forecasts logged before each release" };
   if (kind === "proxy")
-    return { label: "Proxy", detail: "rolling-mean expectation — no consensus rows yet" };
-  return { label: "None yet", detail: "keyword tiers only, no measured rows" };
+    return { label: "Proxy estimates", detail: "measured against the average of recent prints — no real-forecast rows yet" };
+  return { label: "None yet", detail: "event-name rules only, no measured rows yet" };
 }
 
 export function AdvisorPage() {
@@ -279,7 +350,7 @@ export function AdvisorPage() {
   ).sort();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 font-sans">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -458,8 +529,8 @@ export function AdvisorPage() {
                   <th className="py-1 pr-3">Currency</th>
                   <th className="py-1 pr-3">Event</th>
                   <th className="py-1 pr-3">Releases</th>
-                  <th className="py-1 pr-3">Tier</th>
-                  <th className="py-1 pr-3">Usual drift +1d / +5d</th>
+                  <th className="py-1 pr-3">Importance class</th>
+                  <th className="py-1 pr-3">Typical move after (1 day / 1 week)</th>
                   <th className="py-1">Digest</th>
                 </tr>
               </thead>
@@ -473,15 +544,15 @@ export function AdvisorPage() {
                       <span className="ml-1 text-muted-foreground">({fmtLagos(w.start_utc)} Lagos · {fmtCountdown(w.start_utc, nowMs)})</span>
                     </td>
                     <td className="py-1.5 pr-3">
-                      {w.tier}
+                      {prettyTier(w.tier)}
                       <span className="ml-1 text-[10px] text-muted-foreground">
-                        {w.tier_source === "measured" ? "measured" : "keyword"}
+                        {w.tier_source === "measured" ? "from past reactions" : "from event name"}
                       </span>
                     </td>
-                    <td className="py-1.5 pr-3">
+                    <td className="py-1.5 pr-3 tabular-nums">
                       {fmtPct(w.drift_1d_pct)} / {fmtPct(w.drift_5d_pct)}
                       {w.drift_n ? (
-                        <span className="ml-1 text-[10px] text-muted-foreground">n={w.drift_n}</span>
+                        <span className="ml-1 text-[10px] text-muted-foreground">({w.drift_n} past releases)</span>
                       ) : null}
                     </td>
                     <td className="py-1.5">{w.digest_state}</td>
@@ -509,10 +580,10 @@ export function AdvisorPage() {
               <thead className="text-muted-foreground">
                 <tr>
                   <th className="py-1 pr-3">Pair</th>
-                  <th className="py-1 pr-3">Strongest tier</th>
-                  <th className="py-1 pr-3">Drift +1d</th>
-                  <th className="py-1 pr-3">Drift +5d</th>
-                  <th className="py-1 pr-3">n</th>
+                  <th className="py-1 pr-3">Strongest class</th>
+                  <th className="py-1 pr-3">Next day</th>
+                  <th className="py-1 pr-3">After a week</th>
+                  <th className="py-1 pr-3">Past releases</th>
                   <th className="py-1">Events</th>
                 </tr>
               </thead>
@@ -520,11 +591,11 @@ export function AdvisorPage() {
                 {Object.values(gate.pair_drift_scores ?? {}).map((s) => (
                   <tr key={s.pair} className="border-t">
                     <td className="py-1.5 pr-3 font-medium">{s.pair}</td>
-                    <td className="py-1.5 pr-3">{s.tier}</td>
-                    <td className="py-1.5 pr-3">{fmtPct(s.drift_1d_pct)}</td>
-                    <td className="py-1.5 pr-3">{fmtPct(s.drift_5d_pct)}</td>
+                    <td className="py-1.5 pr-3">{prettyTier(s.tier)}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{fmtPct(s.drift_1d_pct)}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{fmtPct(s.drift_5d_pct)}</td>
                     <td className="py-1.5 pr-3">{s.n}</td>
-                    <td className="py-1.5 text-muted-foreground">{s.events.join(", ")}</td>
+                    <td className="py-1.5 text-muted-foreground">{s.events.map(prettyEventCode).join(", ")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -549,7 +620,7 @@ export function AdvisorPage() {
                 <span className={`rounded-md border px-1.5 py-px text-xs font-medium capitalize ${stanceClass[st.stance] ?? stanceClass.neutral}`}>
                   {st.stance}
                 </span>
-                <span className="text-muted-foreground">{st.evidence}</span>
+                <span className="text-muted-foreground">{prettyEvidence(st.evidence)}</span>
               </li>
             ))}
           </ul>
@@ -605,8 +676,9 @@ export function AdvisorPage() {
       <section className="rounded-lg border p-4">
         <h3 className="text-sm font-semibold">All stored measured reactions</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Every row in the reaction store, grouped by event and surprise bucket.
-          Consensus and proxy are never pooled. The daily job refreshes these.
+          How each pair usually moved after past releases of each event.
+          “Real forecast” rows are measured against forecasts logged before the release;
+          “Proxy estimate” rows against the average of recent prints. The two are never mixed.
         </p>
         {!allReactions || allReactions.total === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
@@ -620,16 +692,16 @@ export function AdvisorPage() {
           <div className="mt-3 space-y-4">
             {allReactions.groups.map((g) => (
               <div key={`${g.eventCode}|${g.surpriseKind}`}>
-                <div className="text-xs font-medium">
-                  {g.eventCode}{" "}
+                <div className="text-sm font-medium">
+                  {prettyEventCode(g.eventCode)}{" "}
                   <span
-                    className={`ml-1 rounded border px-1 py-px text-[10px] ${
+                    className={`ml-1 rounded border px-1.5 py-px text-[10px] font-medium ${
                       g.surpriseKind === "proxy"
                         ? "border-amber-500/60 text-amber-600 dark:text-amber-400"
                         : "border-emerald-500/60 text-emerald-700 dark:text-emerald-400"
                     }`}
                   >
-                    {g.surpriseKind}
+                    {prettyKind(g.surpriseKind)}
                   </span>
                 </div>
                 <div className="mt-1 overflow-x-auto">
@@ -637,25 +709,25 @@ export function AdvisorPage() {
                     <thead className="text-muted-foreground">
                       <tr>
                         <th className="py-1 pr-3">Pair</th>
-                        <th className="py-1 pr-3">Tier</th>
-                        <th className="py-1 pr-3">Drift +1d</th>
-                        <th className="py-1 pr-3">Drift +5d</th>
-                        <th className="py-1 pr-3">Sign consistency</th>
-                        <th className="py-1">n / Confidence</th>
+                        <th className="py-1 pr-3">Importance class</th>
+                        <th className="py-1 pr-3">Next day</th>
+                        <th className="py-1 pr-3">After a week</th>
+                        <th className="py-1 pr-3">Moved same way</th>
+                        <th className="py-1">Past releases · confidence</th>
                       </tr>
                     </thead>
                     <tbody>
                       {g.rows.map((r) => (
                         <tr key={`${g.eventCode}|${g.surpriseKind}|${r.pair}`} className="border-t">
                           <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
-                          <td className="py-1.5 pr-3">{r.tier}</td>
-                          <td className="py-1.5 pr-3">{fmtPct(r.drift1dPct)}</td>
-                          <td className="py-1.5 pr-3">{fmtPct(r.drift5dPct)}</td>
-                          <td className="py-1.5 pr-3">
-                            {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}%` : "—"}
+                          <td className="py-1.5 pr-3">{prettyTier(r.tier)}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">{fmtPct(r.drift1dPct)}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">{fmtPct(r.drift5dPct)}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">
+                            {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}% of the time` : "—"}
                           </td>
-                          <td className="py-1.5">
-                            {r.n} / {r.confidence}
+                          <td className="py-1.5 tabular-nums">
+                            {r.n} ({r.confidence})
                           </td>
                         </tr>
                       ))}
@@ -684,7 +756,7 @@ export function AdvisorPage() {
                   <span className="text-sm font-medium">{a.title}</span>
                   <span className="text-[11px] text-muted-foreground">{fmtUtc(a.createdAt)}</span>
                 </div>
-                <div className="mt-1 text-[11px] uppercase text-muted-foreground">{a.kind}</div>
+                <div className="mt-1 text-[11px] text-muted-foreground">{prettyAlertKind(a.kind)}</div>
                 <pre className="mt-2 whitespace-pre-wrap font-sans text-xs">{a.message}</pre>
               </li>
             ))}

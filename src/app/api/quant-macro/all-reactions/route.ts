@@ -50,6 +50,11 @@ export async function GET() {
 
     const groups = new Map<string, AllReactionGroup>();
     for (const r of rows) {
+      // Hidden: non-US proxy rows. Their FRED release dates are OECD load
+      // dates, not real release instants, so the measurements are unreliable.
+      // (Measurement already excludes them; this hides rows stored before
+      // the quarantine. Remove when a non-US series is date-verified.)
+      if (r.surpriseKind === "proxy" && /^(EUR|GBP|JPY)_/.test(r.eventCode)) continue;
       const kind = r.surpriseKind || "consensus";
       const key = `${r.eventCode}|${kind}`;
       let group = groups.get(key);
@@ -77,7 +82,8 @@ export async function GET() {
         : a.eventCode.localeCompare(b.eventCode)
     );
 
-    return NextResponse.json({ groups: sorted, total: rows.length });
+    const visibleTotal = sorted.reduce((s, g) => s + g.rows.length, 0);
+    return NextResponse.json({ groups: sorted, total: visibleTotal });
   } catch (e: unknown) {
     // e.g. surpriseKind column not pushed yet — degrade to an honest empty.
     return NextResponse.json(
