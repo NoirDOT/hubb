@@ -678,6 +678,31 @@ model QmDirectionState {
   @@map("qm_direction_state")
 }
 
+// Measured reaction per pair x event. Written by the daily macro-layer job from
+// the logged consensus events and the stored bars. The tier comes from the
+// measured +1d drift, +5d persistence and sign consistency — never from the
+// event name. The gate and the advisor read these rows.
+model QmEventReaction {
+  id              String   @id @default(cuid())
+  pair            String // EURUSD | GBPUSD | AUDCHF | JP225
+  eventCode       String // USD_CPI, USD_NFP, ...
+  family          String // rates | inflation | labour | activity | geopolitics | other
+  tier            String // direction_setter | day_shifter | noise
+  n               Int // events measured for this pair x event
+  drift1dPct      Float?
+  drift5dPct      Float?
+  signConsistency Float?
+  whipsawRangePct Float?
+  confidence      String   @default("low") // low | medium | high
+  measuredAt      DateTime @default(now())
+
+  @@unique([pair, eventCode])
+  @@index([eventCode])
+  @@index([pair])
+  @@index([measuredAt])
+  @@map("qm_event_reactions")
+}
+
 // Regime v2 weekly snapshot: policy stance + trends + forward-filtered HMM
 // bear probability. Written by the weekly macro-layer job. The gate and the
 // advisor use it while the row is fresh (14 days).

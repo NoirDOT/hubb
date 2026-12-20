@@ -26,6 +26,7 @@ import { recordEventCalls, scoreEventCalls, gradeAlerts } from "./grading";
 import { classifyEvent, applyReleasesToDirectionStates } from "./direction-state";
 import { sendAlert, alertAlreadySent } from "./alert-delivery";
 import { getMacroSnapshot } from "./persist";
+import { refreshEventReactions } from "./event-reactions";
 
 export type MacroLayerJob = "30m" | "15m" | "daily" | "weekly";
 
@@ -163,8 +164,11 @@ export async function runMacroLayerJob(
     const ratePath = await syncRatePath();
     const bars = await syncPriceBars({ intervals: ["1d"] });
     const revisions = await checkLargeRevisions();
+    // Measure each event x pair from the stored bars, then store the tier and
+    // the +1d / +5d drift the gate and the advisor read.
+    const reactions = await refreshEventReactions(now);
     const gaps = await checkDataGaps(now);
-    return { job, ratePath, bars, revisions, gaps };
+    return { job, ratePath, bars, revisions, reactions, gaps };
   }
 
   // weekly

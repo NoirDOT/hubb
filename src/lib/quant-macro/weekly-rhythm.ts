@@ -9,6 +9,8 @@ import { getMacroSnapshot } from "./persist";
 import { getAllDirectionStates } from "./direction-state";
 import { buildGateJson } from "./gate";
 import { buildEventNote } from "./advisor-note";
+import { getEventReactionMap } from "./event-reactions";
+import { measuredForCurrencyEvent } from "./reaction-scores";
 import { sendAlert, logAlert, alertAlreadySent } from "./alert-delivery";
 import { getPropConfig } from "./prop-config";
 import { quarterlyBrier, getScoredCalls } from "./grading";
@@ -106,12 +108,14 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
 
   const states = await getAllDirectionStates();
   const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
+  const eventReactions = await getEventReactionMap();
   const gate = buildGateJson({
     events,
     now,
     regime: regimeLabel,
     bias: "neutral",
     directionStates: states,
+    eventReactions,
   });
   const prop = getPropConfig();
 
@@ -136,6 +140,7 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
       gate: gateDecision
         ? { decision: gateDecision, digestState: gate.digest_state }
         : null,
+      measured: measuredForCurrencyEvent(eventReactions, ccy, eventCode),
     });
 
     if (!note.guard.ok) {

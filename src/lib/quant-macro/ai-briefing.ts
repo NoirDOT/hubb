@@ -47,6 +47,8 @@ import type { ConfirmationResult } from "./cross-asset-confirm";
 import type { InvalidationResult, View } from "./invalidation-monitor";
 import { buildEventNote } from "./advisor-note";
 import { buildGateJson } from "./gate";
+import { getEventReactionMap } from "./event-reactions";
+import { eventCodeOf, measuredForCurrencyEvent } from "./reaction-scores";
 import { getAllDirectionStates } from "./direction-state";
 import type { CalendarEvent } from "./types";
 import type { GuardResult } from "./number-guard";
@@ -1470,12 +1472,14 @@ export async function runBriefingPipeline(
   try {
     const events = (data.calendar ?? []) as unknown as CalendarEvent[];
     const states = await getAllDirectionStates();
+    const eventReactions = await getEventReactionMap();
     const nowMs = Date.now();
     const gate = buildGateJson({
       events,
       now: new Date(nowMs),
       regime: rawContext.regime?.label || "unknown",
       directionStates: states,
+      eventReactions,
     });
     const releaseMsOf = (ev: CalendarEvent): number | null => {
       const iso =
@@ -1514,6 +1518,11 @@ export async function runBriefingPipeline(
         regime: rawContext.regime?.label ? { label: String(rawContext.regime.label) } : null,
         directionState: states[currency] ?? null,
         gate: { decision: gate.decisions[currency] ?? "TRADE", digestState: gate.digest_state },
+        measured: measuredForCurrencyEvent(
+          eventReactions,
+          currency,
+          eventCodeOf(currency, eventName)
+        ),
       });
       advisorNote = { text: note.text, guard: note.guard, currency, event: eventName };
     }

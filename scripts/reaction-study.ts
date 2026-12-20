@@ -2,7 +2,9 @@
 //
 // Run: bun run scripts/reaction-study.ts
 // Reads QmEvent (consensus rows only), QmPriceBar (1h + 1d) and writes
-// data/models/reaction-study.json. Needs DATABASE_URL in .env.local.
+// data/models/reaction-study.json. Also stores the measured tier + +1d/+5d
+// drift to QmEventReaction (same path as the daily macro-layer job).
+// Needs DATABASE_URL in .env.local.
 //
 // Free-data limits are printed in the output:
 //   - only logged consensus rows are used (surpriseKind = "consensus");
@@ -24,6 +26,8 @@ import {
 } from "../src/lib/quant-macro/reaction-study-v2";
 import { isThinRelease } from "../src/lib/quant-macro/liquidity-calendar";
 import { classifyEvent } from "../src/lib/quant-macro/direction-state";
+import { saveEventReactions } from "../src/lib/quant-macro/event-reactions";
+import type { EventReactionRow } from "../src/lib/quant-macro/reaction-scores";
 
 const PAIRS = [
   { pair: "EURUSD", symbol: "EURUSD=X" },
@@ -34,7 +38,7 @@ const PAIRS = [
 
 function parseNum(s: string | null | undefined): number | null {
   if (!s) return null;
-  const m = s.replace(/[",\s]/g, "").match(/-?\d+(\.\d+)?/);
+  const m = s.replace(/["',\s]/g, "").match(/-?\d+(\.\d+)?/);
   if (!m) return null;
   const n = Number(m[0]);
   return Number.isFinite(n) ? n : null;
@@ -133,9 +137,8 @@ async function main() {
     pair: string;
     family: string;
     whipsaw: number[];
-    reversal: number[];
-    eod: number[];
-    p3: number[];
+    d1: number[];
+    d5: number[];
   };
   const obsByPair: Record<string, SurpriseObs[]> = {};
   const acc = new Map<string, Acc>();
@@ -165,7 +168,7 @@ async function main() {
     const family = classifyEvent(ev.event || code).family;
     for (const p of PAIRS) {
       const bars = barsBySymbol.get(p.symbol)!;
-      if (bars.h1.length === 0 || bars.d1.length === 0) {
+      if (bars.d1.length === 0) {
         noBars++;
         continue;
       }
@@ -173,6 +176,7 @@ async function main() {
       const r1h = r.returnsPct["+1h"] ?? null;
       const rEod = r.returnsPct["EOD"] ?? null;
       const r1d = r.returnsPct["+1d"] ?? null;
+      const r5d = r.returnsPct["+5d"] ?? null;
       if (r1h == null && rEod == null) continue;
       measured++;
 
@@ -189,38 +193,54 @@ async function main() {
       const key = `${code}|${p.pair}`;
       let aRow = acc.get(key);
       if (!aRow) {
-        aRow = { eventCode: code, pair: p.pair, family, whipsaw: [], reversal: [], eod: [], p3: [] };
+        aRow = { eventCode: code, pair: p.pair, family, whipsaw: [], d1: [], d5: [] };
         acc.set(key, aRow);
       }
       if (r.whipsawRangePct != null) aRow.whipsaw.push(r.whipsawRangePct);
-      if (r.reversalRate != null) aRow.reversal.push(r.reversalRate);
-      if (rEod != null) aRow.eod.push(rEod);
-      const p3 = r.returnsPct["+3d"] ?? null;
-      if (p3 != null) aRow.p3.push(p3);
-      void r1d;
+      if (r1d != null) aRow.d1.push(r1d);
+      if (r5d != null) aRow.d5.push(r5d);
     }
   }
 
+  const round3 = (x: number | null): number | null =>
+    x == null ? null : Math.round(x * 1000) / 1000;
+
   const importanceInputs: ImportanceInput[] = [];
   for (const aRow of acc.values()) {
-    const eodMean = mean(aRow.eod);
-    if (eodMean == null) continue;
-    const sameSign = aRow.eod.filter((x) => Math.sign(x) === Math.sign(eodMean)).length;
-    const p3Mean = mean(aRow.p3);
+    const d1Mean = mean(aRow.d1);
+    if (d1Mean == null) continue;
+    const d5Mean = mean(aRow.d5);
+    const sameSign = aRow.d1.filter((x) => Math.sign(x) === Math.sign(d1Mean)).length;
     importanceInputs.push({
       eventCode: aRow.eventCode,
       pair: aRow.pair,
       family: aRow.family,
-      n: aRow.eod.length,
-      whipsawRangePct: mean(aRow.whipsaw),
-      reversalRate: mean(aRow.reversal),
-      digestedDriftPct: Math.round(eodMean * 1000) / 1000,
-      signConsistency: Math.round((sameSign / aRow.eod.length) * 100) / 100,
-      persistencePct: p3Mean == null ? null : Math.round(p3Mean * 1000) / 1000,
+      n: aRow.d1.length,
+      whipsawRangePct: round3(mean(aRow.whipsaw)),
+      reversalRate: null,
+      digestedDriftPct: round3(d1Mean),
+      signConsistency: Math.round((sameSign / aRow.d1.length) * 100) / 100,
+      persistencePct: round3(d5Mean),
     });
   }
 
   const importance = rankEventImportance(importanceInputs);
+
+  // Store the measured rows to QmEventReaction (same path as the daily job).
+  const measuredRows: EventReactionRow[] = importance.map((r) => ({
+    pair: r.pair,
+    eventCode: r.eventCode,
+    family: r.family,
+    tier: r.classification,
+    n: r.n,
+    drift1dPct: round3(r.shrunkDriftPct ?? r.digestedDriftPct),
+    drift5dPct: round3(r.shrunkPersistencePct ?? r.persistencePct),
+    signConsistency: r.signConsistency,
+    whipsawRangePct: r.whipsawRangePct,
+    confidence: r.confidence,
+  }));
+  const saved = await saveEventReactions(measuredRows);
+
   const surpriseTables = Object.fromEntries(
     Object.entries(obsByPair).map(([pair, obs]) => [pair, surpriseBucketTable(obs)])
   );
@@ -234,12 +254,12 @@ async function main() {
     notes: [
       "Consensus rows only (forecastLast + actual logged). Proxy surprise is not mixed in.",
       "Horizons +30m/+1h/+4h are measured after the 15-minute no-trade window.",
-      "Multi-day drift is from the release-day close (EOD).",
+      "Multi-day drift is +1d from the release-day close (digested) and +5d persistence.",
       "Thin-liquidity releases (holiday, month-end, quarter-end) are tagged and excluded.",
       "Regime label is 'all' until regime history is stored per event.",
       "Small n is shrunk toward the pooled event family (Buhlmann, k=20).",
     ],
-    counts: { events: events.length, measured, thinSkipped, noBars },
+    counts: { events: events.length, measured, thinSkipped, noBars, saved },
     importance,
     surpriseTables,
   };
@@ -247,7 +267,7 @@ async function main() {
   mkdirSync("data/models", { recursive: true });
   writeFileSync("data/models/reaction-study.json", JSON.stringify(out, null, 2));
   console.log(
-    `[REACTION] events=${events.length} measured=${measured} thinSkipped=${thinSkipped} rows=${importance.length}`
+    `[REACTION] events=${events.length} measured=${measured} thinSkipped=${thinSkipped} rows=${importance.length} saved=${saved}`
   );
   const setters = importance.filter((i) => i.classification === "direction_setter");
   console.log(`[REACTION] direction-setters found: ${setters.length}`);

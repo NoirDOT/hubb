@@ -9,7 +9,21 @@ interface GateWindow {
   start_utc: string;
   end_utc: string;
   tier: string;
+  tier_source?: "measured" | "keyword";
   digest_state: string;
+  drift_1d_pct?: number | null;
+  drift_5d_pct?: number | null;
+  drift_n?: number | null;
+}
+
+interface PairDriftScore {
+  pair: string;
+  tier: string;
+  drift_1d_pct: number | null;
+  drift_5d_pct: number | null;
+  n: number;
+  confidence: string;
+  events: string[];
 }
 
 interface GateRegimeV2 {
@@ -31,6 +45,7 @@ interface GateJson {
   prop_blackout_active: boolean;
   prop_blackout_minutes: number;
   direction_states: Record<string, { stance: string; evidence: string }>;
+  pair_drift_scores?: Record<string, PairDriftScore>;
 }
 
 interface AdvisorAlert {
@@ -51,6 +66,11 @@ const decisionClass: Record<string, string> = {
   REDUCE_SIZE: "border-amber-500/60 text-amber-600 dark:text-amber-400",
   STAND_ASIDE: "border-red-500/60 text-red-700 dark:text-red-400",
 };
+
+function fmtPct(x: number | null | undefined): string {
+  if (x == null) return "—";
+  return `${x > 0 ? "+" : ""}${x.toFixed(2)}%`;
+}
 
 function fmtUtc(iso: string): string {
   const d = new Date(iso);
@@ -229,6 +249,7 @@ export function AdvisorPage() {
                   <th className="py-1 pr-3">Start</th>
                   <th className="py-1 pr-3">End</th>
                   <th className="py-1 pr-3">Tier</th>
+                  <th className="py-1 pr-3">Drift +1d / +5d</th>
                   <th className="py-1">Digest</th>
                 </tr>
               </thead>
@@ -239,8 +260,59 @@ export function AdvisorPage() {
                     <td className="py-1 pr-3">{w.event}</td>
                     <td className="py-1 pr-3">{fmtUtc(w.start_utc)}</td>
                     <td className="py-1 pr-3">{fmtUtc(w.end_utc)}</td>
-                    <td className="py-1 pr-3">{w.tier}</td>
+                    <td className="py-1 pr-3">
+                      {w.tier}
+                      <span className="ml-1 text-[10px] text-muted-foreground">
+                        {w.tier_source === "measured" ? "measured" : "keyword"}
+                      </span>
+                    </td>
+                    <td className="py-1 pr-3">
+                      {fmtPct(w.drift_1d_pct)} / {fmtPct(w.drift_5d_pct)}
+                      {w.drift_n ? (
+                        <span className="ml-1 text-[10px] text-muted-foreground">n={w.drift_n}</span>
+                      ) : null}
+                    </td>
                     <td className="py-1">{w.digest_state}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Measured drift per pair */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Measured drift per pair</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          From the logged reactions, not from event names. Mean move after the release day.
+        </p>
+        {Object.keys(gate.pair_drift_scores ?? {}).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No measured reaction for the events in the current window. The daily job fills this table.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">Strongest tier</th>
+                  <th className="py-1 pr-3">Drift +1d</th>
+                  <th className="py-1 pr-3">Drift +5d</th>
+                  <th className="py-1 pr-3">n</th>
+                  <th className="py-1">Events</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.values(gate.pair_drift_scores ?? {}).map((s) => (
+                  <tr key={s.pair} className="border-t">
+                    <td className="py-1 pr-3 font-medium">{s.pair}</td>
+                    <td className="py-1 pr-3">{s.tier}</td>
+                    <td className="py-1 pr-3">{fmtPct(s.drift_1d_pct)}</td>
+                    <td className="py-1 pr-3">{fmtPct(s.drift_5d_pct)}</td>
+                    <td className="py-1 pr-3">{s.n}</td>
+                    <td className="py-1 text-muted-foreground">{s.events.join(", ")}</td>
                   </tr>
                 ))}
               </tbody>

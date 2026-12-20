@@ -1,0 +1,344 @@
+// ─── Measured reaction store (DB writer + reader) ───────────────────────────
+//
+// The daily macro-layer job measures the logged consensus events against the
+// stored bars and writes one row per (pair, eventCode) to QmEventReaction.
+// The gate and the advisor then use the measured tier and the measured +1d /
+// +5d drift instead of the keyword table.
+//
+// Every DB call is guarded: with no database the functions return empty
+// results and log a warning. They never throw.
+
+import { db } from "@/lib/db";
+import {
+  measureReaction,
+  rankEventImportance,
+  type Bar,
+  type ImportanceInput,
+} from "./reaction-study-v2";
+import { isThinRelease } from "./liquidity-calendar";
+import { classifyEvent } from "./direction-state";
+import type { EventReactionMap, EventReactionRow } from "./reaction-scores";
+
+/** Pairs the study measures. CHF and JPY are reached through a proxy. */
+export const REACTION_PAIRS: Array<{ pair: string; symbol: string }> = [
+  { pair: "EURUSD", symbol: "EURUSD=X" },
+  { pair: "GBPUSD", symbol: "GBPUSD=X" },
+  { pair: "AUDCHF", symbol: "AUDCHF=X" },
+  { pair: "JP225", symbol: "^N225" },
+];
+
+const BLACKOUT_MINUTES = 15;
+const MIN_PRIOR_SURPRISES = 5;
+const LOOKBACK_DAYS = 400;
+
+function parseNum(s: string | null | undefined): number | null {
+  if (!s) return null;
+  const m = s.replace(/["',\s]/g, "").match(/-?\d+(\.\d+)?/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function stdev(xs: number[]): number {
+  if (xs.length < 2) return 0;
+  const m = xs.reduce((s, x) => s + x, 0) / xs.length;
+  return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1));
+}
+
+function mean(xs: number[]): number | null {
+  return xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null;
+}
+
+function round3(x: number | null): number | null {
+  return x == null ? null : Math.round(x * 1000) / 1000;
+}
+
+async function loadBars(symbol: string, interval: "1h" | "1d", from: Date): Promise<Bar[]> {
+  try {
+    const rows = await db.qmPriceBar.findMany({
+      where: { symbol, interval, tsUtc: { gte: from } },
+      orderBy: { tsUtc: "asc" },
+      take: interval === "1h" ? 60000 : 5000,
+      select: { tsUtc: true, open: true, high: true, low: true, close: true },
+    });
+    return rows.map((r) => ({
+      tsUtc: r.tsUtc.getTime(),
+      open: r.open,
+      high: r.high,
+      low: r.low,
+      close: r.close,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export interface RefreshResult {
+  events: number;
+  measured: number;
+  rows: number;
+  saved: number;
+  thinSkipped: number;
+  noBars: number;
+}
+
+/**
+ * Measure every logged consensus event against the stored bars and return the
+ * per-pair rows. Reads only; does not write.
+ */
+export async function computeEventReactions(
+  now: Date = new Date()
+): Promise<{ rows: EventReactionRow[]; counts: RefreshResult }> {
+  const counts: RefreshResult = {
+    events: 0,
+    measured: 0,
+    rows: 0,
+    saved: 0,
+    thinSkipped: 0,
+    noBars: 0,
+  };
+
+  let events: Array<{
+    event: string;
+    eventCode: string;
+    currency: string;
+    releaseTsUtc: Date;
+    forecastLast: string | null;
+    actual: string | null;
+  }> = [];
+  try {
+    const from = new Date(now.getTime() - LOOKBACK_DAYS * 86400000);
+    events = await db.qmEvent.findMany({
+      where: {
+        actual: { not: null },
+        forecastLast: { not: null },
+        surpriseKind: "consensus",
+        releaseTsUtc: { gte: from, lte: now },
+      },
+      orderBy: { releaseTsUtc: "asc" },
+      take: 2000,
+      select: {
+        event: true,
+        eventCode: true,
+        currency: true,
+        releaseTsUtc: true,
+        forecastLast: true,
+        actual: true,
+      },
+    });
+    counts.events = events.length;
+  } catch (e: unknown) {
+    console.warn(
+      `  [REACTIONS] cannot read events: ${e instanceof Error ? e.message : String(e)}`
+    );
+    return { rows: [], counts };
+  }
+  if (events.length === 0) return { rows: [], counts };
+
+  // Surprise series per event code.
+  const byCode = new Map<string, Array<{ ms: number; surprise: number }>>();
+  for (const ev of events) {
+    const f = parseNum(ev.forecastLast);
+    const a = parseNum(ev.actual);
+    if (f == null || a == null) continue;
+    const code =
+      ev.eventCode || `${ev.currency}_${ev.event.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+    const arr = byCode.get(code) ?? [];
+    arr.push({ ms: ev.releaseTsUtc.getTime(), surprise: a - f });
+    byCode.set(code, arr);
+  }
+
+  const barsFrom = new Date(events[0].releaseTsUtc.getTime() - 20 * 86400000);
+  const barsBySymbol = new Map<string, { h1: Bar[]; d1: Bar[] }>();
+  for (const p of REACTION_PAIRS) {
+    barsBySymbol.set(p.symbol, {
+      h1: await loadBars(p.symbol, "1h", barsFrom),
+      d1: await loadBars(p.symbol, "1d", barsFrom),
+    });
+  }
+
+  type Acc = {
+    eventCode: string;
+    pair: string;
+    family: string;
+    whipsaw: number[];
+    d1: number[];
+    d5: number[];
+  };
+  const acc = new Map<string, Acc>();
+
+  for (const ev of events) {
+    const f = parseNum(ev.forecastLast);
+    const a = parseNum(ev.actual);
+    if (f == null || a == null) continue;
+    const code =
+      ev.eventCode || `${ev.currency}_${ev.event.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+    const series = byCode.get(code) ?? [];
+    const prior = series.filter((s) => s.ms < ev.releaseTsUtc.getTime()).map((s) => s.surprise);
+    if (prior.length < MIN_PRIOR_SURPRISES) continue;
+    const sd = stdev(prior);
+    if (!(sd > 0)) continue;
+    if (!Number.isFinite((a - f) / sd)) continue;
+
+    const releaseMs = ev.releaseTsUtc.getTime();
+    if (isThinRelease(releaseMs)) {
+      counts.thinSkipped++;
+      continue;
+    }
+
+    const family = classifyEvent(ev.event || code).family;
+    for (const p of REACTION_PAIRS) {
+      const bars = barsBySymbol.get(p.symbol)!;
+      // Daily bars are enough for the +1d / +5d drift; 1h bars only add the
+      // whipsaw measure.
+      if (bars.d1.length === 0) {
+        counts.noBars++;
+        continue;
+      }
+      const r = measureReaction(bars.h1, bars.d1, releaseMs, BLACKOUT_MINUTES);
+      const d1 = r.returnsPct["+1d"] ?? null;
+      const d5 = r.returnsPct["+5d"] ?? null;
+      if (d1 == null && d5 == null) continue;
+      counts.measured++;
+
+      const key = `${code}|${p.pair}`;
+      let row = acc.get(key);
+      if (!row) {
+        row = { eventCode: code, pair: p.pair, family, whipsaw: [], d1: [], d5: [] };
+        acc.set(key, row);
+      }
+      if (r.whipsawRangePct != null) row.whipsaw.push(r.whipsawRangePct);
+      if (d1 != null) row.d1.push(d1);
+      if (d5 != null) row.d5.push(d5);
+    }
+  }
+
+  const inputs: ImportanceInput[] = [];
+  for (const row of acc.values()) {
+    const d1Mean = mean(row.d1);
+    if (d1Mean == null || row.d1.length === 0) continue;
+    const d5Mean = mean(row.d5);
+    const sameSign = row.d1.filter((x) => Math.sign(x) === Math.sign(d1Mean)).length;
+    inputs.push({
+      eventCode: row.eventCode,
+      pair: row.pair,
+      family: row.family,
+      n: row.d1.length,
+      whipsawRangePct: round3(mean(row.whipsaw)),
+      reversalRate: null,
+      digestedDriftPct: round3(d1Mean),
+      signConsistency: Math.round((sameSign / row.d1.length) * 100) / 100,
+      persistencePct: round3(d5Mean),
+    });
+  }
+
+  const ranked = rankEventImportance(inputs);
+  const rows: EventReactionRow[] = ranked.map((r) => ({
+    pair: r.pair,
+    eventCode: r.eventCode,
+    family: r.family,
+    tier: r.classification,
+    n: r.n,
+    drift1dPct: round3(r.shrunkDriftPct ?? r.digestedDriftPct),
+    drift5dPct: round3(r.shrunkPersistencePct ?? r.persistencePct),
+    signConsistency: r.signConsistency,
+    whipsawRangePct: r.whipsawRangePct,
+    confidence: r.confidence,
+  }));
+  counts.rows = rows.length;
+  return { rows, counts };
+}
+
+/** Write the measured rows. Upsert, so a re-run is safe. */
+export async function saveEventReactions(rows: EventReactionRow[]): Promise<number> {
+  let saved = 0;
+  for (const r of rows) {
+    try {
+      await db.qmEventReaction.upsert({
+        where: { pair_eventCode: { pair: r.pair, eventCode: r.eventCode } },
+        create: {
+          pair: r.pair,
+          eventCode: r.eventCode,
+          family: r.family,
+          tier: r.tier,
+          n: r.n,
+          drift1dPct: r.drift1dPct,
+          drift5dPct: r.drift5dPct,
+          signConsistency: r.signConsistency,
+          whipsawRangePct: r.whipsawRangePct,
+          confidence: r.confidence,
+          measuredAt: new Date(),
+        },
+        update: {
+          family: r.family,
+          tier: r.tier,
+          n: r.n,
+          drift1dPct: r.drift1dPct,
+          drift5dPct: r.drift5dPct,
+          signConsistency: r.signConsistency,
+          whipsawRangePct: r.whipsawRangePct,
+          confidence: r.confidence,
+          measuredAt: new Date(),
+        },
+      });
+      saved++;
+    } catch (e: unknown) {
+      console.warn(
+        `  [REACTIONS] save failed: ${e instanceof Error ? e.message : String(e)}`
+      );
+    }
+  }
+  return saved;
+}
+
+/** Measure and store. Called by the daily macro-layer job. */
+export async function refreshEventReactions(
+  now: Date = new Date()
+): Promise<RefreshResult> {
+  const { rows, counts } = await computeEventReactions(now);
+  counts.saved = await saveEventReactions(rows);
+  return counts;
+}
+
+/** Read the stored measured rows, grouped by event code. */
+export async function getEventReactionMap(): Promise<EventReactionMap> {
+  const map: EventReactionMap = {};
+  try {
+    const rows = await db.qmEventReaction.findMany({
+      orderBy: { measuredAt: "desc" },
+      take: 2000,
+      select: {
+        pair: true,
+        eventCode: true,
+        family: true,
+        tier: true,
+        n: true,
+        drift1dPct: true,
+        drift5dPct: true,
+        signConsistency: true,
+        whipsawRangePct: true,
+        confidence: true,
+      },
+    });
+    for (const r of rows) {
+      const list = map[r.eventCode] ?? [];
+      if (list.some((x) => x.pair === r.pair)) continue;
+      list.push({
+        pair: r.pair,
+        eventCode: r.eventCode,
+        family: r.family,
+        tier: r.tier as EventReactionRow["tier"],
+        n: r.n,
+        drift1dPct: r.drift1dPct,
+        drift5dPct: r.drift5dPct,
+        signConsistency: r.signConsistency,
+        whipsawRangePct: r.whipsawRangePct,
+        confidence: r.confidence as EventReactionRow["confidence"],
+      });
+      map[r.eventCode] = list;
+    }
+  } catch {
+    return {};
+  }
+  return map;
+}

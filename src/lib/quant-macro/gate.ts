@@ -7,6 +7,7 @@
 //   - prop_blackout_active
 //   - correlated USD exposure across open pairs
 //   - direction state per currency
+//   - measured drift score per pair (+1d / +5d, from the reaction study)
 //   - liquidity flags
 //   - cross-asset confirmation flag (disagreement lowers to REDUCE_SIZE)
 //
@@ -18,6 +19,14 @@ import { classifyEvent, type DirectionState } from "./direction-state";
 import { getPropConfig } from "./prop-config";
 import { liquidityFlags, type LiquidityFlags } from "./liquidity-calendar";
 import { digestState } from "./digested";
+import {
+  driftForCurrencyEvent,
+  eventCodeOf,
+  pairDriftScores,
+  tierForCurrencyEvent,
+  type EventReactionMap,
+  type PairDriftScore,
+} from "./reaction-scores";
 
 export type GateDecision = "TRADE" | "REDUCE_SIZE" | "STAND_ASIDE";
 
@@ -31,7 +40,13 @@ export interface GateEventWindow {
   end_utc: string;
   impact: string;
   tier: string;
+  /** "measured" when the tier came from the reaction study, else "keyword". */
+  tier_source: "measured" | "keyword";
   digest_state: string;
+  /** Measured drift for the pairs that trade this currency. */
+  drift_1d_pct: number | null;
+  drift_5d_pct: number | null;
+  drift_n: number | null;
 }
 
 export interface GateRegimeV2 {
@@ -57,6 +72,7 @@ export interface GateJsonV2 {
   correlated_usd_exposure: { usd_risk_pct: number; max_pct: number; overweight: boolean };
   cross_asset_confirmed: boolean | null;
   direction_states: Record<string, { stance: string; evidence: string }>;
+  pair_drift_scores: Record<string, PairDriftScore>;
   liquidity: LiquidityFlags;
   restricted_instruments: string[];
 }
@@ -117,6 +133,8 @@ export function buildGateJson(args: {
   directionStates?: Record<string, DirectionState>;
   crossAssetConfirmed?: boolean | null;
   openPositions?: OpenPosition[];
+  /** Measured reaction rows. When present, they set the tier, not the names. */
+  eventReactions?: EventReactionMap | null;
 }): GateJsonV2 {
   const now = args.now ?? new Date();
   const nowMs = now.getTime();
@@ -125,11 +143,12 @@ export function buildGateJson(args: {
   const windowMinutes = 60;
 
   const windows: GateEventWindow[] = [];
+  const windowEvents: Array<{ currency: string; eventCode: string }> = [];
   const standAside = new Set<string>();
   const decisions: Record<string, GateDecision> = {};
   const currencies = new Set<string>();
   let propBlackoutActive = false;
-  let nearestEvent: { ms: number; name: string; eventCode: string } | null = null;
+  let nearestEvent: { ms: number; name: string; eventCode: string; currency: string } | null = null;
 
   for (const ev of args.events) {
     const dueMs = eventDueMs(ev);
@@ -147,27 +166,37 @@ export function buildGateJson(args: {
     // Windows for the next 24h (plus any in progress).
     if (blackoutEnd >= nowMs - 4 * 3600 * 1000 && dueMs <= nowMs + GATE_WINDOW_HOURS * 3600 * 1000) {
       currencies.add(ccy);
-      const cls = classifyEvent(String(ev.event ?? ""));
+      const eventName = String(ev.event ?? "");
+      const eventCode = eventCodeOf(ccy, eventName);
+      const cls = classifyEvent(eventName);
+      const measured = tierForCurrencyEvent(args.eventReactions, ccy, eventCode);
+      const tier = measured?.tier ?? cls.tier;
+      const drift = driftForCurrencyEvent(args.eventReactions, ccy, eventCode);
       const digest = digestState({
         releaseMs: dueMs,
         nowMs,
         blackoutMinutes: prop.blackoutMinutes,
-        tier: cls.tier,
+        tier,
       });
       windows.push({
         currency: ccy,
-        event: String(ev.event ?? ""),
+        event: eventName,
         start_utc: new Date(dueMs).toISOString(),
         end_utc: new Date(blackoutEnd).toISOString(),
         impact,
-        tier: cls.tier,
+        tier,
+        tier_source: measured ? "measured" : "keyword",
         digest_state: digest.state,
+        drift_1d_pct: drift?.drift1dPct ?? null,
+        drift_5d_pct: drift?.drift5dPct ?? null,
+        drift_n: drift?.n ?? null,
       });
+      windowEvents.push({ currency: ccy, eventCode });
       if (dueMs <= nowMs + windowMinutes * 60000 && blackoutEnd >= nowMs) {
         standAside.add(ccy);
       }
       if (!nearestEvent || Math.abs(dueMs - nowMs) < Math.abs(nearestEvent.ms - nowMs)) {
-        nearestEvent = { ms: dueMs, name: String(ev.event ?? ""), eventCode: `${ccy}_${String(ev.event ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, "_")}` };
+        nearestEvent = { ms: dueMs, name: eventName, eventCode, currency: ccy };
       }
     }
   }
@@ -193,11 +222,16 @@ export function buildGateJson(args: {
   let digestOverall: GateJsonV2["digest_state"] = "NONE";
   if (nearestEvent && nearestEvent.ms <= nowMs + 3600000 && nearestEvent.ms >= nowMs - 4 * 3600000) {
     const cls = classifyEvent(nearestEvent.name);
+    const measured = tierForCurrencyEvent(
+      args.eventReactions,
+      nearestEvent.currency,
+      nearestEvent.eventCode
+    );
     digestOverall = digestState({
       releaseMs: nearestEvent.ms,
       nowMs,
       blackoutMinutes: prop.blackoutMinutes,
-      tier: cls.tier,
+      tier: measured?.tier ?? cls.tier,
     }).state;
   }
 
@@ -229,6 +263,7 @@ export function buildGateJson(args: {
     correlated_usd_exposure: exposure,
     cross_asset_confirmed: args.crossAssetConfirmed ?? null,
     direction_states: directionStates,
+    pair_drift_scores: pairDriftScores(args.eventReactions, windowEvents),
     liquidity: liquidityFlags(now),
     restricted_instruments: prop.restrictedInstruments,
   };

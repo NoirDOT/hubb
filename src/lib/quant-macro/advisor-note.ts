@@ -30,6 +30,15 @@ export interface EventNoteInput {
   } | null;
   pricedInPct?: number | null;
   preDriftPct?: number | null;
+  /** Measured reaction for the pair that trades this currency. */
+  measured?: {
+    pair: string;
+    tier: string;
+    drift1dPct: number | null;
+    drift5dPct: number | null;
+    n: number;
+    confidence: string;
+  } | null;
   invalidation?: string | null;
 }
 
@@ -100,6 +109,20 @@ export function buildEventNote(input: EventNoteInput): EventNote {
   }
   if (input.preDriftPct != null) {
     lines.push(`Pre-release drift over 24h: ${input.preDriftPct > 0 ? "+" : ""}${input.preDriftPct.toFixed(2)}%.`);
+  }
+  if (input.measured) {
+    const m = input.measured;
+    const parts: string[] = [];
+    if (m.drift1dPct != null) {
+      parts.push(`+1d ${m.drift1dPct > 0 ? "+" : ""}${m.drift1dPct.toFixed(2)}%`);
+    }
+    if (m.drift5dPct != null) {
+      parts.push(`+5d ${m.drift5dPct > 0 ? "+" : ""}${m.drift5dPct.toFixed(2)}%`);
+    }
+    lines.push(
+      `Measured (${m.pair}, n=${m.n}, ${m.confidence}): ${eventCode} ${m.tier}` +
+        (parts.length ? ` — drift ${parts.join(", ")}.` : ".")
+    );
   }
   if (input.history) {
     const h = input.history;
