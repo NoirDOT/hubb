@@ -46,6 +46,9 @@ import type { ScenarioSet } from "./scenario-generator";
 import type { ConfirmationResult } from "./cross-asset-confirm";
 import type { InvalidationResult, View } from "./invalidation-monitor";
 import { buildEventNote } from "./advisor-note";
+import { buildGateJson } from "./gate";
+import { getAllDirectionStates } from "./direction-state";
+import type { CalendarEvent } from "./types";
 import type { GuardResult } from "./number-guard";
 
 // ─── Public types ──────────────────────────────────────────────────────────
@@ -283,6 +286,27 @@ export interface MacroContextBlob {
     unemployment: number | null;
     yield10y: number | null;
   }>;
+  /** Advisor layer output (engine numbers only): gate, direction states and
+   *  the guarded event note. The LLM reads this block; it cannot change it. */
+  advisor?: {
+    gate: {
+      decisions: Record<string, string>;
+      digest_state: string;
+      prop_blackout_active: boolean;
+      stand_aside: string[];
+      event_risk_windows_utc: Array<{
+        currency: string;
+        event: string;
+        start_utc: string;
+        end_utc: string;
+        impact: string;
+        tier: string;
+        digest_state: string;
+      }>;
+    };
+    direction_states: Record<string, { stance: string; evidence: string }>;
+    note?: { currency?: string; event?: string; text: string } | null;
+  } | null;
 }
 
 export interface BriefingPipelineResult {
@@ -537,6 +561,22 @@ function contextToText(ctx: MacroContextBlob): string {
   const newsStr = (ctx.news || [])
     .map((n) => `- [${n.sentiment}] ${n.title}${n.description ? ` — ${n.description.slice(0, 200)}` : ""}`)
     .join("\n");
+  const adv = ctx.advisor;
+  const advStr = adv
+    ? `Advisor gate: ${
+        Object.keys(adv.gate.decisions).length
+          ? Object.entries(adv.gate.decisions)
+              .map(([c, d]) => `${c}=${d}`)
+              .join(", ")
+          : "no high-impact currency in window"
+      } | digest ${adv.gate.digest_state} | prop blackout ${adv.gate.prop_blackout_active ? "active" : "off"}\nAdvisor direction states: ${
+        Object.keys(adv.direction_states).length
+          ? Object.entries(adv.direction_states)
+              .map(([c, s]) => `${c} ${s.stance} (${s.evidence})`)
+              .join("; ")
+          : "none set yet"
+      }${adv.note?.text ? `\nAdvisor event note (guarded):\n${adv.note.text}` : ""}`
+    : "";
   return `MACRO SNAPSHOT @ ${ctx.snapshotAt}
 Regime: ${ctx.regime.label} | VIX ${ctx.regime.vix} | HY OAS ${ctx.regime.hyOas} | SPX ${ctx.regime.spxChg}% | Gold ${ctx.regime.goldChg}%
 Fear & Greed: ${ctx.fearGreed.value} (${ctx.fearGreed.label})
@@ -555,7 +595,9 @@ Economic data per currency:
   ${econStr || "(no per-currency fundamentals available)"}
 
 Latest news (${ctx.news.length}):
-${newsStr || "(no headlines)"}`;
+${newsStr || "(no headlines)"}
+
+${advStr || "Advisor gate: not available for this snapshot."}`;
 }
 
 // ─── Tolerant JSON extraction ──────────────────────────────────────────────
@@ -1421,6 +1463,77 @@ export async function runBriefingPipeline(
   const lens = getLens(lensId);
   const normalizedVariant = normalizePromptVariant(variant);
   const rawContext = buildMacroContext(data);
+  // ── Advisor layer for the LLM (engine output, never LLM-made) ────────────
+  // Gate decisions from the calendar, stored direction states and the
+  // number-guarded event note. Failure here never stops the briefing.
+  let advisorNote: { text: string; guard: GuardResult; currency?: string; event?: string } | null = null;
+  try {
+    const events = (data.calendar ?? []) as unknown as CalendarEvent[];
+    const states = await getAllDirectionStates();
+    const nowMs = Date.now();
+    const gate = buildGateJson({
+      events,
+      now: new Date(nowMs),
+      regime: rawContext.regime?.label || "unknown",
+      directionStates: states,
+    });
+    const releaseMsOf = (ev: CalendarEvent): number | null => {
+      const iso =
+        (ev as { release_ts_utc?: string }).release_ts_utc ??
+        (ev as { ts_utc?: string }).ts_utc;
+      if (iso && Number.isFinite(Date.parse(iso))) return Date.parse(iso);
+      if (ev.date && ev.time && ev.time !== "TBD") {
+        const t = Date.parse(`${ev.date}T${ev.time}:00Z`);
+        if (Number.isFinite(t)) return t;
+      }
+      return null;
+    };
+    // Pick the next upcoming high-impact event (soonest release at or after now).
+    const upcomingHigh = events
+      .filter(
+        (e) =>
+          String(
+            (e as { importance?: string }).importance ??
+              (e as { impact?: string }).impact ??
+              ""
+          ).toLowerCase() === "high"
+      )
+      .map((e) => ({ e, ms: releaseMsOf(e) }))
+      .filter((x): x is { e: CalendarEvent; ms: number } => x.ms != null && x.ms >= nowMs)
+      .sort((a, b) => a.ms - b.ms);
+    const next = upcomingHigh[0];
+    if (next) {
+      const currency = String(next.e.currency ?? "USD").toUpperCase();
+      const eventName = String(next.e.event ?? "");
+      const note = buildEventNote({
+        currency,
+        event: eventName,
+        releaseTsUtc: new Date(next.ms).toISOString(),
+        nowUtc: new Date(nowMs).toISOString(),
+        blackoutMinutes: Number(process.env.PROP_BLACKOUT_MINUTES ?? "15") || 15,
+        regime: rawContext.regime?.label ? { label: String(rawContext.regime.label) } : null,
+        directionState: states[currency] ?? null,
+        gate: { decision: gate.decisions[currency] ?? "TRADE", digestState: gate.digest_state },
+      });
+      advisorNote = { text: note.text, guard: note.guard, currency, event: eventName };
+    }
+    rawContext.advisor = {
+      gate: {
+        decisions: gate.decisions,
+        digest_state: gate.digest_state,
+        prop_blackout_active: gate.prop_blackout_active,
+        stand_aside: gate.stand_aside,
+        event_risk_windows_utc: gate.event_risk_windows_utc,
+      },
+      direction_states: gate.direction_states,
+      note: advisorNote
+        ? { currency: advisorNote.currency, event: advisorNote.event, text: advisorNote.text }
+        : null,
+    };
+  } catch {
+    rawContext.advisor = null;
+    advisorNote = null;
+  }
   const passes: BriefingPipelineResult["passes"] = [];
   let patterns: Pattern[] = [];
   let regime: RegimeClassification = {
@@ -1663,38 +1776,7 @@ export async function runBriefingPipeline(
     invalidationResults.push(result);
   }
 
-  // 5) Advisor event note (Phase 4): top high-impact calendar event + the
-  // implications map entry, with the number guard. The note text carries only
-  // engine numbers; guard.ok is false if any number is not in the input.
-  let advisorNote: { text: string; guard: GuardResult; currency?: string; event?: string } | null = null;
-  try {
-    const cal = (rawContext.calendar ?? []) as any[];
-    const high = cal.find((e) => String(e?.importance ?? e?.impact ?? "").toLowerCase() === "high") ?? cal[0];
-    if (high) {
-      const iso: string | undefined = high.release_ts_utc ?? high.ts_utc;
-      const releaseTsUtc =
-        iso && Number.isFinite(Date.parse(iso))
-          ? iso
-          : high.date && high.time && high.time !== "TBD"
-            ? `${high.date}T${high.time}:00Z`
-            : null;
-      if (releaseTsUtc) {
-        const currency = String(high.currency ?? "USD").toUpperCase();
-        const eventName = String(high.event ?? "");
-        const note = buildEventNote({
-          currency,
-          event: eventName,
-          releaseTsUtc,
-          nowUtc: new Date().toISOString(),
-          blackoutMinutes: Number(process.env.PROP_BLACKOUT_MINUTES ?? "15") || 15,
-          regime: rawContext.regime?.label ? { label: String(rawContext.regime.label) } : null,
-        });
-        advisorNote = { text: note.text, guard: note.guard, currency, event: eventName };
-      }
-    }
-  } catch {
-    advisorNote = null;
-  }
+  // 5) Advisor event note is built at the start (see rawContext.advisor).
 // ── HUB-FIX-5-ISSUES (FIX 5): Global hallucination post-processing ───────
   // Now that all 5 LLM passes are done, run the global stripper across every
   // LLM-generated free-text field: regime.narrative, regime.drivers[],

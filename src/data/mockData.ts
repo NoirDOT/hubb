@@ -50,6 +50,7 @@ export const projectNav: ProjectNav[] = [
     color: "#0ea5e9",
     sections: [
       { id: "guided", label: "Today's Guide", icon: "Sunrise", group: "GUIDE" },
+      { id: "advisor", label: "Macro Advisor Gate", icon: "ShieldCheck", group: "GUIDE" },
       { id: "regime", label: "Regime & Sentiment", icon: "Activity" },
       { id: "currency-strength", label: "Currency Strength", icon: "Gauge" },
       { id: "cot", label: "COT Positioning", icon: "BarChart3" },

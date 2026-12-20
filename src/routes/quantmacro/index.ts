@@ -1,4 +1,5 @@
 export { RegimePage } from "./RegimePage";
+export { AdvisorPage } from "./AdvisorPage";
 export { CurrencyStrengthPage } from "./CurrencyStrengthPage";
 export { CotPage } from "./CotPage";
 export { IntermarketPage } from "./IntermarketPage";

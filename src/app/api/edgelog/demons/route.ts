@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { pushToChannels } from "@/lib/edgelog/channels";
+import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,14 @@ export async function GET() {
 // POST { name, action: "bump" | "reset" | "create" }
 // bump = increment count + set lastSeen; reset = set count to 0; create = new demon
 export async function POST(req: NextRequest) {
+  try {
+    await requireAdmin();
+  } catch (e) {
+    if (e instanceof UnauthorizedError) {
+      return NextResponse.json({ error: e.message }, { status: e.statusCode });
+    }
+    throw e;
+  }
   const body = await req.json();
   const name = (body.name || "").trim();
   const action = body.action || "bump";

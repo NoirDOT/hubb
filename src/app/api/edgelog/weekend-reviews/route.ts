@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { pushToChannels } from "@/lib/edgelog/channels";
 import { mondayOf } from "@/lib/edgelog/week-review";
+import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,14 @@ export async function GET() {
 // One row per week: the short week-in-review card and the long form both write
 // to the same row, and each one sends only the fields it edits.
 export async function POST(req: NextRequest) {
+  try {
+    await requireAdmin();
+  } catch (e) {
+    if (e instanceof UnauthorizedError) {
+      return NextResponse.json({ error: e.message }, { status: e.statusCode });
+    }
+    throw e;
+  }
   const body = await req.json();
   const weekOf = body.weekOf ? mondayOf(new Date(body.weekOf)) : mondayOf(new Date());
   const tradesCount = Number(body.tradesCount) || 0;

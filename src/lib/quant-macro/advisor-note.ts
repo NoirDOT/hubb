@@ -44,7 +44,11 @@ interface Derived {
   timeUtc: string;
   timeLagos: string;
   untilUtc: string;
+  /** Hours before release when the gate window opens (matches gate.ts). */
+  gateWindowHours: number;
 }
+
+const GATE_WINDOW_HOURS = 24;
 
 function hhmmUtc(ms: number): string {
   const d = new Date(ms);
@@ -64,6 +68,7 @@ export function buildEventNote(input: EventNoteInput): EventNote {
     timeUtc: hhmmUtc(releaseMs),
     timeLagos: hhmmUtc(releaseMsLagos),
     untilUtc: new Date(untilMs).toISOString(),
+    gateWindowHours: GATE_WINDOW_HOURS,
   };
   const fullInput = { ...input, derived };
 
@@ -106,7 +111,10 @@ export function buildEventNote(input: EventNoteInput): EventNote {
         : "";
     lines.push(`History (${h.kind}, n=${h.n}): ${h.bucket} bucket${mean}.`);
   }
-  if (input.gate) {
+  if (minutesToRelease > GATE_WINDOW_HOURS * 60) {
+    // The gate only covers the 24h before release. Do not show TRADE here.
+    lines.push(`Gate: not active yet — the event window opens ${GATE_WINDOW_HOURS}h before release.`);
+  } else if (input.gate) {
     const g = input.gate;
     lines.push(
       `Gate: ${g.decision}` +

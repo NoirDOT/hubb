@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,14 @@ export async function GET(req: NextRequest) {
 
 // POST — save the pre-market routine (upserts per day)
 export async function POST(req: NextRequest) {
+  try {
+    await requireAdmin();
+  } catch (e) {
+    if (e instanceof UnauthorizedError) {
+      return NextResponse.json({ error: e.message }, { status: e.statusCode });
+    }
+    throw e;
+  }
   const body = await req.json();
   const date = body.date ? new Date(body.date) : new Date();
   const today = new Date(date);

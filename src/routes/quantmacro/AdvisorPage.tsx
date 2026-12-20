@@ -1,0 +1,251 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Loader2, RefreshCw } from "lucide-react";
+
+interface GateWindow {
+  currency: string;
+  event: string;
+  start_utc: string;
+  end_utc: string;
+  tier: string;
+  digest_state: string;
+}
+
+interface GateJson {
+  date: string;
+  generated_at_utc: string;
+  regime: string;
+  decisions: Record<string, string>;
+  event_risk_windows_utc: GateWindow[];
+  digest_state: string;
+  prop_blackout_active: boolean;
+  prop_blackout_minutes: number;
+  direction_states: Record<string, { stance: string; evidence: string }>;
+}
+
+interface AdvisorAlert {
+  id: string;
+  kind: string;
+  title: string;
+  message: string;
+  createdAt: string;
+}
+
+interface AdvisorPayload {
+  gate: GateJson;
+  alerts: AdvisorAlert[];
+}
+
+const decisionClass: Record<string, string> = {
+  TRADE: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
+  REDUCE_SIZE: "border-amber-500/60 text-amber-600 dark:text-amber-400",
+  STAND_ASIDE: "border-red-500/60 text-red-700 dark:text-red-400",
+};
+
+function fmtUtc(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
+}
+
+export function AdvisorPage() {
+  const [data, setData] = useState<AdvisorPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/quant-macro/advisor", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as AdvisorPayload;
+      setData(json);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not load advisor data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex h-[40vh] items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading advisor gate...
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="rounded-lg border border-red-500/40 p-4 text-sm">
+        <div className="font-medium text-red-700 dark:text-red-400">Advisor data failed</div>
+        <div className="mt-1 text-muted-foreground">{error}</div>
+        <button
+          onClick={() => void load()}
+          className="mt-3 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
+        >
+          <RefreshCw className="h-3 w-3" /> Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (!data) return null;
+  const { gate, alerts } = data;
+  const decisions = Object.entries(gate.decisions);
+  const states = Object.entries(gate.direction_states);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Macro Advisor Gate</h2>
+          <p className="text-sm text-muted-foreground">
+            Engine numbers only. Alerts and notes are context. They do not place trades.
+          </p>
+        </div>
+        <button
+          onClick={() => void load()}
+          disabled={loading}
+          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-md border border-amber-500/40 p-2 text-xs text-amber-700 dark:text-amber-400">
+          Last refresh failed: {error}
+        </div>
+      )}
+
+      {/* Gate summary */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border p-3">
+          <div className="text-xs uppercase text-muted-foreground">Regime</div>
+          <div className="mt-1 font-medium">{gate.regime}</div>
+        </div>
+        <div className="rounded-lg border p-3">
+          <div className="text-xs uppercase text-muted-foreground">Digest state</div>
+          <div className="mt-1 font-medium">{gate.digest_state}</div>
+        </div>
+        <div className="rounded-lg border p-3">
+          <div className="text-xs uppercase text-muted-foreground">Prop blackout</div>
+          <div className="mt-1 font-medium">
+            {gate.prop_blackout_active ? "ACTIVE" : "Off"} ({gate.prop_blackout_minutes} min)
+          </div>
+        </div>
+        <div className="rounded-lg border p-3">
+          <div className="text-xs uppercase text-muted-foreground">Gate time</div>
+          <div className="mt-1 font-medium">{fmtUtc(gate.generated_at_utc)}</div>
+        </div>
+      </div>
+
+      {/* Decisions per currency */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Decisions</h3>
+        {decisions.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No high-impact currency in the current window. Gate is TRADE.
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {decisions.map(([ccy, decision]) => (
+              <span
+                key={ccy}
+                className={`rounded-md border px-2 py-1 text-xs font-medium ${
+                  decisionClass[decision] ?? "border-border text-muted-foreground"
+                }`}
+              >
+                {ccy}: {decision}
+              </span>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Event risk windows */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Event risk windows (UTC)</h3>
+        {gate.event_risk_windows_utc.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No high-impact event windows in the next 24 hours.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Currency</th>
+                  <th className="py-1 pr-3">Event</th>
+                  <th className="py-1 pr-3">Start</th>
+                  <th className="py-1 pr-3">End</th>
+                  <th className="py-1 pr-3">Tier</th>
+                  <th className="py-1">Digest</th>
+                </tr>
+              </thead>
+              <tbody>
+                {gate.event_risk_windows_utc.map((w, i) => (
+                  <tr key={`${w.currency}-${w.event}-${i}`} className="border-t">
+                    <td className="py-1 pr-3 font-medium">{w.currency}</td>
+                    <td className="py-1 pr-3">{w.event}</td>
+                    <td className="py-1 pr-3">{fmtUtc(w.start_utc)}</td>
+                    <td className="py-1 pr-3">{fmtUtc(w.end_utc)}</td>
+                    <td className="py-1 pr-3">{w.tier}</td>
+                    <td className="py-1">{w.digest_state}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Direction states */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Direction states</h3>
+        {states.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No direction state set yet.</p>
+        ) : (
+          <ul className="mt-2 space-y-1 text-sm">
+            {states.map(([ccy, st]) => (
+              <li key={ccy}>
+                <span className="font-medium">
+                  {ccy} {st.stance}
+                </span>
+                <span className="text-muted-foreground"> — {st.evidence}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Recent notes and alerts */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Advisor notes and alerts</h3>
+        {alerts.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No notes or alerts yet. The daily and weekly jobs write them here.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {alerts.map((a) => (
+              <li key={a.id} className="rounded-md border p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-sm font-medium">{a.title}</span>
+                  <span className="text-[11px] text-muted-foreground">{fmtUtc(a.createdAt)}</span>
+                </div>
+                <div className="mt-1 text-[11px] uppercase text-muted-foreground">{a.kind}</div>
+                <pre className="mt-2 whitespace-pre-wrap font-sans text-xs">{a.message}</pre>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

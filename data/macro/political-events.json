@@ -1,1 +1,46 @@
-[]
+[
+  {
+    "date": "2027-01-16",
+    "region": "NG",
+    "event": "Nigeria presidential and National Assembly election",
+    "note": "INEC date. Watch NGN and local risk."
+  },
+  {
+    "date": "2027-01-30",
+    "region": "DE",
+    "event": "Germany Federal Convention elects the federal president",
+    "note": "Ceremonial vote. Low market impact."
+  },
+  {
+    "date": "2027-02-06",
+    "region": "NG",
+    "event": "Nigeria governorship and state assembly elections"
+  },
+  {
+    "date": "2027-03-07",
+    "region": "EE",
+    "event": "Estonia parliamentary election"
+  },
+  {
+    "date": "2027-03-17",
+    "region": "NL",
+    "event": "Netherlands provincial council elections"
+  },
+  {
+    "date": "2027-04-18",
+    "region": "FR",
+    "event": "France presidential election, first round",
+    "note": "Second round on 2 May 2027. Watch EUR."
+  },
+  {
+    "date": "2027-04-18",
+    "region": "FI",
+    "event": "Finland parliamentary election"
+  },
+  {
+    "date": "2027-05-02",
+    "region": "FR",
+    "event": "France presidential election, second round",
+    "note": "Watch EUR."
+  }
+]

@@ -16,6 +16,7 @@ const d = (factory: () => Promise<any>) =>
   dynamic(factory, { ssr: false, loading: () => PageFallback });
 
 const RegimePage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.RegimePage })));
+const AdvisorPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.AdvisorPage })));
 const CurrencyStrengthPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CurrencyStrengthPage })));
 const CotPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CotPage })));
 const IntermarketPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.IntermarketPage })));
@@ -37,6 +38,7 @@ const GuidedBriefPage = d(() => import("@/routes/quantmacro/GuidedBriefPage").th
 // ─── Section label map ──────────────────────────────────────────────────────
 const SECTION_LABELS: Record<string, string> = {
   guided: "Today's Guided Brief",
+  advisor: "Macro Advisor Gate",
   regime: "Regime & Sentiment",
   "currency-strength": "Currency Strength",
   cot: "COT Positioning",
@@ -90,6 +92,8 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
     switch (section) {
       case "guided":
         return <GuidedBriefPage />;
+      case "advisor":
+        return <AdvisorPage />;
       case "regime":
         return <RegimePage />;
       case "currency-strength":

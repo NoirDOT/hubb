@@ -1,9 +1,18 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 
 // POST /api/edgelog/seed-process — idempotently seeds process-journal sample
 // data so the new sections aren't empty. Safe to call repeatedly.
 export async function POST() {
+  try {
+    await requireAdmin();
+  } catch (e) {
+    if (e instanceof UnauthorizedError) {
+      return NextResponse.json({ error: e.message }, { status: e.statusCode });
+    }
+    throw e;
+  }
   let created = 0;
 
   // Seed demons (Demon Finder) — Dante's classic execution errors

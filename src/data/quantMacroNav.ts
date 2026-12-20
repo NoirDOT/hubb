@@ -12,6 +12,7 @@ export const quantMacroNav: ProjectNav = {
   icon: "Globe",
   color: "#0ea5e9",
   sections: [
+    { id: "advisor", label: "Macro Advisor Gate", icon: "ShieldCheck" },     // gate JSON + notes
     { id: "regime", label: "Regime & Sentiment", icon: "Activity" },        // compute_regime
     { id: "currency-strength", label: "Currency Strength", icon: "Gauge" },  // build_composite
     { id: "cot", label: "COT Positioning", icon: "BarChart3" },             // compute_cot_scores

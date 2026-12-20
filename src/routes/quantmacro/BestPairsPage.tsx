@@ -6,7 +6,7 @@ import type { BestPair, LiquidityForce, MacroData } from "@/types/quant-macro";
 import { cn } from "@/lib/utils";
 import backtest from "@/data/state_flow_backtest.json";
 import signalStudy from "@/data/signal_study_results.json";
-import newsStudy from "@/data/news_study_results.json";
+import newsStudy from "@/data/news_study_results_first_release.json";
 import repricing from "@/data/repricing_study_results.json";
 import { MacroFreshnessBadge } from "@/components/quantmacro/macro-freshness-badge";
 

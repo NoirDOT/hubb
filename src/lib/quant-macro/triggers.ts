@@ -7,9 +7,11 @@
 // The alert says what changed. It does not place trades, and headlines change
 // the gate and the alert only.
 
+import { callLLM } from "@/lib/ai/llm-router";
 import { getPriceBars } from "./price-bars";
 import { getRecentHeadlines } from "./headline-store";
 import { sendAlert, alertAlreadySent } from "./alert-delivery";
+import { checkNumbers } from "./number-guard";
 
 export interface TriggerContext {
   vix: { last: number; prevClose: number; fiveDaysAgo: number } | null;
@@ -87,6 +89,39 @@ function pctChange(closes: number[], back: number): number | null {
   return Math.round((last / prev - 1) * 10000) / 100;
 }
 
+/** LLM "what changed" line. Numbers are guarded; failure returns null so
+ *  the plain engine message is sent alone. The LLM never places a trade. */
+async function explainTrigger(t: Trigger): Promise<string | null> {
+  if (!process.env.GEMINI_API_KEY) return null;
+  try {
+    const { content } = await callLLM(
+      [
+        {
+          role: "user",
+          content: [
+            "You get one macro trigger from the engine.",
+            "Write 1 or 2 short sentences in simple English.",
+            "Say what changed and what it means for the macro gate (TRADE, REDUCE_SIZE, STAND_ASIDE).",
+            "Use only numbers that appear in the data. Do not add a number.",
+            "Do not give an entry price, a target or a trade order.",
+            "A headline changes the gate and the alert only. It is not a trade reason.",
+            "",
+            "ENGINE TRIGGER:",
+            JSON.stringify({ kind: t.kind, message: t.message, ref: t.ref }),
+          ].join("\n"),
+        },
+      ],
+      { pool: "lightweight", temperature: 0.1, maxOutputTokens: 160 }
+    );
+    const text = content.trim().replace(/\s+/g, " ");
+    if (!text || text.length > 500) return null;
+    const guard = checkNumbers(text, { message: t.message, ref: t.ref });
+    return guard.ok ? text : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Read daily bars and recent headlines, then fire due triggers. */
 export async function runTriggerCheck(): Promise<{ triggers: Trigger[]; sent: number }> {
   const since = new Date(Date.now() - 15 * 86400000);
@@ -144,10 +179,11 @@ export async function runTriggerCheck(): Promise<{ triggers: Trigger[]; sent: nu
   for (const t of triggers) {
     const kind = `trigger:${t.kind}`;
     if (await alertAlreadySent(kind, 2 * 3600 * 1000)) continue;
+    const extra = await explainTrigger(t);
     const res = await sendAlert({
       kind,
       title: `Macro trigger: ${t.kind}`,
-      message: `${t.message}\nCooldown: one ${t.kind} alert per 2 hours. This is context, not a trade.`,
+      message: `${t.message}${extra ? `\n\nWhat changed: ${extra}` : ""}\nCooldown: one ${t.kind} alert per 2 hours. This is context, not a trade.`,
       ref: t.ref,
     });
     if (res.sent) sent++;
