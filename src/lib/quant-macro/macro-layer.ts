@@ -152,7 +152,9 @@ export async function runMacroLayerJob(
       }
       const disagreements = secondaryCheck.forecastDisagreements.length;
       const secondarySilent = secondary.length === 0 && calendar.length > 10;
-      if (disagreements >= 3 || secondarySilent) {
+      // Deduped like the gap alerts: a persistent disagreement must not spam
+      // Discord every 15 minutes.
+      if ((disagreements >= 3 || secondarySilent) && !(await alertAlreadySent("calendar-secondary", 12 * 3600 * 1000))) {
         await sendAlert({
           kind: "calendar-secondary",
           title: "Calendar feeds disagree",

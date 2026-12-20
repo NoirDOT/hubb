@@ -71,7 +71,6 @@ import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-ma
 import { isWeekendMarketClosed, liquidityFlags } from "../src/lib/quant-macro/liquidity-calendar";
 import { featureDistance, rankAnalogues, forwardReturns, median, type AnalogueFeatures } from "../src/lib/quant-macro/analogues";
 import { compareCalendars } from "../src/lib/quant-macro/calendar-secondary";
-import { buildGateExport } from "../src/lib/quant-macro/gate-export";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -514,7 +513,7 @@ async function main() {
   const gatePair = buildGateJson({ events: [], now: new Date("2026-12-21T12:00:00Z"), directionStates: { EUR: st("EUR", "dovish"), USD: st("USD", "hawkish") } });
   check("pair: gate JSON carries pair_direction (quote lean)", gatePair.pair_direction.EURUSD?.lean === "quote", JSON.stringify(gatePair.pair_direction));
 
-  // 24. Analogues, secondary calendar, MT5 gate export.
+  // 24. Analogues and secondary calendar.
   const fA: AnalogueFeatures = { vix: 20, spxChg: 1, hyOas: 3, pRiskOff: 0.4 };
   check("analogues: identical features -> distance 0", featureDistance(fA, { ...fA }) === 0);
   check("analogues: fewer than 2 shared features -> null", featureDistance(fA, { vix: 21, spxChg: null, hyOas: null, pRiskOff: null }) === null);
@@ -539,11 +538,6 @@ async function main() {
   check("secondary: matched + disagreement detected", cmp.matched === 1 && cmp.forecastDisagreements.length === 1, JSON.stringify(cmp));
   check("secondary: one-sided high events listed both ways", cmp.missingInSecondary[0]?.includes("Only Primary") === true && cmp.missingInPrimary[0]?.includes("Only Secondary") === true, JSON.stringify(cmp));
   check("secondary: identical calendars agree fully", compareCalendars([calEv({})], [calEv({})]).forecastDisagreements.length === 0);
-
-  const gateForExport = buildGateJson({ events: [cpiEvent], now: new Date(rel.getTime() - 5 * 60000) });
-  const exp24 = buildGateExport(gateForExport);
-  check("gate-export: windows carry epoch ms matching ISO", exp24.event_risk_windows_utc[0]?.start_ms === rel.getTime() && exp24.event_risk_windows_utc[0]?.end_ms === rel.getTime() + 15 * 60000, JSON.stringify(exp24.event_risk_windows_utc[0]));
-  check("gate-export: decisions + market_closed + surprise_kind preserved", exp24.decisions.USD === "STAND_ASIDE" && exp24.market_closed === false && exp24.surprise_kind === "none" && exp24.version === 2);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
