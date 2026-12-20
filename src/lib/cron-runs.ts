@@ -13,7 +13,8 @@ export type CronPipelineName =
   | "weekend-review"
   | "health-check"
   | "study-review"
-  | "guided-recheck";
+  | "guided-recheck"
+  | "macro-layer";
 
 export async function recordCronRun(
   pipeline: CronPipelineName,

@@ -1,0 +1,34 @@
+// ─── /api/quant-macro/gate ───────────────────────────────────────────────────
+//
+// The EA-facing gate JSON: decisions (TRADE / REDUCE_SIZE / STAND_ASIDE),
+// UTC event risk windows, digest state, prop_blackout_active, correlated USD
+// exposure, direction states and liquidity flags.
+//
+// Read-only and cheap: uses the last saved macro snapshot + direction state.
+// EAs poll this route (or a static export of it).
+
+import { NextResponse } from "next/server";
+import { getMacroSnapshot } from "@/lib/quant-macro/persist";
+import { getAllDirectionStates } from "@/lib/quant-macro/direction-state";
+import { buildGateJson } from "@/lib/quant-macro/gate";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    const snap = await getMacroSnapshot();
+    const states = await getAllDirectionStates();
+    const gate = buildGateJson({
+      events: snap?.calendar ?? [],
+      directionStates: states,
+      regime: String(snap?.regime?.regime_label ?? "unknown"),
+      bias: "neutral",
+    });
+    return NextResponse.json(gate);
+  } catch (e: unknown) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "gate failed" },
+      { status: 500 }
+    );
+  }
+}

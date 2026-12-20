@@ -45,6 +45,8 @@ import type { PricedInResult } from "./priced-in-detector";
 import type { ScenarioSet } from "./scenario-generator";
 import type { ConfirmationResult } from "./cross-asset-confirm";
 import type { InvalidationResult, View } from "./invalidation-monitor";
+import { buildEventNote } from "./advisor-note";
+import type { GuardResult } from "./number-guard";
 
 // ─── Public types ──────────────────────────────────────────────────────────
 
@@ -309,6 +311,8 @@ export interface BriefingPipelineResult {
   crossAssetConfirmation?: ConfirmationResult;
   /** Invalidation monitor: whether tracked views still hold or have flipped. */
   invalidationResults?: InvalidationResult[];
+  /** Phase 4 advisor event note: engine numbers + implication, number-guarded. */
+  advisorNote?: { text: string; guard: GuardResult; currency?: string; event?: string } | null;
   briefing: string;
   modelUsed: string;
   passes: Array<{ name: string; ok: boolean; ms: number; error?: string }>;
@@ -1658,6 +1662,39 @@ export async function runBriefingPipeline(
     const result = checkViewInvalidation(view, currentValue);
     invalidationResults.push(result);
   }
+
+  // 5) Advisor event note (Phase 4): top high-impact calendar event + the
+  // implications map entry, with the number guard. The note text carries only
+  // engine numbers; guard.ok is false if any number is not in the input.
+  let advisorNote: { text: string; guard: GuardResult; currency?: string; event?: string } | null = null;
+  try {
+    const cal = (rawContext.calendar ?? []) as any[];
+    const high = cal.find((e) => String(e?.importance ?? e?.impact ?? "").toLowerCase() === "high") ?? cal[0];
+    if (high) {
+      const iso: string | undefined = high.release_ts_utc ?? high.ts_utc;
+      const releaseTsUtc =
+        iso && Number.isFinite(Date.parse(iso))
+          ? iso
+          : high.date && high.time && high.time !== "TBD"
+            ? `${high.date}T${high.time}:00Z`
+            : null;
+      if (releaseTsUtc) {
+        const currency = String(high.currency ?? "USD").toUpperCase();
+        const eventName = String(high.event ?? "");
+        const note = buildEventNote({
+          currency,
+          event: eventName,
+          releaseTsUtc,
+          nowUtc: new Date().toISOString(),
+          blackoutMinutes: Number(process.env.PROP_BLACKOUT_MINUTES ?? "15") || 15,
+          regime: rawContext.regime?.label ? { label: String(rawContext.regime.label) } : null,
+        });
+        advisorNote = { text: note.text, guard: note.guard, currency, event: eventName };
+      }
+    }
+  } catch {
+    advisorNote = null;
+  }
 // ── HUB-FIX-5-ISSUES (FIX 5): Global hallucination post-processing ───────
   // Now that all 5 LLM passes are done, run the global stripper across every
   // LLM-generated free-text field: regime.narrative, regime.drivers[],
@@ -1702,6 +1739,7 @@ export async function runBriefingPipeline(
     scenarioSet,
     crossAssetConfirmation,
     invalidationResults,
+    advisorNote,
   };
 }
 

@@ -44,7 +44,7 @@ const FETCH_TIMEOUT_MS = 15000;
 export interface FetchYahooCandlesOpts {
   period1: Date;
   period2: Date;
-  interval?: "1d" | "1wk" | "1h";
+  interval?: "1d" | "1wk" | "1h" | "60m" | "15m";
 }
 
 /**

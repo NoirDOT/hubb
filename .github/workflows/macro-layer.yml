@@ -1,0 +1,48 @@
+name: Macro layer
+
+# Free scheduler for the sub-daily macro jobs (Vercel Hobby cron is daily-only).
+# GitHub Actions cron is best effort: runs can start late or be skipped. Each
+# job stores the real fetched_at on its rows and logs gaps to Discord.
+#
+# Required repo secrets: CRON_SECRET (must match the Vercel env var)
+# Optional repo variable: APP_URL (defaults to the production URL below)
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"        # headlines, reactions, triggers, situations
+    - cron: "*/15 9-22 * * 1-5"   # event-day calendar + notes + call log
+    - cron: "10 6 * * *"          # daily: rate path, daily bars, revisions
+    - cron: "20 6 * * 1"          # weekly: regime v2 snapshot
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Job to run (30m, 15m, daily, weekly)"
+        required: true
+        default: "30m"
+        type: choice
+        options: ["30m", "15m", "daily", "weekly"]
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://quanthub-orcin.vercel.app' }}
+    steps:
+      - name: Call the macro layer cron route
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            JOB="${{ inputs.job }}"
+          else
+            case "${{ github.event.schedule }}" in
+              "*/30 * * * *") JOB="30m" ;;
+              "*/15 9-22 * * 1-5") JOB="15m" ;;
+              "10 6 * * *") JOB="daily" ;;
+              "20 6 * * 1") JOB="weekly" ;;
+              *) JOB="30m" ;;
+            esac
+          fi
+          echo "Running job: $JOB"
+          curl -fsS --max-time 110 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "$APP_URL/api/cron/macro-layer?job=$JOB"

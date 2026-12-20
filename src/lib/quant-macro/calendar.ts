@@ -16,31 +16,28 @@ import type { CalendarEvent } from "./types";
 const FF_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
 const FETCH_TIMEOUT_MS = 20000;
 
-function getWeekBounds(): { monday: string; friday: string; weekdays: Set<string> } {
-  // UTC-only arithmetic. The previous version mixed local getDay()/getDate()
-  // with UTC toISOString() — correct on a UTC host (Vercel) by accident,
-  // shifted by the tz offset anywhere else. All week math is explicit UTC.
+function getWeekBounds(): { start: string; end: string; weekdays: Set<string> } {
+  // Week window built from UTC instants: Sunday 00:00 UTC to the next Sunday
+  // 00:00 UTC. The previous Monday-to-Friday UTC date filter dropped early
+  // Monday Asia-Pacific releases (Sydney 00:30 AEDT and Wellington 08:45 NZDT
+  // both land on Sunday in UTC). A 7-day window from the most recent Sunday
+  // keeps them, and end is exclusive.
   const now = new Date();
   const dayOfWeek = now.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
-  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const fridayOffset = mondayOffset + 4;
-
-  const monday = new Date(now.getTime());
-  monday.setUTCDate(now.getUTCDate() + mondayOffset);
-
-  const friday = new Date(now.getTime());
-  friday.setUTCDate(now.getUTCDate() + fridayOffset);
+  const start = new Date(now.getTime());
+  start.setUTCDate(now.getUTCDate() - dayOfWeek);
+  start.setUTCHours(0, 0, 0, 0);
+  const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
 
   const weekdays = new Set<string>();
-  for (let i = 0; i <= 4; i++) {
-    const d = new Date(monday.getTime());
-    d.setUTCDate(monday.getUTCDate() + i);
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
     weekdays.add(d.toISOString().slice(0, 10));
   }
 
   return {
-    monday: monday.toISOString().slice(0, 10),
-    friday: friday.toISOString().slice(0, 10),
+    start: start.toISOString(),
+    end: end.toISOString(),
     weekdays,
   };
 }

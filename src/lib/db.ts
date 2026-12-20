@@ -20,7 +20,7 @@ const globalForPrisma = globalThis as unknown as {
 // daily-loss-cap adds RiskSetting.maxDailyLossPct (bot holds new trades
 // after today's closed loss reaches the cap; "force" goes past it).
 // week-review-card adds WeekendReview.behaviour and WeekendReview.fixNextWeek
-export const CURRENT_STAMP = 'openalice-macro-v1-2026-12-week-review-card';
+export const CURRENT_STAMP = 'openalice-macro-v2-2026-12-macro-events';
 
 if (
   process.env.NODE_ENV !== 'production' &&

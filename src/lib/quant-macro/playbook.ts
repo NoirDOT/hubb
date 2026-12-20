@@ -20,6 +20,8 @@ export interface CalendarPlaybook {
   id: string;
   date: string;
   time: string;
+  /** Exact UTC release instant when the calendar row carries one. */
+  ts_utc?: string;
   currency: string;
   event: string;
   impact: string;
@@ -92,10 +94,13 @@ export function buildPlaybooks(events: CalendarEvent[]): CalendarPlaybook[] {
         : side === "bad"
           ? `Below forecast is good for ${currency}.`
           : `No rule for this event. Watch the price reaction instead.`;
+    const tsUtc = (ev as { release_ts_utc?: string; ts_utc?: string }).release_ts_utc
+      ?? (ev as { ts_utc?: string }).ts_utc;
     return {
       id: `${ev.date}-${raw.time ?? ""}-${currency}-${i}`,
       date: ev.date,
       time: String(raw.time ?? ""),
+      ts_utc: tsUtc,
       currency,
       event: String(ev.event ?? ""),
       impact: String(raw.impact ?? raw.importance ?? "low"),
@@ -166,13 +171,14 @@ export function buildPlaybookGateJson(
 
   for (const pb of playbooks) {
     if (pb.impact !== "high") continue;
-    if (pb.date !== isoDate) continue;
-    const [hh, mm] = pb.time.split(":").map((x) => Number(x));
-    if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
+    // Exact UTC instant when present; otherwise date+time parsed as UTC.
+    const dueMs = pb.ts_utc
+      ? Date.parse(pb.ts_utc)
+      : Date.parse(`${pb.date}T${pb.time}:00Z`);
+    if (!Number.isFinite(dueMs)) continue;
+    if (new Date(dueMs).toISOString().slice(0, 10) !== isoDate) continue;
 
-    // Build UTC ISO timestamps for start and end of blackout window.
-    const start = new Date(now);
-    start.setUTCHours(hh, mm, 0, 0);
+    const start = new Date(dueMs);
     const end = new Date(start.getTime() + blackoutMinutes * 60000);
 
     windows.push({
@@ -201,18 +207,16 @@ export function eventGuards(
   windowMinutes = 60
 ): Record<string, string> {
   const out: Record<string, string> = {};
-  const iso = now.toISOString().slice(0, 10);
   const nowMs = now.getTime();
 
   for (const pb of playbooks) {
     if (pb.impact !== "high") continue;
-    if (pb.date !== iso) continue;
-    // pb.date and pb.time are UTC-normalized at ingest (calendar.ts), so the
-    // release instant is parsed here as explicit UTC. The previous setHours()
-    // path computed in server-local time: correct on a UTC host (Vercel) by
-    // accident, shifted by the tz offset on any other host — and that blackout
-    // window is exactly what the MT5 EAs consume.
-    const due = Date.parse(`${pb.date}T${pb.time}:00Z`);
+    // Compare instants inside the window, not date strings. A date-string
+    // check hides an event at 00:30 UTC to a caller at 23:50 UTC and gives
+    // different output under different host timezones.
+    const due = pb.ts_utc
+      ? Date.parse(pb.ts_utc)
+      : Date.parse(`${pb.date}T${pb.time}:00Z`);
     if (!Number.isFinite(due)) continue;
     const minsAway = (due - nowMs) / 60000;
     if (minsAway < -15 || minsAway > windowMinutes) continue;

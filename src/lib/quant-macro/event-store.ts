@@ -1,9 +1,10 @@
 // ─── Macro event store (UTC-stamped consensus + actuals) ────────────────────
 //
-// One row per distinct (currency, event, release_ts_utc) in QmMacroEvent.
+// One row per distinct (currency, event, release_ts_utc) in QmEvent.
 // Backfilled from QmMacroSnapshotHistory payloads (each snapshot carries a
-// `calendar` array of CalendarEvent). Consensus (forecast) is the LAST value
-// seen before release; actual is the FIRST non-empty value seen after release.
+// `calendar` array of CalendarEvent). forecastFirst is the first forecast
+// seen; forecastLast is the LAST value seen before release; actual is the
+// FIRST non-empty value seen after release.
 //
 // This is the moat for the v2 reaction model:
 //   surprise_z = (actual - consensus) / rolling std of past surprises.
@@ -15,14 +16,27 @@ export interface MacroEventRow {
   id: string;
   currency: string;
   event: string;
+  eventCode: string;
   releaseTsUtc: Date;
   importance: string;
-  forecast: string | null;
+  forecastFirst: string | null;
+  forecastLast: string | null;
   previous: string | null;
   actual: string | null;
+  surpriseKind: string;
   firstSeenAt: Date;
   lastSeenAt: Date;
   source: string;
+}
+
+/** Stable event code such as USD_CPI or USD_NON_FARM_PAYROLLS. */
+export function eventCodeFor(currency: string, event: string): string {
+  const slug = event
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
+  return `${currency.toUpperCase()}_${slug || "EVENT"}`;
 }
 
 /** Parse a CalendarEvent into a UTC release instant, or null if unparseable. */
@@ -46,7 +60,7 @@ export function parseReleaseTsUtc(ev: CalendarEvent): Date | null {
   return null;
 }
 
-/** Upsert a single calendar event into QmMacroEvent. */
+/** Upsert a single calendar event into QmEvent. */
 export async function upsertMacroEvent(
   ev: CalendarEvent,
   seenAt: Date,
@@ -58,57 +72,67 @@ export async function upsertMacroEvent(
   const currency = String(ev.currency ?? "USD").toUpperCase();
   const event = String(ev.event ?? "").trim();
   if (!event) return;
+  const eventCode = eventCodeFor(currency, event);
 
   const forecast = ev.forecast != null ? String(ev.forecast).trim() : null;
   const previous = ev.previous != null ? String(ev.previous).trim() : null;
   const actualRaw = ev.actual != null ? String(ev.actual).trim() : "";
   const actual = actualRaw && actualRaw !== "" ? actualRaw : null;
+  const importance = String(ev.importance ?? "low").toLowerCase();
 
   try {
-    const existing = await db.qmMacroEvent.findUnique({
+    const existing = await db.qmEvent.findUnique({
       where: { currency_event_releaseTsUtc: { currency, event, releaseTsUtc } },
     });
 
     if (!existing) {
-      await db.qmMacroEvent.create({
+      await db.qmEvent.create({
         data: {
           currency,
           event,
+          eventCode,
           releaseTsUtc,
-          importance: String(ev.importance ?? "low").toLowerCase(),
-          forecast: forecast || null,
+          importance,
+          forecastFirst: forecast || null,
+          forecastLast: forecast || null,
           previous: previous || null,
           actual,
+          surpriseKind: forecast ? "consensus" : "none",
           firstSeenAt: seenAt,
           lastSeenAt: seenAt,
           source,
         },
       });
     } else {
-      // Update lastSeenAt always.
       const updates: Record<string, unknown> = { lastSeenAt: seenAt };
-      // Forecast: last value seen wins (consensus drifts as release approaches).
-      if (forecast) updates.forecast = forecast;
+      // Forecast: first value seen is kept; last seen wins for forecastLast.
+      if (forecast) {
+        if (!existing.forecastFirst) updates.forecastFirst = forecast;
+        updates.forecastLast = forecast;
+        if (existing.surpriseKind === "none") updates.surpriseKind = "consensus";
+      }
       // Previous: last value seen wins.
       if (previous) updates.previous = previous;
       // Actual: first non-empty wins (don't overwrite a real actual with empty).
       if (actual && !existing.actual) updates.actual = actual;
       // Importance: keep the highest seen.
       const impRank: Record<string, number> = { low: 0, medium: 1, high: 2 };
-      if ((impRank[String(ev.importance ?? "low").toLowerCase()] ?? 0) > (impRank[existing.importance] ?? 0)) {
-        updates.importance = String(ev.importance ?? "low").toLowerCase();
+      if ((impRank[importance] ?? 0) > (impRank[existing.importance] ?? 0)) {
+        updates.importance = importance;
       }
-      await db.qmMacroEvent.update({
+      await db.qmEvent.update({
         where: { id: existing.id },
         data: updates,
       });
     }
   } catch (e: unknown) {
-    console.warn(`  [EVENT-STORE] upsert failed for ${currency} ${event}: ${(e instanceof Error ? e.message : String(e))}`);
+    console.warn(
+      `  [EVENT-STORE] upsert failed for ${currency} ${event}: ${e instanceof Error ? e.message : String(e)}`
+    );
   }
 }
 
-/** Backfill QmMacroEvent from all QmMacroSnapshotHistory rows. */
+/** Backfill QmEvent from all QmMacroSnapshotHistory rows. */
 export async function backfillMacroEventsFromHistory(): Promise<{
   rowsScanned: number;
   eventsProcessed: number;
@@ -144,7 +168,9 @@ export async function backfillMacroEventsFromHistory(): Promise<{
       }
     }
   } catch (e: unknown) {
-    console.error(`  [EVENT-STORE] backfill failed: ${(e instanceof Error ? e.message : String(e))}`);
+    console.error(
+      `  [EVENT-STORE] backfill failed: ${e instanceof Error ? e.message : String(e)}`
+    );
     errors++;
   }
 
@@ -155,6 +181,7 @@ export async function backfillMacroEventsFromHistory(): Promise<{
 export async function getMacroEvents(opts?: {
   currency?: string;
   event?: string;
+  eventCode?: string;
   from?: Date;
   to?: Date;
   importance?: string;
@@ -164,13 +191,14 @@ export async function getMacroEvents(opts?: {
     const where: any = {};
     if (opts?.currency) where.currency = opts.currency.toUpperCase();
     if (opts?.event) where.event = { contains: opts.event, mode: "insensitive" };
+    if (opts?.eventCode) where.eventCode = opts.eventCode;
     if (opts?.importance) where.importance = opts.importance.toLowerCase();
     if (opts?.from || opts?.to) {
       where.releaseTsUtc = {};
       if (opts.from) where.releaseTsUtc.gte = opts.from;
       if (opts.to) where.releaseTsUtc.lte = opts.to;
     }
-    const rows = await db.qmMacroEvent.findMany({
+    const rows = await db.qmEvent.findMany({
       where,
       orderBy: { releaseTsUtc: "desc" },
       take: opts?.limit ?? 500,
@@ -179,17 +207,22 @@ export async function getMacroEvents(opts?: {
       id: r.id,
       currency: r.currency,
       event: r.event,
+      eventCode: r.eventCode,
       releaseTsUtc: r.releaseTsUtc,
       importance: r.importance,
-      forecast: r.forecast,
+      forecastFirst: r.forecastFirst,
+      forecastLast: r.forecastLast,
       previous: r.previous,
       actual: r.actual,
+      surpriseKind: r.surpriseKind,
       firstSeenAt: r.firstSeenAt,
       lastSeenAt: r.lastSeenAt,
       source: r.source,
     }));
   } catch (e: unknown) {
-    console.error(`  [EVENT-STORE] getMacroEvents failed: ${(e instanceof Error ? e.message : String(e))}`);
+    console.error(
+      `  [EVENT-STORE] getMacroEvents failed: ${e instanceof Error ? e.message : String(e)}`
+    );
     return [];
   }
 }

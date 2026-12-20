@@ -582,32 +582,151 @@ model QmMacroSnapshotHistory {
 
 // ─── Macro event table (UTC-stamped consensus + actuals) ─────────────────────
 // One row per distinct (currency, event, release_ts_utc). Backfilled from
-// QmMacroSnapshotHistory payloads (each snapshot carries a `calendar` array of
-// CalendarEvent). Consensus (forecast) is the LAST value seen before release;
-// actual is the first non-empty value seen after release. This is the moat for
-// the v2 reaction model: surprise = (actual - consensus) / rolling std.
-//
-// `first_seen_at` / `last_seen_at` track when the event was observed in a
-// snapshot, so a missing actual means "release not yet ingested".
-model QmMacroEvent {
+// ─── Phase 1: logging layer ─────────────────────────────────────────────────
+// QmEvent is the event log (was QmMacroEvent). Backfilled from
+// QmMacroSnapshotHistory payloads. forecastFirst = first forecast seen;
+// forecastLast = last forecast seen before release; actual = first non-empty
+// value after release. surpriseKind = "consensus" when a forecast was logged,
+// "proxy" when a naive expectation is used, "none" when neither exists.
+model QmEvent {
   id              String   @id @default(cuid())
   currency        String
   event           String
+  eventCode       String   @default("") // e.g. USD_CPI, USD_NFP
   releaseTsUtc    DateTime // UTC instant of the release
   importance      String   @default("low")
-  forecast        String?  // last consensus seen before release
+  forecastFirst   String?  // first consensus seen
+  forecastLast    String?  // last consensus seen before release
   previous        String?  // prior print (as shown by FF)
   actual          String?  // first actual seen after release
+  surpriseKind    String   @default("none") // consensus | proxy | none
   firstSeenAt     DateTime @default(now())
   lastSeenAt      DateTime @default(now())
   source          String   @default("live") // "live" | "sample" | "backfill"
 
   @@unique([currency, event, releaseTsUtc])
   @@index([currency])
-  @@index([event])
+  @@index([eventCode])
   @@index([releaseTsUtc])
   @@index([importance])
-  @@map("qm_macro_events")
+  @@map("qm_events")
+}
+
+// One row per headline item. Hash is sha256(source|title|url). tags are filled
+// in Phase 3 by the rule tagger; reaction is filled by the headline reaction log.
+model QmHeadline {
+  id           String    @id @default(cuid())
+  source       String
+  title        String
+  url          String
+  publishedAt  DateTime?
+  firstSeenAt  DateTime  @default(now())
+  hash         String    @unique
+  tagsJson     String?
+  reactionJson String?
+
+  @@index([publishedAt])
+  @@index([firstSeenAt])
+  @@map("qm_headlines")
+}
+
+// Intraday and daily bars for the instruments and proxies (Yahoo).
+// interval is "15m" | "1h" | "1d".
+model QmPriceBar {
+  id        String   @id @default(cuid())
+  symbol    String
+  interval  String
+  tsUtc     DateTime
+  open      Float
+  high      Float
+  low       Float
+  close     Float
+  volume    Float?
+  source    String   @default("yahoo")
+
+  @@unique([symbol, interval, tsUtc])
+  @@index([symbol, interval, tsUtc])
+  @@map("qm_price_bars")
+}
+
+// Daily rate path: FRED DGS2 / DGS10 / DFII10 plus the SOFR-implied proxy.
+model QmRatePath {
+  id                String   @id @default(cuid())
+  dateKey           String   @unique // YYYY-MM-DD (UTC)
+  dgs2              Float?
+  dgs10             Float?
+  dfii10            Float?
+  sofrPathJson      String?
+  expectedChange3m  Float?
+  fetchedAt         DateTime @default(now())
+
+  @@map("qm_rate_paths")
+}
+
+// Per-currency direction state. One row per change, with date and evidence.
+model QmDirectionState {
+  id             String   @id @default(cuid())
+  currency       String
+  stance         String // hawkish | neutral | dovish
+  inflationTrend String   @default("unknown") // rising | falling | flat | unknown
+  labourTrend    String   @default("unknown")
+  changedAt      DateTime @default(now())
+  evidence       String
+  source         String // event code or "init"
+
+  @@index([currency, changedAt])
+  @@map("qm_direction_state")
+}
+
+// Phase 5: one logged call per (currency, eventCode, release).
+// probability = probability that price moves in `direction` over horizonHours.
+model QmEventCall {
+  id           String    @id @default(cuid())
+  currency     String
+  eventCode    String
+  releaseTsUtc DateTime
+  symbol       String?
+  gate         String // TRADE | REDUCE_SIZE | STAND_ASIDE
+  direction    String // up | down | none
+  probability  Float?
+  horizonHours Int       @default(4)
+  outcomeUp    Boolean?
+  brier        Float?
+  scoredAt     DateTime?
+  note         String?
+  createdAt    DateTime  @default(now())
+
+  @@unique([currency, eventCode, releaseTsUtc])
+  @@index([releaseTsUtc])
+  @@map("qm_event_calls")
+}
+
+// Alerts (discord cards, triggers, notes) with their later price outcome.
+model QmAlert {
+  id          String    @id @default(cuid())
+  kind        String
+  title       String
+  message     String
+  refJson     String?
+  createdAt   DateTime  @default(now())
+  scoredAt    DateTime?
+  outcomeJson String?
+
+  @@index([kind, createdAt])
+  @@map("qm_alerts")
+}
+
+// Phase 3: situation tracker snapshots (geopolitics states).
+model QmSituationSnapshot {
+  id         String   @id @default(cuid())
+  situation  String
+  state      String // calm | elevated | escalating
+  score      Float
+  detailJson String
+  computedAt DateTime @default(now())
+
+  @@index([situation, computedAt])
+  @@map("qm_situation_snapshots")
 }
 
 model QmFeatureEdgeResult {

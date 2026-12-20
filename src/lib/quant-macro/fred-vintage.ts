@@ -102,6 +102,46 @@ export function vintageValueAsOf(
 const FETCH_TIMEOUT_MS = 30000;
 
 /**
+ * Fetch raw vintage rows for one FRED series id. Used by the revision log
+ * (first release vs latest value for the same reference date). Returns [] on
+ * missing key or any network/HTTP error — never throws.
+ */
+export async function fetchFredVintageRows(
+  seriesId: string,
+  observationStart = "2015-01-01"
+): Promise<VintageObservation[]> {
+  const apiKey = process.env.FRED_API_KEY;
+  if (!apiKey) return [];
+  const today = new Date().toISOString().slice(0, 10);
+  const url =
+    `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(seriesId)}` +
+    `&observation_start=${encodeURIComponent(observationStart)}` +
+    `&realtime_start=${encodeURIComponent(observationStart)}&realtime_end=${encodeURIComponent(today)}` +
+    `&api_key=${encodeURIComponent(apiKey)}&file_type=json&limit=100000`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; MacroBiasBot/1.0)",
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      console.warn(`  [FRED-VINTAGE] ${seriesId} HTTP ${res.status}`);
+      return [];
+    }
+    return parseVintageObservations(await res.json());
+  } catch (e: unknown) {
+    console.warn(`  [FRED-VINTAGE] ${seriesId} vintage rows failed: ${(e instanceof Error ? e.message : String(e))}`);
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
  * Fetch the first-release series for one FRED series id (all vintages since
  * observationStart). Returns [] when FRED_API_KEY is missing or on any
  * network/HTTP error — never throws.
