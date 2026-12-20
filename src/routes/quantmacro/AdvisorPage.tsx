@@ -48,6 +48,11 @@ interface GateJson {
   surprise_kind?: "consensus" | "proxy" | "none";
   market_closed?: boolean;
   direction_states: Record<string, { stance: string; evidence: string }>;
+  pair_direction?: Record<string, {
+    pair: string; base: string; quote: string;
+    baseStance: string; quoteStance: string;
+    lean: string; label: string; split: boolean; aligned: boolean;
+  }>;
   pair_drift_scores?: Record<string, PairDriftScore>;
 }
 
@@ -519,6 +524,49 @@ export function AdvisorPage() {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Pair leans from direction states */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Pair leans</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Each pair's lean from its two currencies' direction states. Shown only when both legs have a state.
+          “Split” means the legs lean opposite ways — expect the stronger leg to dominate, with more whipsaw risk.
+        </p>
+        {Object.keys(gate.pair_direction ?? {}).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No pair has both legs set yet (needs direction states on both currencies).
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">Base leg</th>
+                  <th className="py-1 pr-3">Quote leg</th>
+                  <th className="py-1 pr-3">Pair lean</th>
+                  <th className="py-1">Flags</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.values(gate.pair_direction ?? {}).map((p) => (
+                  <tr key={p.pair} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{p.pair}</td>
+                    <td className="py-1.5 pr-3 capitalize">{p.baseStance}</td>
+                    <td className="py-1.5 pr-3 capitalize">{p.quoteStance}</td>
+                    <td className="py-1.5 pr-3">{p.label}</td>
+                    <td className="py-1.5 text-muted-foreground">
+                      {p.split ? "Split legs — " : ""}
+                      {p.aligned ? "legs aligned" : ""}
+                      {!p.split && !p.aligned ? "—" : ""}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

@@ -59,7 +59,7 @@ import {
   overallPercent,
 } from "../src/data/socratic-study";
 
-import { decideStateChange, classifyEvent } from "../src/lib/quant-macro/direction-state";
+import { decideStateChange, classifyEvent, pairDirectionStates, type DirectionState } from "../src/lib/quant-macro/direction-state";
 import { buildGateJson } from "../src/lib/quant-macro/gate";
 import { buildEventNote } from "../src/lib/quant-macro/advisor-note";
 import {
@@ -493,6 +493,23 @@ async function main() {
   const satGate = guidedSat.gates.find((g) => g.key === "market_open");
   check("weekend: guided thesis blocks on Saturday (stand aside)", !!satGate && !satGate.passed && guidedSat.blockers.includes("market_open") && guidedSat.decision === "stand_aside", JSON.stringify({ gate: satGate, blockers: guidedSat.blockers, decision: guidedSat.decision }));
   check("weekend: guided thesis keeps Sunday checklist on Saturday", guidedSat.sundayChecklist.length === 5, JSON.stringify(guidedSat.sundayChecklist.map((c) => c.key)));
+
+  // 23. Pair-level direction: base vs quote stance, split/aligned flags,
+  // and never inventing a lean from a missing leg.
+  const st = (currency: string, stance: DirectionState["stance"]): DirectionState => ({
+    currency, stance, inflationTrend: "unknown", labourTrend: "unknown",
+    changedAt: "2026-12-01T00:00:00.000Z", evidence: "test", source: "test",
+  });
+  const splitPair = pairDirectionStates({ EUR: st("EUR", "hawkish"), USD: st("USD", "dovish") });
+  check("pair: EUR hawkish vs USD dovish -> EURUSD base lean, split", splitPair.EURUSD?.lean === "base" && splitPair.EURUSD.split === true && !splitPair.EURUSD.aligned, JSON.stringify(splitPair.EURUSD));
+  const alignedPair = pairDirectionStates({ EUR: st("EUR", "hawkish"), USD: st("USD", "hawkish") });
+  check("pair: both hawkish -> no lean, aligned", alignedPair.EURUSD?.lean === "none" && alignedPair.EURUSD.aligned === true && alignedPair.EURUSD.split === false, JSON.stringify(alignedPair.EURUSD));
+  const quotePair = pairDirectionStates({ GBP: st("GBP", "neutral"), USD: st("USD", "hawkish") });
+  check("pair: GBP neutral vs USD hawkish -> quote lean", quotePair.GBPUSD?.lean === "quote", JSON.stringify(quotePair.GBPUSD));
+  const missingLeg = pairDirectionStates({ EUR: st("EUR", "hawkish") });
+  check("pair: missing USD leg -> EURUSD omitted, never guessed", missingLeg.EURUSD === undefined && Object.keys(missingLeg).length === 0, JSON.stringify(missingLeg));
+  const gatePair = buildGateJson({ events: [], now: new Date("2026-12-21T12:00:00Z"), directionStates: { EUR: st("EUR", "dovish"), USD: st("USD", "hawkish") } });
+  check("pair: gate JSON carries pair_direction (quote lean)", gatePair.pair_direction.EURUSD?.lean === "quote", JSON.stringify(gatePair.pair_direction));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

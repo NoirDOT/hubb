@@ -63,6 +63,68 @@ export function classifyEvent(eventCodeOrName: string): EventClass {
   return { tier: "noise", family: "other", goodWhenHigh };
 }
 
+// ─── Pair-level direction (base stance vs quote stance) ─────────────────────
+
+export interface PairDirection {
+  pair: string;
+  base: string;
+  quote: string;
+  baseStance: Stance;
+  quoteStance: Stance;
+  /** Which leg dominates the pair lean; "none" when the legs offset. */
+  lean: "base" | "quote" | "none";
+  /** Plain label, e.g. "EUR stronger than USD". */
+  label: string;
+  /** Legs disagree in opposite directions (one hawkish, one dovish). */
+  split: boolean;
+  /** Legs lean the same way (both hawkish or both dovish). */
+  aligned: boolean;
+}
+
+export const PAIR_LEGS: Record<string, [string, string]> = {
+  EURUSD: ["EUR", "USD"],
+  GBPUSD: ["GBP", "USD"],
+  AUDCHF: ["AUD", "CHF"],
+  JP225: ["JPY", "USD"],
+};
+
+const STANCE_RANK: Record<Stance, number> = { hawkish: 1, neutral: 0, dovish: -1 };
+
+/**
+ * Derive a pair lean from the two currency direction states. Pure.
+ * Only pairs where BOTH legs have a state are returned — an unknown leg
+ * must never be silently treated as neutral.
+ */
+export function pairDirectionStates(
+  states: Record<string, DirectionState>
+): Record<string, PairDirection> {
+  const out: Record<string, PairDirection> = {};
+  for (const [pair, [base, quote]] of Object.entries(PAIR_LEGS)) {
+    const b = states[base];
+    const q = states[quote];
+    if (!b || !q) continue;
+    const diff = STANCE_RANK[b.stance] - STANCE_RANK[q.stance];
+    const lean: PairDirection["lean"] = diff > 0 ? "base" : diff < 0 ? "quote" : "none";
+    const split =
+      STANCE_RANK[b.stance] !== 0 && STANCE_RANK[q.stance] === -STANCE_RANK[b.stance];
+    const aligned = b.stance === q.stance && b.stance !== "neutral";
+    const label =
+      lean === "base"
+        ? `${base} stronger than ${quote}`
+        : lean === "quote"
+          ? `${quote} stronger than ${base}`
+          : aligned
+            ? `Both legs ${b.stance} — offsetting, no pair lean`
+            : `Legs level (${b.stance}/${q.stance}) — no pair lean`;
+    out[pair] = {
+      pair, base, quote,
+      baseStance: b.stance, quoteStance: q.stance,
+      lean, label, split, aligned,
+    };
+  }
+  return out;
+}
+
 /** Latest stored state for one currency, or null when none exists yet. */
 export async function getLatestDirectionState(currency: string): Promise<DirectionState | null> {
   try {

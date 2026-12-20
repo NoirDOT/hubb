@@ -15,7 +15,12 @@
 
 import type { CalendarEvent } from "./types";
 import { buildPlaybooks } from "./playbook";
-import { classifyEvent, type DirectionState } from "./direction-state";
+import {
+  classifyEvent,
+  pairDirectionStates,
+  type DirectionState,
+  type PairDirection,
+} from "./direction-state";
 import { getPropConfig } from "./prop-config";
 import { isWeekendMarketClosed, liquidityFlags, type LiquidityFlags } from "./liquidity-calendar";
 import { digestState } from "./digested";
@@ -82,6 +87,8 @@ export interface GateJsonV2 {
    *  UIs must not present a closed weekend market as “clear to trade”. */
   market_closed: boolean;
   direction_states: Record<string, { stance: string; evidence: string }>;
+  /** Pair leans derived from the two legs' direction states (both legs required). */
+  pair_direction: Record<string, PairDirection>;
   pair_drift_scores: Record<string, PairDriftScore>;
   liquidity: LiquidityFlags;
   restricted_instruments: string[];
@@ -291,6 +298,7 @@ export function buildGateJson(args: {
     surprise_kind: surpriseKind,
     market_closed: isWeekendMarketClosed(now),
     direction_states: directionStates,
+    pair_direction: pairDirectionStates(args.directionStates ?? {}),
     pair_drift_scores: pairDriftScores(args.eventReactions, windowEvents),
     liquidity: liquidityFlags(now),
     restricted_instruments: prop.restrictedInstruments,
