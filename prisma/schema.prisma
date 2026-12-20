@@ -678,6 +678,24 @@ model QmDirectionState {
   @@map("qm_direction_state")
 }
 
+// Regime v2 weekly snapshot: policy stance + trends + forward-filtered HMM
+// bear probability. Written by the weekly macro-layer job. The gate and the
+// advisor use it while the row is fresh (14 days).
+model QmRegimeV2Snapshot {
+  id                 String   @id @default(cuid())
+  policyStance       String // tightening | easing | growth_shock | neutral
+  inflationTrend     String   @default("unknown")
+  labourTrend        String   @default("unknown")
+  pBear              Float?
+  rateChange         Float?
+  unemploymentChange Float?
+  asof               String // YYYY-MM-DD
+  computedAt         DateTime @default(now())
+
+  @@index([computedAt])
+  @@map("qm_regime_v2_snapshots")
+}
+
 // Phase 5: one logged call per (currency, eventCode, release).
 // probability = probability that price moves in `direction` over horizonHours.
 model QmEventCall {

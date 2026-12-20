@@ -19,11 +19,11 @@ import { runTriggerCheck } from "./triggers";
 import { runSituationTracker } from "./situation-tracker";
 import { syncRatePath } from "./rate-path-store";
 import { syncPriceBars } from "./price-bars";
-import { computeRegimeV2 } from "./regime-v2";
+import { computeRegimeV2, saveRegimeV2 } from "./regime-v2";
 import { checkLargeRevisions } from "./revisions";
 import { runWeeklyRhythm } from "./weekly-rhythm";
 import { recordEventCalls, scoreEventCalls, gradeAlerts } from "./grading";
-import { classifyEvent } from "./direction-state";
+import { classifyEvent, applyReleasesToDirectionStates } from "./direction-state";
 import { sendAlert, alertAlreadySent } from "./alert-delivery";
 import { getMacroSnapshot } from "./persist";
 
@@ -141,6 +141,8 @@ export async function runMacroLayerJob(
 
     const snapshot = await getMacroSnapshot();
     const events = calendar.length > 0 ? calendar : (snapshot?.calendar ?? []);
+    // Apply released Direction-setter prints to the per-currency state.
+    const states = await applyReleasesToDirectionStates(calendar, now);
     const rhythm = await runWeeklyRhythm(now);
     const calls = await recordEventCalls({ events, now });
     const scored = await scoreEventCalls(now);
@@ -149,6 +151,7 @@ export async function runMacroLayerJob(
       job,
       calendarEvents: calendar.length,
       tier1EventWindow: eventDayWindow,
+      states,
       rhythm,
       calls,
       scored,
@@ -166,5 +169,6 @@ export async function runMacroLayerJob(
 
   // weekly
   const regime = await computeRegimeV2();
-  return { job, regime };
+  const saved = await saveRegimeV2(regime);
+  return { job, regime, saved };
 }

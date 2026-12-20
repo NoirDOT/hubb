@@ -21,6 +21,9 @@ import { digestState } from "./digested";
 
 export type GateDecision = "TRADE" | "REDUCE_SIZE" | "STAND_ASIDE";
 
+/** Hours before release when the gate window opens. Shared with advisor-note. */
+export const GATE_WINDOW_HOURS = 24;
+
 export interface GateEventWindow {
   currency: string;
   event: string;
@@ -31,10 +34,19 @@ export interface GateEventWindow {
   digest_state: string;
 }
 
+export interface GateRegimeV2 {
+  policy_stance: string;
+  inflation_trend: string;
+  labour_trend: string;
+  p_bear: number | null;
+  asof: string;
+}
+
 export interface GateJsonV2 {
   date: string;
   generated_at_utc: string;
   regime: string;
+  regime_v2: GateRegimeV2 | null;
   bias: string;
   decisions: Record<string, GateDecision>;
   event_risk_windows_utc: GateEventWindow[];
@@ -94,6 +106,13 @@ export function buildGateJson(args: {
   events: CalendarEvent[];
   now?: Date;
   regime?: string;
+  regimeV2?: {
+    policyStance: string;
+    inflationTrend: string;
+    labourTrend: string;
+    pBear: number | null;
+    asof: string;
+  } | null;
   bias?: string;
   directionStates?: Record<string, DirectionState>;
   crossAssetConfirmed?: boolean | null;
@@ -119,7 +138,6 @@ export function buildGateJson(args: {
     if (impact !== "high") continue;
     const ccy = String(ev.currency ?? "").toUpperCase();
     if (!ccy) continue;
-    currencies.add(ccy);
 
     const blackoutEnd = dueMs + prop.blackoutMinutes * 60000;
     const minsToRelease = (dueMs - nowMs) / 60000;
@@ -127,7 +145,8 @@ export function buildGateJson(args: {
     if (inBlackout) propBlackoutActive = true;
 
     // Windows for the next 24h (plus any in progress).
-    if (blackoutEnd >= nowMs - 4 * 3600 * 1000 && dueMs <= nowMs + 24 * 3600 * 1000) {
+    if (blackoutEnd >= nowMs - 4 * 3600 * 1000 && dueMs <= nowMs + GATE_WINDOW_HOURS * 3600 * 1000) {
+      currencies.add(ccy);
       const cls = classifyEvent(String(ev.event ?? ""));
       const digest = digestState({
         releaseMs: dueMs,
@@ -191,6 +210,15 @@ export function buildGateJson(args: {
     date: now.toISOString().slice(0, 10),
     generated_at_utc: now.toISOString(),
     regime: args.regime ?? "unknown",
+    regime_v2: args.regimeV2
+      ? {
+          policy_stance: args.regimeV2.policyStance,
+          inflation_trend: args.regimeV2.inflationTrend,
+          labour_trend: args.regimeV2.labourTrend,
+          p_bear: args.regimeV2.pBear,
+          asof: args.regimeV2.asof,
+        }
+      : null,
     bias: args.bias ?? "neutral",
     decisions,
     event_risk_windows_utc: windows,

@@ -12,6 +12,7 @@
 // evidence line.
 
 import { db } from "@/lib/db";
+import { getPropConfig } from "./prop-config";
 
 export type Stance = "hawkish" | "neutral" | "dovish";
 export type EventTier = "direction_setter" | "day_shifter" | "noise";
@@ -214,9 +215,161 @@ export async function saveDirectionState(state: DirectionState): Promise<boolean
 /** Read the latest state, decide, and save when it changes. */
 export async function applyEventToDirectionState(ev: EventSurprise): Promise<StateDecision> {
   const current = await getLatestDirectionState(ev.currency);
+  // An older release must not overwrite a state that came from a newer one.
+  if (current && Date.parse(current.changedAt) >= ev.releaseTsUtc.getTime()) {
+    return { changed: false, reason: "newer state already stored" };
+  }
   const decision = decideStateChange(current, ev);
   if (decision.changed) await saveDirectionState(decision.state);
   return decision;
+}
+
+// ─── Applying released prints to the state ───────────────────────────────────
+
+/** Parse a calendar value such as "0.3%", "250K" or "-1.2M" to a number. */
+export function parseEventNumber(s: string | number | null | undefined): number | null {
+  if (s == null || s === "") return null;
+  if (typeof s === "number") return Number.isFinite(s) ? s : null;
+  const raw = s.replace(/[",\s]/g, "");
+  const m = raw.match(/(-?\d+(?:\.\d+)?)([KMB])?/i);
+  if (!m) return null;
+  const mult = m[2]
+    ? ({ k: 1e3, m: 1e6, b: 1e9 } as Record<string, number>)[m[2].toLowerCase()] ?? 1
+    : 1;
+  const n = Number(m[1]) * mult;
+  return Number.isFinite(n) ? n : null;
+}
+
+function stdev(xs: number[]): number {
+  if (xs.length < 2) return 0;
+  const m = xs.reduce((s, x) => s + x, 0) / xs.length;
+  return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1));
+}
+
+function releaseMsOf(ev: {
+  release_ts_utc?: string | null;
+  ts_utc?: string | null;
+  date?: string | null;
+  time?: string | null;
+}): number | null {
+  const iso = ev.release_ts_utc ?? ev.ts_utc;
+  if (iso) {
+    const t = Date.parse(iso);
+    if (Number.isFinite(t)) return t;
+  }
+  if (ev.date && ev.time && ev.time !== "TBD") {
+    const t = Date.parse(`${ev.date}T${ev.time}:00Z`);
+    if (Number.isFinite(t)) return t;
+  }
+  return null;
+}
+
+export interface ReleaseSurprise {
+  currency?: string | null;
+  event?: string | null;
+  importance?: string | null;
+  actual?: string | number | null;
+  forecast?: string | number | null;
+  date?: string | null;
+  time?: string | null;
+  release_ts_utc?: string | null;
+  ts_utc?: string | null;
+}
+
+export interface ReleaseSurpriseResult {
+  /** Releases with a numeric surprise that were sent to the state rule. */
+  applied: number;
+  /** State rows written. */
+  changed: number;
+  /** Releases skipped (no history, no numbers, or still in the no-trade window). */
+  skipped: number;
+  reasons: string[];
+}
+
+/**
+ * Apply released Direction-setter prints to the stored direction states.
+ * Surprise z = (actual - forecast) / std of past surprises for the same
+ * event code (at least 5 priors, same rule as the reaction study).
+ * Runs after the no-trade window. Safe to re-run: a newer state is never
+ * overwritten by an older release.
+ */
+export async function applyReleasesToDirectionStates(
+  events: ReleaseSurprise[],
+  now: Date = new Date()
+): Promise<ReleaseSurpriseResult> {
+  const res: ReleaseSurpriseResult = { applied: 0, changed: 0, skipped: 0, reasons: [] };
+  const blackoutMs = getPropConfig().blackoutMinutes * 60000;
+
+  for (const ev of events) {
+    const ccy = String(ev.currency ?? "").toUpperCase();
+    const eventName = String(ev.event ?? "").trim();
+    if (!ccy || !eventName) continue;
+    if (String(ev.importance ?? "").toLowerCase() !== "high") continue;
+    const cls = classifyEvent(eventName);
+    if (cls.tier !== "direction_setter") continue;
+    const releaseMs = releaseMsOf(ev);
+    if (releaseMs == null) continue;
+    // Wait for the release and the no-trade window to pass.
+    if (now.getTime() < releaseMs + blackoutMs) continue;
+
+    const actual = parseEventNumber(ev.actual);
+    const forecast = parseEventNumber(ev.forecast);
+    if (actual == null || forecast == null) {
+      res.skipped++;
+      continue;
+    }
+    const eventCode = `${ccy}_${eventName.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+
+    let prior: number[] = [];
+    try {
+      const rows = await db.qmEvent.findMany({
+        where: {
+          eventCode,
+          releaseTsUtc: { lt: new Date(releaseMs) },
+          actual: { not: null },
+          forecastLast: { not: null },
+          surpriseKind: "consensus",
+        },
+        orderBy: { releaseTsUtc: "desc" },
+        take: 36,
+        select: { actual: true, forecastLast: true },
+      });
+      prior = rows
+        .map((r) => {
+          const a = parseEventNumber(r.actual);
+          const f = parseEventNumber(r.forecastLast);
+          return a != null && f != null ? a - f : NaN;
+        })
+        .filter((x) => Number.isFinite(x));
+    } catch {
+      prior = [];
+    }
+    if (prior.length < 5) {
+      res.skipped++;
+      res.reasons.push(`${eventCode}: only ${prior.length} prior surprises`);
+      continue;
+    }
+    const sd = stdev(prior);
+    if (!(sd > 0)) {
+      res.skipped++;
+      continue;
+    }
+    const surpriseZ = (actual - forecast) / sd;
+    if (!Number.isFinite(surpriseZ)) {
+      res.skipped++;
+      continue;
+    }
+    res.applied++;
+    const decision = await applyEventToDirectionState({
+      currency: ccy,
+      eventName,
+      surpriseZ,
+      releaseTsUtc: new Date(releaseMs),
+    });
+    if (decision.changed) res.changed++;
+    else res.reasons.push(`${eventCode}: ${decision.reason}`);
+  }
+  return res;
 }
 
 // ─── Central-bank communication (statement wording diffs) ───────────────────

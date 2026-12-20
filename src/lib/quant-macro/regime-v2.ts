@@ -13,6 +13,7 @@
 
 import { fitMarkov2State } from "@/lib/fractal/markov";
 import { fetchYahooCandles } from "./yahoo-fetch";
+import { db } from "@/lib/db";
 
 export interface HmmParams {
   muBull: number;
@@ -290,4 +291,64 @@ export async function computeRegimeV2(): Promise<RegimeV2Result> {
     unemploymentChange: policy.unemploymentChange,
     asof: new Date().toISOString().slice(0, 10),
   };
+}
+
+// ─── Persistence + read helpers ──────────────────────────────────────────────
+
+/** One-line regime label for the gate and the advisor note. */
+export function regimeV2Label(
+  r: Pick<RegimeV2Result, "policyStance" | "inflationTrend" | "labourTrend">
+): string {
+  return `${r.policyStance}, inflation ${r.inflationTrend}, labour ${r.labourTrend}`;
+}
+
+/** True when the snapshot is at most 14 days old (weekly job + one miss). */
+export function isRegimeV2Fresh(r: RegimeV2Result, now: Date = new Date()): boolean {
+  const t = Date.parse(r.asof);
+  if (!Number.isFinite(t)) return false;
+  return now.getTime() - t <= 14 * 86400000;
+}
+
+/** Store one weekly regime v2 snapshot. Fails soft: returns false on error. */
+export async function saveRegimeV2(r: RegimeV2Result): Promise<boolean> {
+  try {
+    await db.qmRegimeV2Snapshot.create({
+      data: {
+        policyStance: r.policyStance,
+        inflationTrend: r.inflationTrend,
+        labourTrend: r.labourTrend,
+        pBear: r.pBear,
+        rateChange: r.rateChange,
+        unemploymentChange: r.unemploymentChange,
+        asof: r.asof,
+      },
+    });
+    return true;
+  } catch (e: unknown) {
+    console.warn(
+      `  [REGIME-V2] save failed: ${e instanceof Error ? e.message : String(e)}`
+    );
+    return false;
+  }
+}
+
+/** Latest stored regime v2 snapshot, or null when none exists or DB is down. */
+export async function getLatestRegimeV2(): Promise<RegimeV2Result | null> {
+  try {
+    const row = await db.qmRegimeV2Snapshot.findFirst({
+      orderBy: { computedAt: "desc" },
+    });
+    if (!row) return null;
+    return {
+      policyStance: row.policyStance as PolicyStance,
+      inflationTrend: row.inflationTrend,
+      labourTrend: row.labourTrend,
+      pBear: row.pBear,
+      rateChange: row.rateChange,
+      unemploymentChange: row.unemploymentChange,
+      asof: row.asof,
+    };
+  } catch {
+    return null;
+  }
 }

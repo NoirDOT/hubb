@@ -11,6 +11,7 @@ import type { CalendarEvent } from "./types";
 import { getPriceBars } from "./price-bars";
 import type { Bar } from "./reaction-study-v2";
 import { buildGateJson } from "./gate";
+import { getAllDirectionStates } from "./direction-state";
 
 export function brierScore(probability: number, hit: boolean): number {
   const p = Math.max(0, Math.min(1, probability));
@@ -102,14 +103,74 @@ function closeAt(bars: Bar[], ms: number): number | null {
   return c;
 }
 
+/**
+ * Proxy symbols that move the other way when the currency is strong.
+ * AUDCHF falls when CHF rises; ^N225 falls when JPY rises.
+ */
+const INVERTED_PROXY = new Set(["CHF", "JPY"]);
+
+/** Direction of the proxy symbol for a currency stance. */
+export function callDirection(
+  currency: string,
+  stance: string | null | undefined
+): "up" | "down" | "none" {
+  const s = String(stance ?? "").toLowerCase();
+  if (s !== "hawkish" && s !== "dovish") return "none";
+  const strongIsUp = !INVERTED_PROXY.has(currency.toUpperCase());
+  const strong = s === "hawkish";
+  return strong === strongIsUp ? "up" : "down";
+}
+
+/**
+ * Shrunk hit rate: (hits + 5) / (n + 10). No history gives 0.5, the coin
+ * flip baseline. All inputs are engine numbers from past scored calls.
+ */
+export function shrunkHitProbability(hits: number, n: number): number {
+  const p = (hits + 5) / (n + 10);
+  return Math.round(Math.max(0, Math.min(1, p)) * 1000) / 1000;
+}
+
 /** Log one event call per high-impact event in the gate window. */
 export async function recordEventCalls(args: {
   events: CalendarEvent[];
   now?: Date;
-}): Promise<{ created: number }> {
+}): Promise<{ created: number; updated: number }> {
   const now = args.now ?? new Date();
   const gate = buildGateJson({ events: args.events, now });
+  const states = await getAllDirectionStates();
+  const probCache = new Map<string, number>();
   let created = 0;
+  let updated = 0;
+
+  const probabilityFor = async (ccy: string, direction: "up" | "down"): Promise<number> => {
+    const key = `${ccy}|${direction}`;
+    const cached = probCache.get(key);
+    if (cached != null) return cached;
+    let hits = 0;
+    let n = 0;
+    try {
+      const rows = await db.qmEventCall.findMany({
+        where: {
+          currency: ccy,
+          direction,
+          scoredAt: { not: null },
+          outcomeUp: { not: null },
+        },
+        select: { outcomeUp: true },
+        take: 300,
+      });
+      for (const r of rows) {
+        if (r.outcomeUp == null) continue;
+        n++;
+        if (direction === "up" ? r.outcomeUp : !r.outcomeUp) hits++;
+      }
+    } catch {
+      // No readable history: keep the coin-flip baseline.
+    }
+    const p = shrunkHitProbability(hits, n);
+    probCache.set(key, p);
+    return p;
+  };
 
   for (const ev of args.events) {
     const impact = String(ev.importance ?? "").toLowerCase();
@@ -126,8 +187,16 @@ export async function recordEventCalls(args: {
     if (releaseMs < now.getTime() - 4 * 3600000 || releaseMs > now.getTime() + 24 * 3600000) continue;
     const ccy = String(ev.currency ?? "").toUpperCase();
     const eventCode = `${ccy}_${String(ev.event ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+    const gateDecision = gate.decisions[ccy] ?? "TRADE";
+
+    // A call is made only before the release, from the stored direction state.
+    const direction = releaseMs > now.getTime()
+      ? callDirection(ccy, states[ccy]?.stance)
+      : "none";
+    const probability = direction === "none" ? null : await probabilityFor(ccy, direction);
+
     try {
-      await db.qmEventCall.upsert({
+      const existing = await db.qmEventCall.findUnique({
         where: {
           currency_eventCode_releaseTsUtc: {
             currency: ccy,
@@ -135,29 +204,42 @@ export async function recordEventCalls(args: {
             releaseTsUtc: new Date(releaseMs),
           },
         },
-        create: {
-          currency: ccy,
-          eventCode,
-          releaseTsUtc: new Date(releaseMs),
-          symbol: CCY_SYMBOL[ccy] ?? "DX-Y.NYB",
-          gate: gate.decisions[ccy] ?? "TRADE",
-          direction: "none",
-          probability: null,
-          horizonHours: 4,
-          note: String(ev.event ?? ""),
-        },
-        update: {
-          gate: gate.decisions[ccy] ?? "TRADE",
-        },
       });
-      created++;
+      if (!existing) {
+        await db.qmEventCall.create({
+          data: {
+            currency: ccy,
+            eventCode,
+            releaseTsUtc: new Date(releaseMs),
+            symbol: CCY_SYMBOL[ccy] ?? "DX-Y.NYB",
+            gate: gateDecision,
+            direction,
+            probability,
+            horizonHours: 4,
+            note: String(ev.event ?? ""),
+          },
+        });
+        created++;
+      } else if (existing.scoredAt == null) {
+        // Fill a call that was logged before a state existed. Never touch a
+        // scored call.
+        const fill =
+          existing.direction === "none" && direction !== "none"
+            ? { direction, probability }
+            : {};
+        await db.qmEventCall.update({
+          where: { id: existing.id },
+          data: { gate: gateDecision, ...fill },
+        });
+        updated++;
+      }
     } catch (e: unknown) {
       console.warn(
         `  [GRADING] record call failed: ${e instanceof Error ? e.message : String(e)}`
       );
     }
   }
-  return { created };
+  return { created, updated };
 }
 
 /** Score calls that are due. Only calls with a direction + probability score. */

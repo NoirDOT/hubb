@@ -10,7 +10,7 @@
 import { checkNumbers, type GuardResult } from "./number-guard";
 import { findImplication } from "./implications-map";
 import type { DirectionState } from "./direction-state";
-import type { GateDecision } from "./gate";
+import { GATE_WINDOW_HOURS, type GateDecision } from "./gate";
 
 export interface EventNoteInput {
   currency: string;
@@ -47,8 +47,6 @@ interface Derived {
   /** Hours before release when the gate window opens (matches gate.ts). */
   gateWindowHours: number;
 }
-
-const GATE_WINDOW_HOURS = 24;
 
 function hhmmUtc(ms: number): string {
   const d = new Date(ms);

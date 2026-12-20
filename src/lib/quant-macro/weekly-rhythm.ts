@@ -13,6 +13,7 @@ import { sendAlert, logAlert, alertAlreadySent } from "./alert-delivery";
 import { getPropConfig } from "./prop-config";
 import { quarterlyBrier, getScoredCalls } from "./grading";
 import { upcomingPoliticalEvents } from "./political-events";
+import { getLatestRegimeV2, isRegimeV2Fresh, regimeV2Label } from "./regime-v2";
 
 export type NoteStage = "T-24h" | "T-1h" | "T+30m";
 
@@ -77,6 +78,13 @@ async function loadSnapshotSafe(): Promise<MacroDataPayload | null> {
   }
 }
 
+/** Regime label: fresh regime v2 snapshot first, else the snapshot label. */
+async function regimeLabelFor(snapshotLabel: string | null | undefined, now: Date): Promise<string> {
+  const v2 = await getLatestRegimeV2();
+  if (v2 && isRegimeV2Fresh(v2, now)) return regimeV2Label(v2);
+  return snapshotLabel ? String(snapshotLabel) : "unknown";
+}
+
 async function sendOnce(kind: string, title: string, message: string, ref?: unknown): Promise<boolean> {
   if (await alertAlreadySent(kind, 5 * 24 * 3600 * 1000)) return false;
   const res = await sendAlert({ kind, title, message, ref });
@@ -97,10 +105,11 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
   if (due.length === 0) return { due: 0, sent: 0, rejectedByGuard: 0 };
 
   const states = await getAllDirectionStates();
+  const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
   const gate = buildGateJson({
     events,
     now,
-    regime: payload?.regime?.regime_label ?? "unknown",
+    regime: regimeLabel,
     bias: "neutral",
     directionStates: states,
   });
@@ -112,7 +121,9 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
     const kind = `note:${eventCode}:${new Date(releaseMs).toISOString()}:${stage}`;
     if (await alertAlreadySent(kind, 5 * 24 * 3600 * 1000)) continue;
 
-    const gateDecision = gate.decisions[ccy] ?? "TRADE";
+    // No gate decision means the event is outside the 24h window. Pass null
+    // so the note never prints TRADE for a far event.
+    const gateDecision = gate.decisions[ccy];
     const note = buildEventNote({
       currency: ccy,
       event: String(ev.event ?? ""),
@@ -120,11 +131,11 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
       releaseTsUtc: new Date(releaseMs).toISOString(),
       nowUtc: now.toISOString(),
       blackoutMinutes: prop.blackoutMinutes,
-      regime: payload?.regime?.regime_label
-        ? { label: String(payload.regime.regime_label) }
-        : null,
+      regime: regimeLabel ? { label: regimeLabel } : null,
       directionState: states[ccy] ?? null,
-      gate: { decision: gateDecision, digestState: gate.digest_state },
+      gate: gateDecision
+        ? { decision: gateDecision, digestState: gate.digest_state }
+        : null,
     });
 
     if (!note.guard.ok) {
@@ -160,14 +171,15 @@ export async function sendMondayBrief(now: Date = new Date()): Promise<boolean> 
     (e) => String(e.importance ?? "").toLowerCase() === "high"
   );
   const states = await getAllDirectionStates();
+  const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
   const gate = buildGateJson({
     events: payload?.calendar ?? [],
     now,
-    regime: payload?.regime?.regime_label ?? "unknown",
+    regime: regimeLabel,
     directionStates: states,
   });
   const lines: string[] = [`MACRO WEEK — ${fmtDay(now)}`];
-  lines.push(`Regime: ${payload?.regime?.regime_label ?? "unknown"}.`);
+  lines.push(`Regime: ${regimeLabel}.`);
   if (events.length === 0) {
     lines.push("No high-impact events in the current calendar window.");
   } else {
@@ -179,7 +191,8 @@ export async function sendMondayBrief(now: Date = new Date()): Promise<boolean> 
       const utc = `${String(u.getUTCHours()).padStart(2, "0")}:${String(u.getUTCMinutes()).padStart(2, "0")}`;
       const lag = new Date(ms + 3600000);
       const lagos = `${String(lag.getUTCHours()).padStart(2, "0")}:${String(lag.getUTCMinutes()).padStart(2, "0")}`;
-      lines.push(`- ${ev.currency} ${ev.event}: ${utc} UTC / ${lagos} Lagos, gate ${gate.decisions[String(ev.currency ?? "").toUpperCase()] ?? "TRADE"}`);
+      const ccy = String(ev.currency ?? "").toUpperCase();
+      lines.push(`- ${ev.currency} ${ev.event}: ${utc} UTC / ${lagos} Lagos, gate ${gate.decisions[ccy] ?? "not active yet"}`);
     }
   }
   const stateLines = Object.values(states).map((s) => `${s.currency} ${s.stance}`);
@@ -197,10 +210,11 @@ export async function sendDailyDigest(now: Date = new Date()): Promise<boolean> 
   const payload = await loadSnapshotSafe();
   const events = payload?.calendar ?? [];
   const states = await getAllDirectionStates();
+  const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
   const gate = buildGateJson({
     events,
     now,
-    regime: payload?.regime?.regime_label ?? "unknown",
+    regime: regimeLabel,
     directionStates: states,
   });
   const dayStart = new Date(now);
@@ -215,7 +229,7 @@ export async function sendDailyDigest(now: Date = new Date()): Promise<boolean> 
 
   const lines = [
     `MACRO DIGEST — ${fmtDay(now)}`,
-    `Regime: ${payload?.regime?.regime_label ?? "unknown"}. Gate digest state: ${gate.digest_state}.`,
+    `Regime: ${regimeLabel}. Gate digest state: ${gate.digest_state}.`,
     `Events today: ${todays.length ? todays.join(", ") : "none"}.`,
     `Decisions: ${
       Object.keys(gate.decisions).length

@@ -12,10 +12,19 @@ interface GateWindow {
   digest_state: string;
 }
 
+interface GateRegimeV2 {
+  policy_stance: string;
+  inflation_trend: string;
+  labour_trend: string;
+  p_bear: number | null;
+  asof: string;
+}
+
 interface GateJson {
   date: string;
   generated_at_utc: string;
   regime: string;
+  regime_v2?: GateRegimeV2 | null;
   decisions: Record<string, string>;
   event_risk_windows_utc: GateWindow[];
   digest_state: string;
@@ -53,6 +62,11 @@ export function AdvisorPage() {
   const [data, setData] = useState<AdvisorPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [stateCcy, setStateCcy] = useState("USD");
+  const [stateStance, setStateStance] = useState("neutral");
+  const [stateEvidence, setStateEvidence] = useState("");
+  const [savingState, setSavingState] = useState(false);
+  const [stateMsg, setStateMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,6 +86,31 @@ export function AdvisorPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function saveState(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingState(true);
+    setStateMsg(null);
+    try {
+      const res = await fetch("/api/quant-macro/direction-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currency: stateCcy,
+          stance: stateStance,
+          evidence: stateEvidence,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error ?? `HTTP ${res.status}`);
+      setStateEvidence("");
+      await load();
+    } catch (err: unknown) {
+      setStateMsg(err instanceof Error ? err.message : "Could not save state");
+    } finally {
+      setSavingState(false);
+    }
+  }
 
   if (loading && !data) {
     return (
@@ -130,6 +169,11 @@ export function AdvisorPage() {
         <div className="rounded-lg border p-3">
           <div className="text-xs uppercase text-muted-foreground">Regime</div>
           <div className="mt-1 font-medium">{gate.regime}</div>
+          {gate.regime_v2 && (
+            <div className="mt-1 text-[11px] text-muted-foreground">
+              Bear probability: {gate.regime_v2.p_bear ?? "—"} · as of {gate.regime_v2.asof}
+            </div>
+          )}
         </div>
         <div className="rounded-lg border p-3">
           <div className="text-xs uppercase text-muted-foreground">Digest state</div>
@@ -221,6 +265,51 @@ export function AdvisorPage() {
               </li>
             ))}
           </ul>
+        )}
+        <form onSubmit={(e) => void saveState(e)} className="mt-4 flex flex-wrap items-end gap-2 border-t pt-3">
+          <label className="text-xs text-muted-foreground">
+            Currency
+            <select
+              value={stateCcy}
+              onChange={(e) => setStateCcy(e.target.value)}
+              className="ml-1 rounded-md border bg-transparent px-1.5 py-1 text-xs text-foreground"
+            >
+              {["USD", "EUR", "GBP", "JPY", "AUD", "CHF", "CAD", "NZD"].map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-muted-foreground">
+            Stance
+            <select
+              value={stateStance}
+              onChange={(e) => setStateStance(e.target.value)}
+              className="ml-1 rounded-md border bg-transparent px-1.5 py-1 text-xs text-foreground"
+            >
+              {["hawkish", "neutral", "dovish"].map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-[180px] flex-1 text-xs text-muted-foreground">
+            Evidence
+            <input
+              value={stateEvidence}
+              onChange={(e) => setStateEvidence(e.target.value)}
+              placeholder="For example: FOMC statement, 18 Dec"
+              className="ml-1 w-full rounded-md border bg-transparent px-1.5 py-1 text-xs text-foreground"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={savingState}
+            className="rounded-md border px-2 py-1 text-xs disabled:opacity-50"
+          >
+            {savingState ? "Saving..." : "Set state"}
+          </button>
+        </form>
+        {stateMsg && (
+          <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{stateMsg}</p>
         )}
       </section>
 
