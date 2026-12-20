@@ -982,7 +982,7 @@ export function AiAnalysisPage() {
                   valueClass={regimeColor(ctx.regime?.regime_label || "")}
                 />
                 <ContextChip
-                  label="Fear & Greed"
+                  label="Risk appetite proxy (VIX/SPX)"
                   value={`${(ctx.fearGreed as { value: number; label: string } | undefined)?.value ?? (typeof ctx.fearGreed === "number" ? ctx.fearGreed : "—")}`}
                   sub={(ctx.fearGreed as { value: number; label: string } | undefined)?.label || ""}
                 />

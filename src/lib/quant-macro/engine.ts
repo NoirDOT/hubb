@@ -49,6 +49,7 @@ import {
   computeFearGreed,
   computeRegime,
   computeRiskSentiment,
+  fetchCryptoFearGreed,
 } from "./regime";
 import { fetchNews } from "./news";
 import { fetchCalendar } from "./calendar";
@@ -269,8 +270,10 @@ export async function runMacroPipeline(): Promise<{
     console.log("\n[12] Computing regime (VIX/SPX/Gold + HY OAS)...");
     const regime = await computeRegime(fredData);
 
-    // 14. Fear & Greed
+    // 14. Equity risk-appetite proxy (VIX + S&P) + canonical Crypto Fear & Greed.
+    // These are different gauges and must never be substituted for each other.
     const fearGreed = computeFearGreed(regime.vix, regime.spx_chg);
+    const cryptoFearGreed = await fetchCryptoFearGreed();
 
     // 15. Risk sentiment
     const riskSentiment = computeRiskSentiment(
@@ -348,7 +351,10 @@ export async function runMacroPipeline(): Promise<{
       central_banks: centralBanks,
       economic_data: economicData as any,
       risk_sentiment: {
+        // Equity risk-appetite proxy (VIX + S&P 4-session change) — NOT the
+        // canonical Fear & Greed Index. Kept under fear_greed for compatibility.
         fear_greed: fearGreed,
+        crypto_fear_greed: cryptoFearGreed,
         bullish_factors: riskSentiment.bullish_factors,
         bearish_factors: riskSentiment.bearish_factors,
       },

@@ -329,6 +329,10 @@ export function RegimePage() {
   const fgRaw = (riskSentiment.fear_greed as any)?.value;
   const fgValue = typeof fgRaw === "number" && Number.isFinite(fgRaw) ? fgRaw : null;
   const fgLabel = String((riskSentiment.fear_greed as any)?.label ?? "");
+  const cryptoFg = (riskSentiment as any)?.crypto_fear_greed as
+    | { value: number; label: string; asof: string }
+    | null
+    | undefined;
 
   return (
     <div className="p-6 max-w-5xl">
@@ -432,18 +436,37 @@ export function RegimePage() {
         )}
       </div>
 
-      {/* Fear & Greed gauge */}
+      {/* Equity risk-appetite proxy + canonical Crypto Fear & Greed */}
       <div className="border border-border bg-card p-6 mb-6">
         <div className="flex flex-col md:flex-row md:items-center gap-6">
           <div className="md:w-1/2">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">
-              Fear &amp; Greed
+              Risk appetite proxy (VIX + S&amp;P 500)
             </p>
             {fgValue != null ? (
               <FearGreedGauge value={fgValue} label={fgLabel} />
             ) : (
-              <p className="text-sm text-muted-foreground">Fear &amp; Greed is not in this snapshot.</p>
+              <p className="text-sm text-muted-foreground">Risk appetite proxy is not in this snapshot.</p>
             )}
+            <p className="mt-3 text-xs text-muted-foreground">
+              Homemade equity gauge: VIX level + 4-session S&amp;P 500 change.
+              This is <span className="font-medium text-foreground">not</span> the canonical
+              Fear &amp; Greed Index — a calm VIX during an equity rally prints “greed” here
+              even when crypto reads fear. The canonical index is below.
+            </p>
+            <div className="mt-4 border-t border-border pt-3">
+              <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-1">
+                Crypto Fear &amp; Greed Index (canonical)
+              </p>
+              {cryptoFg ? (
+                <p className="text-sm">
+                  <span className="font-medium">{cryptoFg.value} — {cryptoFg.label}</span>
+                  <span className="text-muted-foreground"> · {cryptoFg.asof} · alternative.me</span>
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">Unavailable in this snapshot.</p>
+              )}
+            </div>
           </div>
           <div className="md:w-1/2 md:border-l md:border-border md:pl-6">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-3">

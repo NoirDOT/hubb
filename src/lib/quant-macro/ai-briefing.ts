@@ -240,7 +240,10 @@ export interface MacroContextBlob {
     spxChg: number | null;
     goldChg: number | null;
   };
+  /** Equity risk-appetite PROXY (VIX + S&P) — not the canonical index. */
   fearGreed: { value: number | null; label: string | null };
+  /** Canonical Crypto Fear & Greed Index (alternative.me), or null. */
+  cryptoFearGreed?: { value: number; label: string; asof: string } | null;
   bullishFactors: string[];
   bearishFactors: string[];
   composite: Array<{ ccy: string; score: number }>;
@@ -424,6 +427,7 @@ export function buildMacroContext(d: MacroData): MacroContextBlob {
       value: typeof d.risk_sentiment?.fear_greed === "object" ? (d.risk_sentiment?.fear_greed as { value?: number })?.value ?? null : (typeof d.risk_sentiment?.fear_greed === "number" ? d.risk_sentiment.fear_greed : null),
       label: typeof d.risk_sentiment?.fear_greed === "object" ? (d.risk_sentiment?.fear_greed as { label?: string })?.label ?? null : null,
     },
+    cryptoFearGreed: (d.risk_sentiment?.crypto_fear_greed as { value: number; label: string; asof: string } | null | undefined) ?? null,
     bullishFactors: (d.risk_sentiment?.bullish_factors || []).map(
       (f: any) => f.text
     ),
@@ -581,7 +585,8 @@ function contextToText(ctx: MacroContextBlob): string {
     : "";
   return `MACRO SNAPSHOT @ ${ctx.snapshotAt}
 Regime: ${ctx.regime.label} | VIX ${ctx.regime.vix} | HY OAS ${ctx.regime.hyOas} | SPX ${ctx.regime.spxChg}% | Gold ${ctx.regime.goldChg}%
-Fear & Greed: ${ctx.fearGreed.value} (${ctx.fearGreed.label})
+Equity risk appetite proxy (VIX + S&P, homemade — NOT the canonical Fear & Greed Index): ${ctx.fearGreed.value} (${ctx.fearGreed.label})
+Crypto Fear & Greed Index (canonical, alternative.me): ${ctx.cryptoFearGreed ? `${ctx.cryptoFearGreed.value} (${ctx.cryptoFearGreed.label}, ${ctx.cryptoFearGreed.asof})` : "unavailable"}
 Bullish factors: ${ctx.bullishFactors.join("; ")}
 Bearish factors: ${ctx.bearishFactors.join("; ")}
 Currency composite (strong→weak): ${compositeStr}
@@ -1412,7 +1417,8 @@ export function buildFollowupSystemPrompt(
 
 ORIGINAL MACRO CONTEXT (snapshot ${result.snapshotAt}):
 Regime: ${result.rawContext.regime.label} | VIX ${result.rawContext.regime.vix} | HY OAS ${result.rawContext.regime.hyOas}
-Fear & Greed: ${result.rawContext.fearGreed.value} (${result.rawContext.fearGreed.label})
+Equity risk appetite proxy (VIX + S&P, homemade — NOT the canonical Fear & Greed Index): ${result.rawContext.fearGreed.value} (${result.rawContext.fearGreed.label})
+Crypto Fear & Greed Index (canonical, alternative.me): ${result.rawContext.cryptoFearGreed ? `${result.rawContext.cryptoFearGreed.value} (${result.rawContext.cryptoFearGreed.label}, ${result.rawContext.cryptoFearGreed.asof})` : "unavailable"}
 Composite (strong→weak): ${result.rawContext.composite.map((c) => `${c.ccy}=${c.score.toFixed(2)}`).join(", ")}
 Calendar: ${result.rawContext.calendar?.map((c) => `${c.currency}:${c.event}(F:${c.forecast ?? "?"},P:${c.previous ?? "?"})`).join(", ") || "none"}
 Economic data: ${result.rawContext.economicData?.map((e) => `${e.currency}(rate=${e.policyRate ?? "?"},CPI=${e.cpiYoY ?? "?"},GDP=${e.gdpGrowth ?? "?"},UE=${e.unemployment ?? "?"},10Y=${e.yield10y ?? "?"})`).join(", ") || "none"}

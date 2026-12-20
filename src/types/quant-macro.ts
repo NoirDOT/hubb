@@ -61,7 +61,11 @@ export interface MacroDataQuality {
 }
 
 export interface RiskSentiment {
+  /** Equity risk-appetite PROXY (VIX + S&P change) — NOT the canonical
+   *  Crypto Fear & Greed Index. See crypto_fear_greed for that. */
   fear_greed?: number | { value: number; label: string };
+  /** Canonical Crypto Fear & Greed Index (alternative.me), free API. */
+  crypto_fear_greed?: { value: number; label: string; asof: string } | null;
   value?: number;
   label?: string;
   score?: number;

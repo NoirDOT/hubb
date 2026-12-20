@@ -148,6 +148,8 @@ export interface FearGreedResult {
 export interface RiskSentimentResult {
   bullish_factors: { text: string }[];
   bearish_factors: { text: string }[];
+  /** Canonical Crypto Fear & Greed Index (alternative.me); null when fetch failed. */
+  crypto_fear_greed?: { value: number; label: string; asof: string } | null;
 }
 
 /** Composite + attribution per currency. */

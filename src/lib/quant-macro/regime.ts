@@ -155,10 +155,16 @@ export async function computeRegime(fredData: FredDataMap): Promise<RegimeResult
   };
 }
 
-// ─── Fear & Greed gauge (port of Python lines 927-930) ──────────────────
+// ─── Equity risk-appetite proxy gauge (port of Python lines 927-930) ────
 //
 // `max(0, min(100, int(50 - (vix - 20) * 2 + spxChg * 10)))`
 // Python uses `int(...)` (truncation), then ties on boundaries.
+//
+// HONESTY NOTE: this is NOT the canonical Fear & Greed Index. It is a
+// homemade proxy from the VIX level and the 4-session S&P change, so a calm
+// VIX plus an equity rally prints "Extreme Greed" even when crypto/the
+// canonical index reads Extreme Fear. UI and briefings must label it as a
+// proxy. The canonical index is fetched separately below.
 export function computeFearGreed(
   vix: number,
   spxChg: number
@@ -174,6 +180,46 @@ export function computeFearGreed(
   else label = "Extreme Fear";
 
   return { value: v, label };
+}
+
+export interface CryptoFearGreed {
+  value: number;
+  label: string;
+  /** ISO date (UTC) of the latest daily reading. */
+  asof: string;
+}
+
+/**
+ * Canonical Crypto Fear & Greed Index from alternative.me (free, no key).
+ * Returns null on any failure — callers must treat null as "unavailable",
+ * never substitute the equity proxy above under this name.
+ */
+export async function fetchCryptoFearGreed(): Promise<CryptoFearGreed | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch("https://api.alternative.me/fng/?limit=1", {
+      headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (compatible; MacroBiasBot/1.0)" },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      data?: Array<{ value?: string; value_classification?: string; timestamp?: string }>;
+    };
+    const row = json?.data?.[0];
+    const value = Number(row?.value);
+    if (!row || !Number.isFinite(value)) return null;
+    const ts = Number(row.timestamp);
+    return {
+      value,
+      label: String(row.value_classification ?? ""),
+      asof: Number.isFinite(ts) ? new Date(ts * 1000).toISOString().slice(0, 10) : "",
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // ─── Risk sentiment factor rules (port of Python lines 932-945) ─────────

@@ -77,7 +77,7 @@ const LENSES = [
   { id: "carry", label: "Carry & Rates", blurb: "Rate differentials + CB bias" },
   { id: "commodity", label: "Commodity", blurb: "Commodity-linked FX" },
   { id: "cot", label: "COT Positioning", blurb: "Crowded longs/shorts" },
-  { id: "sentiment", label: "Sentiment", blurb: "Fear/greed + news flow" },
+  { id: "sentiment", label: "Sentiment", blurb: "Risk appetite + news flow" },
 ] as const;
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
