@@ -68,6 +68,8 @@ export async function backfillDirectionStates(
         actual: { not: null },
         forecastLast: { not: null },
         surpriseKind: { in: ["consensus", "proxy"] },
+        // Unverified-date proxy rows (OECD load dates) never move a state.
+        NOT: { source: "fred-proxy-unverified" },
         releaseTsUtc: { lte: now },
         ...(opts.currencies && opts.currencies.length > 0
           ? { currency: { in: opts.currencies.map((c) => c.toUpperCase()) } }

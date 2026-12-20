@@ -59,6 +59,16 @@ import {
   overallPercent,
 } from "../src/data/socratic-study";
 
+import { decideStateChange, classifyEvent } from "../src/lib/quant-macro/direction-state";
+import { buildGateJson } from "../src/lib/quant-macro/gate";
+import { buildEventNote } from "../src/lib/quant-macro/advisor-note";
+import {
+  PROXY_SERIES,
+  printsFromFirstRelease,
+  rollingMeanForecasts,
+} from "../src/lib/quant-macro/fred-proxy-backfill";
+import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-macro/gate-trade-score";
+
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
   if (cond) {
@@ -397,6 +407,70 @@ async function main() {
   check("fractal: V8 catalog non-empty", getV8Catalog().length > 0);
   const v2cat = getV2YearRoundCatalog() as unknown as Record<string, unknown>;
   check("fractal: V2 catalog has strategies/portfolios", Array.isArray(v2cat.strategies) && Array.isArray(v2cat.portfolios), Object.keys(v2cat).join(","));
+
+  // 21. Flip tests: inverting the input must flip the output. These guard the
+  // silent-failure class of bug (wrong month, wrong sign, stale window) that
+  // typechecks cannot see.
+  const rel = new Date("2026-12-16T13:30:00Z");
+  const hot = decideStateChange(null, { currency: "USD", eventName: "Consumer Price Index", surpriseZ: 1.2, releaseTsUtc: rel });
+  const cold = decideStateChange(null, { currency: "USD", eventName: "Consumer Price Index", surpriseZ: -1.2, releaseTsUtc: rel });
+  check("flip: hot CPI -> hawkish", hot.changed && hot.state.stance === "hawkish" && hot.state.inflationTrend === "rising", JSON.stringify(hot));
+  check("flip: cold CPI -> dovish", cold.changed && cold.state.stance === "dovish" && cold.state.inflationTrend === "falling", JSON.stringify(cold));
+  const small = decideStateChange(null, { currency: "USD", eventName: "Consumer Price Index", surpriseZ: 0.3, releaseTsUtc: rel });
+  check("flip: sub-0.5σ surprise -> no change", !small.changed, JSON.stringify(small));
+  const noiseOverride = decideStateChange(null, { currency: "USD", eventName: "Consumer Price Index", surpriseZ: 2, releaseTsUtc: rel, measuredTier: "noise" });
+  check("flip: measured noise tier overrides keyword setter", !noiseOverride.changed, JSON.stringify(noiseOverride));
+  const dayNudge = decideStateChange(null, { currency: "USD", eventName: "Consumer Price Index", surpriseZ: 2, releaseTsUtc: rel, measuredTier: "day_shifter" });
+  check("flip: measured day-shifter nudges, never moves state", !dayNudge.changed && !!dayNudge.nudge, JSON.stringify(dayNudge));
+  const unempHot = decideStateChange(null, { currency: "USD", eventName: "Unemployment Rate", surpriseZ: 1, releaseTsUtc: rel });
+  check("flip: higher unemployment -> dovish (sign inverted)", unempHot.changed && unempHot.state.stance === "dovish", JSON.stringify(unempHot));
+  check("classify: unemployment is labour setter, bad-when-high", classifyEvent("Unemployment Rate").tier === "direction_setter" && classifyEvent("Unemployment Rate").goodWhenHigh === false);
+
+  const cpiEvent = { currency: "USD", event: "Consumer Price Index", importance: "high", release_ts_utc: rel.toISOString(), date: "2026-12-16", time: "13:30" } as never;
+  const gateIn = buildGateJson({ events: [cpiEvent], now: new Date(rel.getTime() - 5 * 60000) });
+  const gateOut = buildGateJson({ events: [cpiEvent], now: new Date(rel.getTime() - 12 * 3600000) });
+  check("flip: inside blackout -> STAND_ASIDE", gateIn.decisions.USD === "STAND_ASIDE", JSON.stringify(gateIn.decisions));
+  check("flip: 12h before release -> TRADE (window open, not blackout)", gateOut.decisions.USD === "TRADE", JSON.stringify(gateOut.decisions));
+  check("flip: gate states its surprise bucket", gateIn.surprise_kind === "none" && gateOut.surprise_kind === "none");
+  const noteFar = buildEventNote({ currency: "USD", event: "Consumer Price Index", releaseTsUtc: rel.toISOString(), nowUtc: new Date(rel.getTime() - 36 * 3600000).toISOString(), blackoutMinutes: 15, gate: null });
+  const noteNear = buildEventNote({ currency: "USD", event: "Consumer Price Index", releaseTsUtc: rel.toISOString(), nowUtc: new Date(rel.getTime() - 10 * 60000).toISOString(), blackoutMinutes: 15, gate: { decision: "STAND_ASIDE" } });
+  check("flip: note >24h out never claims a gate decision", noteFar.text.includes("not active yet"), noteFar.text);
+  check("flip: note inside window shows STAND_ASIDE", noteNear.text.includes("STAND_ASIDE"), noteNear.text);
+
+  const idx = [
+    { date: "2026-01-01", value: 100 },
+    { date: "2026-02-01", value: 102 },
+    { date: "2026-03-01", value: 101 },
+  ];
+  const mom = printsFromFirstRelease(idx, "index-mom-pct");
+  check("flip: rising index -> positive MoM print", mom[0]!.value > 0 && mom[1]!.value < 0, JSON.stringify(mom));
+  const prints = [1, 2, 3, 4, 5].map((v, i) => ({ releaseDate: `2026-0${i + 1}-01`, value: v }));
+  const fc = rollingMeanForecasts(prints, 2);
+  check("proxy: forecast = mean of strictly past prints", fc.length === 3 && fc[0]!.forecast === 1.5 && fc[2]!.forecast === 3.5, JSON.stringify(fc));
+  const perturbed = rollingMeanForecasts(prints.map((p, i) => (i === 4 ? { ...p, value: 999 } : p)), 2);
+  check("proxy: perturbing current print never moves its own forecast (no look-ahead)", perturbed[2]!.forecast === 3.5, JSON.stringify(perturbed));
+  check(
+    "proxy: only USD series have verified release dates (OECD load-date quarantine)",
+    PROXY_SERIES.filter((d) => d.currency === "USD").every((d) => d.releaseDateVerified) &&
+      PROXY_SERIES.filter((d) => d.currency !== "USD").every((d) => !d.releaseDateVerified),
+    JSON.stringify(PROXY_SERIES.map((d) => `${d.seriesId}:${d.releaseDateVerified}`))
+  );
+
+  const t0 = rel.getTime();
+  const score = scoreTradesAgainstGate(
+    [
+      { symbol: "EURUSD", openTimeMs: t0, rMultiple: -1 },
+      { symbol: "GBPUSD", openTimeMs: t0, rMultiple: 2 },
+      { symbol: "EURUSD", openTimeMs: t0 + 48 * 3600000, rMultiple: 1 },
+      { symbol: "AUDCHF", openTimeMs: t0, rMultiple: 0.5 },
+    ],
+    [{ currency: "USD", startMs: t0 - 900000, endMs: t0 + 900000, gate: "STAND_ASIDE" }]
+  );
+  const sa = score.buckets.find((b) => b.bucket === "STAND_ASIDE")!;
+  const outB = score.buckets.find((b) => b.bucket === "outside")!;
+  check("gate-vs-trades: entries inside USD blackout bucket as STAND_ASIDE", sa.trades === 2 && sa.avgR === 0.5, JSON.stringify(score));
+  check("gate-vs-trades: entries outside every window bucket as outside", outB.trades === 2 && outB.totalR === 1.5, JSON.stringify(score));
+  check("gate-vs-trades: EURUSD touches EUR+USD", JSON.stringify(currenciesForSymbol("EURUSD")) === JSON.stringify(["USD", "EUR"]) || JSON.stringify(currenciesForSymbol("EURUSD").sort()) === JSON.stringify(["EUR", "USD"]));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

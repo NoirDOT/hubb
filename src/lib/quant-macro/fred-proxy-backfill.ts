@@ -45,25 +45,36 @@ export interface ProxySeriesDef {
   /** Whole days to add to the FRED release date (Japan: -1 at 23:30 UTC). */
   dayOffset: number;
   dst: DstRegion;
+  /**
+   * True only when the FRED first-release date is the actual national
+   * release date. US series (BLS/BEA/Fed) publish same-day on FRED. The
+   * EUR/GBP/JPY defs below are OECD-sourced: for those, ALFRED's
+   * realtime_start is when FRED loaded the vintage — often weeks after the
+   * national release — so stamping a release time on it would measure
+   * reactions from the wrong instant. Unverified series are skipped by
+   * default (or tagged "fred-proxy-unverified" when explicitly included)
+   * and excluded from reaction measurement + direction-state backfill.
+   */
+  releaseDateVerified: boolean;
 }
 
 export const PROXY_SERIES: ProxySeriesDef[] = [
   // USD — direction setters first
-  { seriesId: "CPIAUCSL", currency: "USD", event: "Consumer Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us" },
-  { seriesId: "PCEPILFE", currency: "USD", event: "Core PCE Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us" },
-  { seriesId: "PAYEMS", currency: "USD", event: "Non-Farm Employment Change", transform: "level-diff", window: 12, decimals: 0, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us" },
-  { seriesId: "UNRATE", currency: "USD", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us" },
-  { seriesId: "INDPRO", currency: "USD", event: "Industrial Production", transform: "index-mom-pct", window: 12, decimals: 2, importance: "medium", hourUtc: 14, minuteUtc: 15, dayOffset: 0, dst: "us" },
-  { seriesId: "ICSA", currency: "USD", event: "Jobless Claims", transform: "level", window: 26, decimals: 0, importance: "medium", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us" },
+  { seriesId: "CPIAUCSL", currency: "USD", event: "Consumer Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us", releaseDateVerified: true },
+  { seriesId: "PCEPILFE", currency: "USD", event: "Core PCE Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us", releaseDateVerified: true },
+  { seriesId: "PAYEMS", currency: "USD", event: "Non-Farm Employment Change", transform: "level-diff", window: 12, decimals: 0, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us", releaseDateVerified: true },
+  { seriesId: "UNRATE", currency: "USD", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us", releaseDateVerified: true },
+  { seriesId: "INDPRO", currency: "USD", event: "Industrial Production", transform: "index-mom-pct", window: 12, decimals: 2, importance: "medium", hourUtc: 14, minuteUtc: 15, dayOffset: 0, dst: "us", releaseDateVerified: true },
+  { seriesId: "ICSA", currency: "USD", event: "Jobless Claims", transform: "level", window: 26, decimals: 0, importance: "medium", hourUtc: 13, minuteUtc: 30, dayOffset: 0, dst: "us", releaseDateVerified: true },
   // EUR
-  { seriesId: "CP0000EZ19M086NEST", currency: "EUR", event: "Harmonized Index of Consumer Prices", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 10, minuteUtc: 0, dayOffset: 0, dst: "eu" },
-  { seriesId: "LRHUTTTTEZM156S", currency: "EUR", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 10, minuteUtc: 0, dayOffset: 0, dst: "eu" },
+  { seriesId: "CP0000EZ19M086NEST", currency: "EUR", event: "Harmonized Index of Consumer Prices", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 10, minuteUtc: 0, dayOffset: 0, dst: "eu", releaseDateVerified: false },
+  { seriesId: "LRHUTTTTEZM156S", currency: "EUR", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 10, minuteUtc: 0, dayOffset: 0, dst: "eu", releaseDateVerified: false },
   // GBP (ONS publishes 07:00 local)
-  { seriesId: "GBRCPIALLMINMEI", currency: "GBP", event: "Consumer Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 7, minuteUtc: 0, dayOffset: 0, dst: "uk" },
-  { seriesId: "LRHUTTTTGBM156S", currency: "GBP", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 7, minuteUtc: 0, dayOffset: 0, dst: "uk" },
+  { seriesId: "GBRCPIALLMINMEI", currency: "GBP", event: "Consumer Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 7, minuteUtc: 0, dayOffset: 0, dst: "uk", releaseDateVerified: false },
+  { seriesId: "LRHUTTTTGBM156S", currency: "GBP", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 7, minuteUtc: 0, dayOffset: 0, dst: "uk", releaseDateVerified: false },
   // JPY (08:30 JST on release day = 23:30 UTC previous day)
-  { seriesId: "CPALCY01JPM661N", currency: "JPY", event: "Consumer Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 23, minuteUtc: 30, dayOffset: -1, dst: "none" },
-  { seriesId: "LRHUTTTTJPM156S", currency: "JPY", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 23, minuteUtc: 30, dayOffset: -1, dst: "none" },
+  { seriesId: "CPALCY01JPM661N", currency: "JPY", event: "Consumer Price Index", transform: "index-mom-pct", window: 12, decimals: 2, importance: "high", hourUtc: 23, minuteUtc: 30, dayOffset: -1, dst: "none", releaseDateVerified: false },
+  { seriesId: "LRHUTTTTJPM156S", currency: "JPY", event: "Unemployment Rate", transform: "level", window: 12, decimals: 1, importance: "high", hourUtc: 23, minuteUtc: 30, dayOffset: -1, dst: "none", releaseDateVerified: false },
 ];
 
 // ─── Release instant (FRED release date + usual local time, DST-aware) ──────
@@ -138,6 +149,31 @@ function meanAbs(xs: number[]): number {
   return xs.reduce((s, x) => s + x, 0) / xs.length;
 }
 
+/**
+ * Rolling-mean forecasts for a print series. Pure. The forecast for print i
+ * is the mean of the `window` prints STRICTLY BEFORE i — the current print
+ * never enters its own forecast (the no-look-ahead rule, covered by a flip
+ * test in scripts/check-quant-macro-v2.ts). Prints with fewer than `window`
+ * priors are omitted.
+ */
+export function rollingMeanForecasts(
+  prints: ProxyPrint[],
+  window: number
+): Array<{ print: ProxyPrint; forecast: number }> {
+  const out: Array<{ print: ProxyPrint; forecast: number }> = [];
+  if (!(window >= 1)) return out;
+  for (let i = window; i < prints.length; i++) {
+    const past = prints.slice(i - window, i).map((p) => p.value);
+    out.push({ print: prints[i]!, forecast: meanAbs(past) });
+  }
+  return out;
+}
+
+/** Source tag written for rows from release-date-verified series. */
+export const PROXY_SOURCE_VERIFIED = "fred-proxy";
+/** Source tag for unverified-date series (excluded from measurement). */
+export const PROXY_SOURCE_UNVERIFIED = "fred-proxy-unverified";
+
 // ─── Sync ─────────────────────────────────────────────────────────────────────
 
 export interface ProxySeriesResult {
@@ -149,6 +185,8 @@ export interface ProxySeriesResult {
   created: number;
   updated: number;
   skippedConsensus: number;
+  /** 1 when the series was skipped for an unverified release date. */
+  skippedUnverifiedDate: number;
   errors: number;
 }
 
@@ -157,6 +195,7 @@ export interface FredProxySyncResult {
   created: number;
   updated: number;
   skippedConsensus: number;
+  skippedUnverifiedDate: number;
   errors: number;
 }
 
@@ -166,19 +205,39 @@ export interface FredProxySyncResult {
  * Idempotent; never overwrites a consensus row. Never throws per-series.
  */
 export async function syncFredProxyEvents(
-  opts: { observationStart?: string; seriesIds?: string[] } = {}
+  opts: {
+    observationStart?: string;
+    seriesIds?: string[];
+    /** Also sync series whose FRED release date is unverified (tagged
+     *  "fred-proxy-unverified" and excluded from measurement). Default false. */
+    includeUnverifiedDates?: boolean;
+  } = {}
 ): Promise<FredProxySyncResult> {
   const observationStart = opts.observationStart ?? "2010-01-01";
   const defs = opts.seriesIds
     ? PROXY_SERIES.filter((d) => opts.seriesIds!.includes(d.seriesId))
     : PROXY_SERIES;
-  const result: FredProxySyncResult = { series: [], created: 0, updated: 0, skippedConsensus: 0, errors: 0 };
+  const result: FredProxySyncResult = {
+    series: [], created: 0, updated: 0, skippedConsensus: 0, skippedUnverifiedDate: 0, errors: 0,
+  };
 
   for (const def of defs) {
     const sr: ProxySeriesResult = {
       seriesId: def.seriesId, currency: def.currency, event: def.event,
-      fetched: 0, prints: 0, created: 0, updated: 0, skippedConsensus: 0, errors: 0,
+      fetched: 0, prints: 0, created: 0, updated: 0, skippedConsensus: 0,
+      skippedUnverifiedDate: 0, errors: 0,
     };
+    if (!def.releaseDateVerified && !opts.includeUnverifiedDates) {
+      sr.skippedUnverifiedDate = 1;
+      console.warn(
+        `  [FRED-PROXY] ${def.seriesId} skipped: release date unverified (OECD load date). ` +
+        `Pass includeUnverifiedDates to tag rows "fred-proxy-unverified" instead.`
+      );
+      result.series.push(sr);
+      result.skippedUnverifiedDate += sr.skippedUnverifiedDate;
+      continue;
+    }
+    const sourceTag = def.releaseDateVerified ? PROXY_SOURCE_VERIFIED : PROXY_SOURCE_UNVERIFIED;
     try {
       const points = await fetchFredFirstReleaseSeries(def.seriesId, { observationStart });
       sr.fetched = points.length;
@@ -186,12 +245,9 @@ export async function syncFredProxyEvents(
       sr.prints = prints.length;
       const eventCode = eventCodeFor(def.currency, def.event);
 
-      // Rolling-mean expectation from PAST prints only — the current print is
-      // pushed onto pastValues only after its own forecast is written.
-      const pastValues: number[] = [];
-      for (const print of prints) {
-        if (pastValues.length >= def.window) {
-          const forecast = meanAbs(pastValues.slice(-def.window));
+      // Rolling-mean expectation from PAST prints only (pure helper; the
+      // current print never enters its own forecast).
+      for (const { print, forecast } of rollingMeanForecasts(prints, def.window)) {
           const releaseTsUtc = proxyReleaseInstantUtc(def, print.releaseDate);
           const forecastStr = forecast.toFixed(def.decimals);
           const actualStr = print.value.toFixed(def.decimals);
@@ -216,7 +272,7 @@ export async function syncFredProxyEvents(
                   forecastLast: forecastStr,
                   actual: actualStr,
                   surpriseKind: "proxy",
-                  source: "fred-proxy",
+                  source: sourceTag,
                   importance: def.importance,
                   lastSeenAt: new Date(),
                 },
@@ -234,7 +290,7 @@ export async function syncFredProxyEvents(
                   forecastLast: forecastStr,
                   actual: actualStr,
                   surpriseKind: "proxy",
-                  source: "fred-proxy",
+                  source: sourceTag,
                 },
               });
               sr.created++;
@@ -245,8 +301,6 @@ export async function syncFredProxyEvents(
               `  [FRED-PROXY] ${def.seriesId} ${print.releaseDate} write failed: ${e instanceof Error ? e.message : String(e)}`
             );
           }
-        }
-        pastValues.push(print.value);
       }
     } catch (e: unknown) {
       sr.errors++;

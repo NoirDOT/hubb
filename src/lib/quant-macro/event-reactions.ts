@@ -118,6 +118,11 @@ export async function computeEventReactions(
         actual: { not: null },
         forecastLast: { not: null },
         surpriseKind,
+        // Proxy rows whose FRED release date is unverified (OECD load dates)
+        // must never be measured: the reaction instant would be wrong.
+        ...(surpriseKind === "proxy"
+          ? { NOT: { source: "fred-proxy-unverified" } }
+          : {}),
         releaseTsUtc: { gte: from, lte: now },
       },
       orderBy: { releaseTsUtc: "asc" },

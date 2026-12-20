@@ -221,6 +221,7 @@ export async function runMacroLayerJob(
             created: fredProxy.created,
             updated: fredProxy.updated,
             skippedConsensus: fredProxy.skippedConsensus,
+            skippedUnverifiedDate: fredProxy.skippedUnverifiedDate,
             errors: fredProxy.errors,
           }
         : "skipped (not Saturday)",

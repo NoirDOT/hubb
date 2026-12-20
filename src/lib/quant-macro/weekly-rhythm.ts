@@ -277,6 +277,14 @@ export async function sendFridayScorecard(now: Date = new Date()): Promise<boole
       );
     }
   }
+  // Did your own trades do worse under a stand-aside gate? (context, not a verdict)
+  try {
+    const { getGateTradeScoreReport, formatGateTradeLines } = await import("./gate-trade-score");
+    const gateTrade = await getGateTradeScoreReport();
+    lines.push(...formatGateTradeLines(gateTrade));
+  } catch {
+    // Report is best-effort; never block the scorecard on it.
+  }
   lines.push("Review: 10 minutes. Note any call that ignored a rule.");
   return sendOnce(`rhythm:friday:${fmtDay(now)}`, "Friday macro scorecard", lines.join("\n"), byQuarter);
 }

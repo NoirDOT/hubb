@@ -25,9 +25,13 @@ async function run(req: Request) {
   const startedAt = new Date();
   try {
     const now = Date.now();
-    const [latestRun, snapshot] = await Promise.all([
-      db.qmMacroRun.findFirst({ where: { pipeline: "macro" }, orderBy: { startedAt: "desc" } }).catch(() => null),
+    const [latestRun, snapshot, latestLayerRun, latestGuidedRun] = await Promise.all([
+      // NOTE: the refresh cron records pipeline "refresh-macro" (see lib/cron-runs.ts).
+      // Querying "macro" here previously matched nothing and reported a phantom stale pipeline every day.
+      db.qmMacroRun.findFirst({ where: { pipeline: "refresh-macro" }, orderBy: { startedAt: "desc" } }).catch(() => null),
       db.qmMacroSnapshot.findUnique({ where: { id: "current" } }).catch(() => null),
+      db.qmMacroRun.findFirst({ where: { pipeline: "macro-layer" }, orderBy: { startedAt: "desc" } }).catch(() => null),
+      db.qmMacroRun.findFirst({ where: { pipeline: "guided-brief" }, orderBy: { startedAt: "desc" } }).catch(() => null),
     ]);
 
     const problems: string[] = [];
@@ -37,6 +41,27 @@ async function run(req: Request) {
       problems.push(`latest macro run FAILED ${Math.round(runAgeMs / 3600000)}h ago: ${latestRun.error ?? "unknown error"}`);
     } else if (runAgeMs != null && runAgeMs > STALE_MS) {
       problems.push(`latest macro run finished ${Math.round(runAgeMs / 3600000)}h ago (status ${latestRun.status}) — stale beyond 36h`);
+    }
+
+    // Dead-man checks: the sub-daily macro-layer jobs (GitHub Actions, every
+    // 15-30 min) and the daily guided brief must keep writing run rows.
+    // GitHub Actions can skip runs silently, which is how actuals were lost
+    // before — if nobody has written a run row recently, say so loudly.
+    const layerAgeMs = latestLayerRun
+      ? now - new Date(latestLayerRun.finishedAt ?? latestLayerRun.startedAt).getTime()
+      : null;
+    if (!latestLayerRun) {
+      problems.push("no macro-layer run on record (15m/30m/daily/weekly jobs may not be running — check GitHub Actions + CRON_SECRET)");
+    } else if (layerAgeMs != null && layerAgeMs > 3 * 60 * 60 * 1000) {
+      problems.push(`latest macro-layer run finished ${Math.round(layerAgeMs / 3600000)}h ago — sub-daily jobs look stalled (check GitHub Actions)`);
+    }
+    const guidedAgeMs = latestGuidedRun
+      ? now - new Date(latestGuidedRun.finishedAt ?? latestGuidedRun.startedAt).getTime()
+      : null;
+    if (!latestGuidedRun) {
+      problems.push("no guided-brief run on record (daily 06:30 UTC cron may not be running)");
+    } else if (guidedAgeMs != null && guidedAgeMs > STALE_MS) {
+      problems.push(`latest guided brief finished ${Math.round(guidedAgeMs / 3600000)}h ago — daily brief looks stalled`);
     }
 
     const snapAgeMs = snapshot ? now - new Date(snapshot.generatedAt).getTime() : null;
@@ -62,6 +87,8 @@ async function run(req: Request) {
       problems,
       latestRun: latestRun ? { status: latestRun.status, pipeline: latestRun.pipeline, startedAt: latestRun.startedAt, finishedAt: latestRun.finishedAt, ageHours: runAgeMs != null ? Math.round(runAgeMs / 360000) / 10 : null } : null,
       snapshotAgeHours: snapAgeMs != null ? Math.round(snapAgeMs / 360000) / 10 : null,
+      macroLayerAgeHours: layerAgeMs != null ? Math.round(layerAgeMs / 360000) / 10 : null,
+      guidedBriefAgeHours: guidedAgeMs != null ? Math.round(guidedAgeMs / 360000) / 10 : null,
       sent,
     });
   } catch (e: unknown) {
