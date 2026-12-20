@@ -94,6 +94,23 @@ interface AllReactionsPayload {
   error?: string;
 }
 
+interface AnaloguesPayload {
+  current: {
+    atMs: number;
+    regimeLabel: string | null;
+    features: { vix: number | null; spxChg: number | null; hyOas: number | null; pRiskOff: number | null };
+  } | null;
+  analogues: Array<{
+    atMs: number;
+    regimeLabel: string | null;
+    distance: number;
+    features: { vix: number | null; spxChg: number | null; hyOas: number | null; pRiskOff: number | null };
+    forward: Record<string, { d5: number | null; d10: number | null }>;
+  }>;
+  medians: Record<string, { d5: number | null; d10: number | null }>;
+  note: string;
+}
+
 const decisionClass: Record<string, string> = {
   TRADE: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400",
   REDUCE_SIZE: "border-amber-500/60 text-amber-600 dark:text-amber-400",
@@ -217,6 +234,7 @@ function bucketLabel(kind: GateJson["surprise_kind"]): { label: string; detail: 
 export function AdvisorPage() {
   const [data, setData] = useState<AdvisorPayload | null>(null);
   const [allReactions, setAllReactions] = useState<AllReactionsPayload | null>(null);
+  const [analogues, setAnalogues] = useState<AnaloguesPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stateCcy, setStateCcy] = useState("USD");
@@ -239,6 +257,12 @@ export function AdvisorPage() {
         if (ares.ok) setAllReactions((await ares.json()) as AllReactionsPayload);
       } catch {
         setAllReactions(null);
+      }
+      try {
+        const gres = await fetch("/api/quant-macro/analogues", { cache: "no-store" });
+        if (gres.ok) setAnalogues((await gres.json()) as AnaloguesPayload);
+      } catch {
+        setAnalogues(null);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load advisor data");
@@ -570,6 +594,59 @@ export function AdvisorPage() {
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      {/* Analogues: similar past setups */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Similar past setups</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          The stored snapshots most similar to today (VIX, S&amp;P momentum, credit spreads, risk-off odds) —
+          and what each pair actually did in the 5 and 10 trading days after them.
+        </p>
+        {!analogues || analogues.analogues.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {analogues?.note ?? "Analogues unavailable."}
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Typical outcome across these {analogues.analogues.length} setups —{" "}
+              {Object.entries(analogues.medians)
+                .map(([pair, m]) => `${pair}: ${fmtPct(m.d5)} in 5 days, ${fmtPct(m.d10)} in 10`)
+                .join(" · ")}
+            </p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3">Date</th>
+                    <th className="py-1 pr-3">Regime then</th>
+                    <th className="py-1 pr-3">Similarity</th>
+                    <th className="py-1 pr-3">EURUSD · 5d / 10d</th>
+                    <th className="py-1 pr-3">GBPUSD · 5d / 10d</th>
+                    <th className="py-1 pr-3">AUDCHF · 5d / 10d</th>
+                    <th className="py-1">JP225 · 5d / 10d</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analogues.analogues.map((a) => (
+                    <tr key={a.atMs} className="border-t">
+                      <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(a.atMs).toISOString().slice(0, 10)}</td>
+                      <td className="py-1.5 pr-3 capitalize">{a.regimeLabel ?? "—"}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{a.distance.toFixed(2)}</td>
+                      {(["EURUSD", "GBPUSD", "AUDCHF", "JP225"] as const).map((pair) => (
+                        <td key={pair} className="py-1.5 pr-3 tabular-nums">
+                          {fmtPct(a.forward[pair]?.d5)} / {fmtPct(a.forward[pair]?.d10)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">{analogues.note}</p>
+          </>
         )}
       </section>
 

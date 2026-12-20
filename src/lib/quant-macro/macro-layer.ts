@@ -32,6 +32,7 @@ import { sendAlert, alertAlreadySent } from "./alert-delivery";
 import { getMacroSnapshot } from "./persist";
 import { refreshEventReactions, REACTION_PAIRS } from "./event-reactions";
 import { syncFredProxyEvents } from "./fred-proxy-backfill";
+import { fetchSecondaryCalendar, compareCalendars } from "./calendar-secondary";
 import { backfillDirectionStates } from "./direction-state-backfill";
 
 export type MacroLayerJob = "30m" | "15m" | "daily" | "weekly";
@@ -130,9 +131,44 @@ export async function runMacroLayerJob(
   }
 
   if (job === "15m") {
-    const calendar = await fetchCalendar();
+    let calendar = await fetchCalendar();
     for (const ev of calendar) {
       await upsertMacroEvent(ev, now, "live");
+    }
+    // Secondary source cross-check (mirror host): if the primary feed came
+    // back empty, capture from the mirror so actuals aren't lost; either
+    // way, alert when the two disagree or one side goes quiet.
+    let secondaryCheck: ReturnType<typeof compareCalendars> | null = null;
+    let secondaryFallbackUsed = false;
+    try {
+      const secondary = await fetchSecondaryCalendar();
+      secondaryCheck = compareCalendars(calendar, secondary);
+      if (calendar.length === 0 && secondary.length > 0) {
+        for (const ev of secondary) {
+          await upsertMacroEvent(ev, now, "live-secondary");
+        }
+        calendar = secondary;
+        secondaryFallbackUsed = true;
+      }
+      const disagreements = secondaryCheck.forecastDisagreements.length;
+      const secondarySilent = secondary.length === 0 && calendar.length > 10;
+      if (disagreements >= 3 || secondarySilent) {
+        await sendAlert({
+          kind: "calendar-secondary",
+          title: "Calendar feeds disagree",
+          message:
+            `Primary events: ${secondaryCheck.primaryCount}, mirror: ${secondaryCheck.secondaryCount}, matched: ${secondaryCheck.matched}.\n` +
+            (secondarySilent
+              ? "Mirror returned nothing while primary has events — mirror may be down.\n"
+              : "") +
+            (disagreements > 0
+              ? `Forecast disagreements (${disagreements}):\n${secondaryCheck.forecastDisagreements.slice(0, 5).join("\n")}`
+              : "No forecast disagreements."),
+          ref: { comparison: secondaryCheck },
+        }).catch(() => null);
+      }
+    } catch {
+      secondaryCheck = null;
     }
     // Tier-1 event window check: T-3h .. T+6h.
     const eventDayWindow = calendar.some((ev) => {
@@ -157,6 +193,16 @@ export async function runMacroLayerJob(
     return {
       job,
       calendarEvents: calendar.length,
+      secondaryCheck: secondaryCheck
+        ? {
+            secondaryCount: secondaryCheck.secondaryCount,
+            matched: secondaryCheck.matched,
+            forecastDisagreements: secondaryCheck.forecastDisagreements.length,
+            missingInSecondary: secondaryCheck.missingInSecondary.length,
+            missingInPrimary: secondaryCheck.missingInPrimary.length,
+            fallbackUsed: secondaryFallbackUsed,
+          }
+        : "unavailable",
       tier1EventWindow: eventDayWindow,
       states,
       rhythm,

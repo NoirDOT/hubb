@@ -69,6 +69,9 @@ import {
 } from "../src/lib/quant-macro/fred-proxy-backfill";
 import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-macro/gate-trade-score";
 import { isWeekendMarketClosed, liquidityFlags } from "../src/lib/quant-macro/liquidity-calendar";
+import { featureDistance, rankAnalogues, forwardReturns, median, type AnalogueFeatures } from "../src/lib/quant-macro/analogues";
+import { compareCalendars } from "../src/lib/quant-macro/calendar-secondary";
+import { buildGateExport } from "../src/lib/quant-macro/gate-export";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -510,6 +513,37 @@ async function main() {
   check("pair: missing USD leg -> EURUSD omitted, never guessed", missingLeg.EURUSD === undefined && Object.keys(missingLeg).length === 0, JSON.stringify(missingLeg));
   const gatePair = buildGateJson({ events: [], now: new Date("2026-12-21T12:00:00Z"), directionStates: { EUR: st("EUR", "dovish"), USD: st("USD", "hawkish") } });
   check("pair: gate JSON carries pair_direction (quote lean)", gatePair.pair_direction.EURUSD?.lean === "quote", JSON.stringify(gatePair.pair_direction));
+
+  // 24. Analogues, secondary calendar, MT5 gate export.
+  const fA: AnalogueFeatures = { vix: 20, spxChg: 1, hyOas: 3, pRiskOff: 0.4 };
+  check("analogues: identical features -> distance 0", featureDistance(fA, { ...fA }) === 0);
+  check("analogues: fewer than 2 shared features -> null", featureDistance(fA, { vix: 21, spxChg: null, hyOas: null, pRiskOff: null }) === null);
+  check("analogues: bigger VIX gap -> bigger distance", (featureDistance(fA, { ...fA, vix: 40 }) ?? 99) > (featureDistance(fA, { ...fA, vix: 22 }) ?? -1));
+  const now24 = Date.parse("2026-12-20T00:00:00Z");
+  const ranked = rankAnalogues(fA, now24, [
+    { atMs: now24 - 5 * 86400000, regimeLabel: "recent", features: { ...fA } },
+    { atMs: now24 - 200 * 86400000, regimeLabel: "far-but-similar", features: { ...fA, vix: 21 } },
+    { atMs: now24 - 400 * 86400000, regimeLabel: "old-and-different", features: { vix: 35, spxChg: -3, hyOas: 6, pRiskOff: 0.9 } },
+  ]);
+  check("analogues: recent excluded, similar ranked first", ranked.length === 2 && ranked[0]!.regimeLabel === "far-but-similar", JSON.stringify(ranked.map((r) => r.regimeLabel)));
+  const bars24 = Array.from({ length: 15 }, (_, i) => ({ tsMs: now24 + i * 86400000, close: 100 + i }));
+  const fr = forwardReturns(bars24, now24);
+  check("analogues: +5d/+10d forward returns from real bars", fr.d5 === 5 && fr.d10 === 10, JSON.stringify(fr));
+  check("analogues: median of even count averages middle two", median([1, 3]) === 2 && median([5]) === 5 && median([null, null]) === null);
+
+  const calEv = (over: Record<string, string>) => ({ currency: "USD", event: "Consumer Price Index", importance: "high", date: "2026-12-16", time: "13:30", release_ts_utc: "2026-12-16T13:30:00.000Z", forecast: "0.3%", previous: "", actual: "", ...over }) as never;
+  const cmp = compareCalendars(
+    [calEv({}), calEv({ event: "Only Primary", forecast: "1" })],
+    [calEv({ forecast: "0.4%" }), calEv({ event: "Only Secondary", forecast: "2" })]
+  );
+  check("secondary: matched + disagreement detected", cmp.matched === 1 && cmp.forecastDisagreements.length === 1, JSON.stringify(cmp));
+  check("secondary: one-sided high events listed both ways", cmp.missingInSecondary[0]?.includes("Only Primary") === true && cmp.missingInPrimary[0]?.includes("Only Secondary") === true, JSON.stringify(cmp));
+  check("secondary: identical calendars agree fully", compareCalendars([calEv({})], [calEv({})]).forecastDisagreements.length === 0);
+
+  const gateForExport = buildGateJson({ events: [cpiEvent], now: new Date(rel.getTime() - 5 * 60000) });
+  const exp24 = buildGateExport(gateForExport);
+  check("gate-export: windows carry epoch ms matching ISO", exp24.event_risk_windows_utc[0]?.start_ms === rel.getTime() && exp24.event_risk_windows_utc[0]?.end_ms === rel.getTime() + 15 * 60000, JSON.stringify(exp24.event_risk_windows_utc[0]));
+  check("gate-export: decisions + market_closed + surprise_kind preserved", exp24.decisions.USD === "STAND_ASIDE" && exp24.market_closed === false && exp24.surprise_kind === "none" && exp24.version === 2);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

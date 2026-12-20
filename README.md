@@ -58,6 +58,13 @@ Live site: `https://quanthub-orcin.vercel.app` · Repo: `NoirDOT/hubb`
   situation tracker, release-cluster/scoring machinery. Every call is logged
   (`QmEventCall`) and scored later (Brier), including how your own trades did
   under each gate state (`scripts/gate-vs-trades.ts`).
+- **Analogues panel** — the stored snapshots most similar to today (VIX, S&P
+  momentum, credit, risk-off odds) with the actual +5d/+10d moves that followed
+  them, measured from stored bars. Base rates before major events.
+- **Pair leans** — each tracked pair's lean derived from its two currencies'
+  direction states, with split/aligned flags (in the gate JSON for EAs).
+- **MT5 gate export** — an hourly workflow commits `gate-export.json` (stable
+  shape with epoch-ms windows) for EAs to read from the repo's raw URL.
 - **Terminal pages** — regime & sentiment, currency strength, COT positioning,
   intermarket, newsfeed, economic calendar/data, central banks, pair analysis,
   feature backtests, fractal investment, AI briefing, on-chain, sentiment.
@@ -108,7 +115,10 @@ Two schedulers, both calling the same cron routes with `CRON_SECRET`:
   (headlines/triggers), every 15 min Mon–Fri 09–22 UTC (calendar actuals,
   notes, scoring), daily 06:10 (bars, reactions, backfills), Saturday 20:10
   (calendar sweep before the weekly feed rolls over + FRED proxy sync),
-  Monday 06:20 (regime v2).
+  Monday 06:20 (regime v2). The 15m job also cross-checks the calendar
+  against a mirror feed and captures actuals from it if the primary fails.
+- **GitHub Actions — gate export** (`.github/workflows/gate-export.yml`):
+  hourly, commits `gate-export.json` for MT5 EAs.
 
 > ⚠️ `CRON_SECRET` must be **identical** in Vercel env vars and in the GitHub
 > repo secret (`Settings → Secrets and variables → Actions`) — a mismatch

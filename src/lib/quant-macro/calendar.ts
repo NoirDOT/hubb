@@ -16,7 +16,7 @@ import type { CalendarEvent } from "./types";
 const FF_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
 const FETCH_TIMEOUT_MS = 20000;
 
-function getWeekBounds(): { start: string; end: string; weekdays: Set<string> } {
+export function getWeekBounds(): { start: string; end: string; weekdays: Set<string> } {
   // Week window built from UTC instants: Sunday 00:00 UTC to the next Sunday
   // 00:00 UTC. The previous Monday-to-Friday UTC date filter dropped early
   // Monday Asia-Pacific releases (Sydney 00:30 AEDT and Wellington 08:45 NZDT
@@ -42,7 +42,7 @@ function getWeekBounds(): { start: string; end: string; weekdays: Set<string> } 
   };
 }
 
-function parseTime(rawTime: string): { time: string; tsUtc: string | null } {
+export function parseTime(rawTime: string): { time: string; tsUtc: string | null } {
   // rawTime looks like "2025-08-01T08:30:00-04:00" or "...Z" — the FF feed
   // carries its own UTC offset, so the instant itself is unambiguous. Render
   // HH:MM in UTC (never server-local) and keep the exact instant for ts_utc.
