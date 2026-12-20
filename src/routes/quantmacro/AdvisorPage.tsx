@@ -350,7 +350,7 @@ export function AdvisorPage() {
   ).sort();
 
   return (
-    <div className="space-y-6 font-sans">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -757,7 +757,7 @@ export function AdvisorPage() {
                   <span className="text-[11px] text-muted-foreground">{fmtUtc(a.createdAt)}</span>
                 </div>
                 <div className="mt-1 text-[11px] text-muted-foreground">{prettyAlertKind(a.kind)}</div>
-                <pre className="mt-2 whitespace-pre-wrap font-sans text-xs">{a.message}</pre>
+                <pre className="mt-2 whitespace-pre-wrap text-xs [font-family:inherit]">{a.message}</pre>
               </li>
             ))}
           </ul>
