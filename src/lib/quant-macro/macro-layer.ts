@@ -5,7 +5,11 @@
 //   "30m"   headlines, headline reactions, triggers, situations (every 30 min)
 //   "15m"   calendar refresh on event days (T-3h..T+6h), advisor notes,
 //           Monday brief / daily digest / Friday scorecard, call log + scoring
-//   "daily" rate path, daily bars, large revisions, gap check
+//   "daily" rate path, bars (1d + reaction-pair 1h), large revisions,
+//           measured reactions for BOTH surprise kinds (consensus, then
+//           proxy — never mixed), direction-state backfill; on Saturdays a
+//           calendar sweep before the weekly feed rolls over plus the FRED
+//           proxy sync, gap check
 //   "weekly" regime v2 refit snapshot
 //
 // Wired to GitHub Actions (.github/workflows/macro-layer.yml) with CRON_SECRET.
@@ -26,7 +30,9 @@ import { recordEventCalls, scoreEventCalls, gradeAlerts } from "./grading";
 import { classifyEvent, applyReleasesToDirectionStates } from "./direction-state";
 import { sendAlert, alertAlreadySent } from "./alert-delivery";
 import { getMacroSnapshot } from "./persist";
-import { refreshEventReactions } from "./event-reactions";
+import { refreshEventReactions, REACTION_PAIRS } from "./event-reactions";
+import { syncFredProxyEvents } from "./fred-proxy-backfill";
+import { backfillDirectionStates } from "./direction-state-backfill";
 
 export type MacroLayerJob = "30m" | "15m" | "daily" | "weekly";
 
@@ -163,12 +169,66 @@ export async function runMacroLayerJob(
   if (job === "daily") {
     const ratePath = await syncRatePath();
     const bars = await syncPriceBars({ intervals: ["1d"] });
+    // 1h bars for the four reaction pairs only: they feed the whipsaw
+    // measure. The full 1h/15m sync stays out of the daily job (the 15m
+    // job and manual runs cover it) to keep this job inside its timeout.
+    const bars1h = await syncPriceBars({
+      symbols: REACTION_PAIRS.map((p) => p.symbol),
+      intervals: ["1h"],
+    });
     const revisions = await checkLargeRevisions();
+
+    // Saturday sweep: re-fetch the weekly calendar and upsert before the
+    // feed rolls over to the next week, so Friday actuals are captured even
+    // if a weekday 15m run was skipped. The workflow also calls "daily"
+    // again on Saturday evening as a second chance.
+    let saturdaySweep: { ran: false } | { ran: true; events: number } = { ran: false };
+    if (now.getUTCDay() === 6) {
+      const calendar = await fetchCalendar();
+      for (const ev of calendar) {
+        await upsertMacroEvent(ev, now, "saturday-sweep");
+      }
+      saturdaySweep = { ran: true, events: calendar.length };
+    }
+
+    // FRED proxy sync (Saturdays only): refreshes the rolling-mean prints so
+    // US actuals never depend solely on the calendar feed surviving the week.
+    let fredProxy: Awaited<ReturnType<typeof syncFredProxyEvents>> | null = null;
+    if (now.getUTCDay() === 6) {
+      fredProxy = await syncFredProxyEvents();
+    }
+
     // Measure each event x pair from the stored bars, then store the tier and
-    // the +1d / +5d drift the gate and the advisor read.
-    const reactions = await refreshEventReactions(now);
+    // the +1d / +5d drift the gate and the advisor read. The two surprise
+    // kinds are measured in separate passes and never pooled.
+    const reactionsConsensus = await refreshEventReactions(now, "consensus");
+    const reactionsProxy = await refreshEventReactions(now, "proxy");
+
+    // Replay any stored prints not yet reflected in the direction states
+    // (incremental: only releases after each currency's latest state).
+    const directionStates = await backfillDirectionStates({ now });
+
     const gaps = await checkDataGaps(now);
-    return { job, ratePath, bars, revisions, reactions, gaps };
+    return {
+      job,
+      ratePath,
+      bars,
+      bars1h,
+      revisions,
+      saturdaySweep,
+      fredProxy: fredProxy
+        ? {
+            created: fredProxy.created,
+            updated: fredProxy.updated,
+            skippedConsensus: fredProxy.skippedConsensus,
+            errors: fredProxy.errors,
+          }
+        : "skipped (not Saturday)",
+      reactionsConsensus,
+      reactionsProxy,
+      directionStates,
+      gaps,
+    };
   }
 
   // weekly

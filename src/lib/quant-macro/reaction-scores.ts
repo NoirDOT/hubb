@@ -11,6 +11,8 @@ export type ReactionTier = "direction_setter" | "day_shifter" | "noise";
 export interface EventReactionRow {
   pair: string;
   eventCode: string;
+  /** Which surprise bucket measured this row. Optional for legacy callers. */
+  surpriseKind?: "consensus" | "proxy" | string;
   family: string;
   tier: ReactionTier;
   n: number;

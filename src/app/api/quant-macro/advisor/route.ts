@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { getMacroSnapshot } from "@/lib/quant-macro/persist";
 import { getAllDirectionStates } from "@/lib/quant-macro/direction-state";
 import { buildGateJson } from "@/lib/quant-macro/gate";
-import { getEventReactionMap } from "@/lib/quant-macro/event-reactions";
+import { getPreferredEventReactionMap } from "@/lib/quant-macro/event-reactions";
 import { getLatestRegimeV2, isRegimeV2Fresh, regimeV2Label } from "@/lib/quant-macro/regime-v2";
 
 export const dynamic = "force-dynamic";
@@ -19,9 +19,10 @@ export async function GET() {
     const states = await getAllDirectionStates();
     const latestV2 = await getLatestRegimeV2();
     const v2 = latestV2 && isRegimeV2Fresh(latestV2) ? latestV2 : null;
-    const eventReactions = await getEventReactionMap();
+    const { map: eventReactions, surpriseKind } = await getPreferredEventReactionMap();
     const gate = buildGateJson({
       eventReactions,
+      surpriseKind,
       events: snap?.calendar ?? [],
       directionStates: states,
       regime: v2

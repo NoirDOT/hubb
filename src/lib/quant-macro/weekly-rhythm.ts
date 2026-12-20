@@ -9,7 +9,7 @@ import { getMacroSnapshot } from "./persist";
 import { getAllDirectionStates } from "./direction-state";
 import { buildGateJson } from "./gate";
 import { buildEventNote } from "./advisor-note";
-import { getEventReactionMap } from "./event-reactions";
+import { getPreferredEventReactionMap } from "./event-reactions";
 import { measuredForCurrencyEvent } from "./reaction-scores";
 import { sendAlert, logAlert, alertAlreadySent } from "./alert-delivery";
 import { getPropConfig } from "./prop-config";
@@ -108,7 +108,7 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
 
   const states = await getAllDirectionStates();
   const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
-  const eventReactions = await getEventReactionMap();
+  const { map: eventReactions, surpriseKind } = await getPreferredEventReactionMap();
   const gate = buildGateJson({
     events,
     now,
@@ -116,6 +116,7 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
     bias: "neutral",
     directionStates: states,
     eventReactions,
+    surpriseKind,
   });
   const prop = getPropConfig();
 
@@ -177,11 +178,14 @@ export async function sendMondayBrief(now: Date = new Date()): Promise<boolean> 
   );
   const states = await getAllDirectionStates();
   const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
+  const { map: eventReactions, surpriseKind } = await getPreferredEventReactionMap();
   const gate = buildGateJson({
     events: payload?.calendar ?? [],
     now,
     regime: regimeLabel,
     directionStates: states,
+    eventReactions,
+    surpriseKind,
   });
   const lines: string[] = [`MACRO WEEK — ${fmtDay(now)}`];
   lines.push(`Regime: ${regimeLabel}.`);
@@ -216,11 +220,14 @@ export async function sendDailyDigest(now: Date = new Date()): Promise<boolean> 
   const events = payload?.calendar ?? [];
   const states = await getAllDirectionStates();
   const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
+  const { map: eventReactions, surpriseKind } = await getPreferredEventReactionMap();
   const gate = buildGateJson({
     events,
     now,
     regime: regimeLabel,
     directionStates: states,
+    eventReactions,
+    surpriseKind,
   });
   const dayStart = new Date(now);
   dayStart.setUTCHours(0, 0, 0, 0);

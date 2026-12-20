@@ -44,6 +44,7 @@ interface GateJson {
   digest_state: string;
   prop_blackout_active: boolean;
   prop_blackout_minutes: number;
+  surprise_kind?: "consensus" | "proxy" | "none";
   direction_states: Record<string, { stance: string; evidence: string }>;
   pair_drift_scores?: Record<string, PairDriftScore>;
 }
@@ -59,6 +60,31 @@ interface AdvisorAlert {
 interface AdvisorPayload {
   gate: GateJson;
   alerts: AdvisorAlert[];
+}
+
+interface StoredReactionRow {
+  pair: string;
+  family: string;
+  tier: string;
+  n: number;
+  drift1dPct: number | null;
+  drift5dPct: number | null;
+  signConsistency: number | null;
+  whipsawRangePct: number | null;
+  confidence: string;
+  measuredAt: string;
+}
+
+interface StoredReactionGroup {
+  eventCode: string;
+  surpriseKind: string;
+  rows: StoredReactionRow[];
+}
+
+interface AllReactionsPayload {
+  groups: StoredReactionGroup[];
+  total: number;
+  error?: string;
 }
 
 const decisionClass: Record<string, string> = {
@@ -80,6 +106,7 @@ function fmtUtc(iso: string): string {
 
 export function AdvisorPage() {
   const [data, setData] = useState<AdvisorPayload | null>(null);
+  const [allReactions, setAllReactions] = useState<AllReactionsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stateCcy, setStateCcy] = useState("USD");
@@ -96,6 +123,13 @@ export function AdvisorPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as AdvisorPayload;
       setData(json);
+      // All stored reactions: nice-to-have, never blocks the gate view.
+      try {
+        const ares = await fetch("/api/quant-macro/all-reactions", { cache: "no-store" });
+        if (ares.ok) setAllReactions((await ares.json()) as AllReactionsPayload);
+      } catch {
+        setAllReactions(null);
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load advisor data");
     } finally {
@@ -208,6 +242,14 @@ export function AdvisorPage() {
         <div className="rounded-lg border p-3">
           <div className="text-xs uppercase text-muted-foreground">Gate time</div>
           <div className="mt-1 font-medium">{fmtUtc(gate.generated_at_utc)}</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            Reaction bucket:{" "}
+            {gate.surprise_kind === "consensus"
+              ? "consensus (logged forecasts)"
+              : gate.surprise_kind === "proxy"
+                ? "proxy (rolling-mean expectation — no consensus rows yet)"
+                : "none yet (keyword tiers only)"}
+          </div>
         </div>
       </div>
 
@@ -317,6 +359,73 @@ export function AdvisorPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      {/* All stored measured reactions (even outside the 24h window) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">All stored measured reactions</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Every row in the reaction store, grouped by event and surprise bucket.
+          Consensus and proxy are never pooled. The daily job refreshes these.
+        </p>
+        {!allReactions || allReactions.total === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No stored reactions yet. The daily job fills this table once logged
+            events have actuals and bars behind them.
+            {allReactions?.error ? (
+              <span className="text-red-600 dark:text-red-400"> ({allReactions.error})</span>
+            ) : null}
+          </p>
+        ) : (
+          <div className="mt-3 space-y-4">
+            {allReactions.groups.map((g) => (
+              <div key={`${g.eventCode}|${g.surpriseKind}`}>
+                <div className="text-xs font-medium">
+                  {g.eventCode}{" "}
+                  <span
+                    className={`ml-1 rounded border px-1 py-px text-[10px] ${
+                      g.surpriseKind === "proxy"
+                        ? "border-amber-500/60 text-amber-600 dark:text-amber-400"
+                        : "border-emerald-500/60 text-emerald-700 dark:text-emerald-400"
+                    }`}
+                  >
+                    {g.surpriseKind}
+                  </span>
+                </div>
+                <div className="mt-1 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="text-muted-foreground">
+                      <tr>
+                        <th className="py-1 pr-3">Pair</th>
+                        <th className="py-1 pr-3">Tier</th>
+                        <th className="py-1 pr-3">Drift +1d</th>
+                        <th className="py-1 pr-3">Drift +5d</th>
+                        <th className="py-1 pr-3">Sign consistency</th>
+                        <th className="py-1">n / Confidence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {g.rows.map((r) => (
+                        <tr key={`${g.eventCode}|${g.surpriseKind}|${r.pair}`} className="border-t">
+                          <td className="py-1 pr-3 font-medium">{r.pair}</td>
+                          <td className="py-1 pr-3">{r.tier}</td>
+                          <td className="py-1 pr-3">{fmtPct(r.drift1dPct)}</td>
+                          <td className="py-1 pr-3">{fmtPct(r.drift5dPct)}</td>
+                          <td className="py-1 pr-3">
+                            {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}%` : "—"}
+                          </td>
+                          <td className="py-1">
+                            {r.n} / {r.confidence}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>

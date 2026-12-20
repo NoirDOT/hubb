@@ -71,6 +71,13 @@ export interface GateJsonV2 {
   prop_blackout_minutes: number;
   correlated_usd_exposure: { usd_risk_pct: number; max_pct: number; overweight: boolean };
   cross_asset_confirmed: boolean | null;
+  /**
+   * Which surprise bucket the measured tiers/drift came from:
+   * "consensus" (logged forecasts), "proxy" (rolling-mean expectation),
+   * or "none" (no stored reaction rows — keyword tiers only). The two
+   * buckets are never mixed; the gate always states which one it used.
+   */
+  surprise_kind: "consensus" | "proxy" | "none";
   direction_states: Record<string, { stance: string; evidence: string }>;
   pair_drift_scores: Record<string, PairDriftScore>;
   liquidity: LiquidityFlags;
@@ -135,7 +142,23 @@ export function buildGateJson(args: {
   openPositions?: OpenPosition[];
   /** Measured reaction rows. When present, they set the tier, not the names. */
   eventReactions?: EventReactionMap | null;
+  /**
+   * Surprise bucket the eventReactions rows belong to. Pass the kind from
+   * getPreferredEventReactionMap(); when omitted it is derived from the
+   * rows (single kind) or "none" when there are no rows.
+   */
+  surpriseKind?: "consensus" | "proxy" | "none";
 }): GateJsonV2 {
+  const surpriseKind: GateJsonV2["surprise_kind"] = (() => {
+    if (args.surpriseKind) return args.surpriseKind;
+    const kinds = new Set<string>();
+    for (const list of Object.values(args.eventReactions ?? {})) {
+      for (const r of list) if (r.surpriseKind) kinds.add(r.surpriseKind);
+    }
+    if (kinds.size === 1) return [...kinds][0] as GateJsonV2["surprise_kind"];
+    if (kinds.size === 0 && Object.keys(args.eventReactions ?? {}).length > 0) return "consensus";
+    return "none";
+  })();
   const now = args.now ?? new Date();
   const nowMs = now.getTime();
   const prop = getPropConfig();
@@ -262,6 +285,7 @@ export function buildGateJson(args: {
     prop_blackout_minutes: prop.blackoutMinutes,
     correlated_usd_exposure: exposure,
     cross_asset_confirmed: args.crossAssetConfirmed ?? null,
+    surprise_kind: surpriseKind,
     direction_states: directionStates,
     pair_drift_scores: pairDriftScores(args.eventReactions, windowEvents),
     liquidity: liquidityFlags(now),

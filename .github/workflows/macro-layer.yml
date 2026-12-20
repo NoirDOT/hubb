@@ -11,7 +11,8 @@ on:
   schedule:
     - cron: "*/30 * * * *"        # headlines, reactions, triggers, situations
     - cron: "*/15 9-22 * * 1-5"   # event-day calendar + notes + call log
-    - cron: "10 6 * * *"          # daily: rate path, daily bars, revisions
+    - cron: "10 6 * * *"          # daily: rate path, bars, measured reactions (both kinds), direction-state backfill
+    - cron: "10 20 * * 6"         # Saturday evening: daily again — calendar sweep + FRED proxy sync before the feed rolls over (idempotent)
     - cron: "20 6 * * 1"          # weekly: regime v2 snapshot
   workflow_dispatch:
     inputs:
@@ -38,6 +39,7 @@ jobs:
               "*/30 * * * *") JOB="30m" ;;
               "*/15 9-22 * * 1-5") JOB="15m" ;;
               "10 6 * * *") JOB="daily" ;;
+              "10 20 * * 6") JOB="daily" ;;
               "20 6 * * 1") JOB="weekly" ;;
               *) JOB="30m" ;;
             esac

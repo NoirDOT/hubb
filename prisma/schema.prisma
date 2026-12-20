@@ -694,9 +694,10 @@ model QmEventReaction {
   signConsistency Float?
   whipsawRangePct Float?
   confidence      String   @default("low") // low | medium | high
+  surpriseKind    String   @default("consensus") // consensus | proxy
   measuredAt      DateTime @default(now())
 
-  @@unique([pair, eventCode])
+  @@unique([pair, eventCode, surpriseKind])
   @@index([eventCode])
   @@index([pair])
   @@index([measuredAt])

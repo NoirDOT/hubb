@@ -1,0 +1,92 @@
+// ─── /api/quant-macro/all-reactions ─────────────────────────────────────────
+//
+// Every stored measured reaction row, grouped by event code AND surprise
+// kind (consensus/proxy are shown in separate groups, never pooled) — even
+// when no event is inside the gate's 24h window. Read-only; the Advisor
+// page's "All stored measured reactions" section consumes this.
+
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+export interface AllReactionGroup {
+  eventCode: string;
+  surpriseKind: string;
+  rows: Array<{
+    pair: string;
+    family: string;
+    tier: string;
+    n: number;
+    drift1dPct: number | null;
+    drift5dPct: number | null;
+    signConsistency: number | null;
+    whipsawRangePct: number | null;
+    confidence: string;
+    measuredAt: string;
+  }>;
+}
+
+export async function GET() {
+  try {
+    const rows = await db.qmEventReaction.findMany({
+      orderBy: { measuredAt: "desc" },
+      take: 200,
+      select: {
+        pair: true,
+        eventCode: true,
+        surpriseKind: true,
+        family: true,
+        tier: true,
+        n: true,
+        drift1dPct: true,
+        drift5dPct: true,
+        signConsistency: true,
+        whipsawRangePct: true,
+        confidence: true,
+        measuredAt: true,
+      },
+    });
+
+    const groups = new Map<string, AllReactionGroup>();
+    for (const r of rows) {
+      const kind = r.surpriseKind || "consensus";
+      const key = `${r.eventCode}|${kind}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { eventCode: r.eventCode, surpriseKind: kind, rows: [] };
+        groups.set(key, group);
+      }
+      group.rows.push({
+        pair: r.pair,
+        family: r.family,
+        tier: r.tier,
+        n: r.n,
+        drift1dPct: r.drift1dPct,
+        drift5dPct: r.drift5dPct,
+        signConsistency: r.signConsistency,
+        whipsawRangePct: r.whipsawRangePct,
+        confidence: r.confidence,
+        measuredAt: r.measuredAt.toISOString(),
+      });
+    }
+
+    const sorted = Array.from(groups.values()).sort((a, b) =>
+      a.eventCode === b.eventCode
+        ? a.surpriseKind.localeCompare(b.surpriseKind)
+        : a.eventCode.localeCompare(b.eventCode)
+    );
+
+    return NextResponse.json({ groups: sorted, total: rows.length });
+  } catch (e: unknown) {
+    // e.g. surpriseKind column not pushed yet — degrade to an honest empty.
+    return NextResponse.json(
+      {
+        groups: [],
+        total: 0,
+        error: e instanceof Error ? e.message : "all-reactions failed",
+      },
+      { status: 200 }
+    );
+  }
+}

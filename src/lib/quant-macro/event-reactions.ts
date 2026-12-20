@@ -82,12 +82,17 @@ export interface RefreshResult {
   noBars: number;
 }
 
+export type SurpriseKindFilter = "consensus" | "proxy";
+
 /**
- * Measure every logged consensus event against the stored bars and return the
- * per-pair rows. Reads only; does not write.
+ * Measure every logged event of one surprise kind ("consensus" = forecast
+ * logged, "proxy" = rolling-mean expectation from FRED first releases)
+ * against the stored bars and return the per-pair rows. Reads only.
+ * The two kinds are NEVER mixed: each measurement run is single-kind.
  */
 export async function computeEventReactions(
-  now: Date = new Date()
+  now: Date = new Date(),
+  surpriseKind: SurpriseKindFilter = "consensus"
 ): Promise<{ rows: EventReactionRow[]; counts: RefreshResult }> {
   const counts: RefreshResult = {
     events: 0,
@@ -112,7 +117,7 @@ export async function computeEventReactions(
       where: {
         actual: { not: null },
         forecastLast: { not: null },
-        surpriseKind: "consensus",
+        surpriseKind,
         releaseTsUtc: { gte: from, lte: now },
       },
       orderBy: { releaseTsUtc: "asc" },
@@ -236,6 +241,7 @@ export async function computeEventReactions(
   const rows: EventReactionRow[] = ranked.map((r) => ({
     pair: r.pair,
     eventCode: r.eventCode,
+    surpriseKind,
     family: r.family,
     tier: r.classification,
     n: r.n,
@@ -249,16 +255,22 @@ export async function computeEventReactions(
   return { rows, counts };
 }
 
-/** Write the measured rows. Upsert, so a re-run is safe. */
+/**
+ * Write the measured rows. Upsert on (pair, eventCode, surpriseKind), so a
+ * re-run is safe and a mixed batch can never overwrite the wrong bucket:
+ * each row carries its own kind.
+ */
 export async function saveEventReactions(rows: EventReactionRow[]): Promise<number> {
   let saved = 0;
   for (const r of rows) {
+    const kind = (r.surpriseKind as SurpriseKindFilter | undefined) ?? "consensus";
     try {
       await db.qmEventReaction.upsert({
-        where: { pair_eventCode: { pair: r.pair, eventCode: r.eventCode } },
+        where: { pair_eventCode_surpriseKind: { pair: r.pair, eventCode: r.eventCode, surpriseKind: kind } },
         create: {
           pair: r.pair,
           eventCode: r.eventCode,
+          surpriseKind: kind,
           family: r.family,
           tier: r.tier,
           n: r.n,
@@ -291,25 +303,32 @@ export async function saveEventReactions(rows: EventReactionRow[]): Promise<numb
   return saved;
 }
 
-/** Measure and store. Called by the daily macro-layer job. */
+/** Measure and store one surprise kind. Called by the daily macro-layer job
+ *  once per kind ("consensus" and "proxy" separately — never mixed). */
 export async function refreshEventReactions(
-  now: Date = new Date()
+  now: Date = new Date(),
+  surpriseKind: SurpriseKindFilter = "consensus"
 ): Promise<RefreshResult> {
-  const { rows, counts } = await computeEventReactions(now);
+  const { rows, counts } = await computeEventReactions(now, surpriseKind);
   counts.saved = await saveEventReactions(rows);
   return counts;
 }
 
-/** Read the stored measured rows, grouped by event code. */
-export async function getEventReactionMap(): Promise<EventReactionMap> {
+/** Read the stored measured rows, grouped by event code. Optionally
+ *  restricted to one surprise kind — kinds are never mixed in one map. */
+export async function getEventReactionMap(
+  surpriseKind?: SurpriseKindFilter
+): Promise<EventReactionMap> {
   const map: EventReactionMap = {};
   try {
     const rows = await db.qmEventReaction.findMany({
+      where: surpriseKind ? { surpriseKind } : undefined,
       orderBy: { measuredAt: "desc" },
       take: 2000,
       select: {
         pair: true,
         eventCode: true,
+        surpriseKind: true,
         family: true,
         tier: true,
         n: true,
@@ -326,6 +345,7 @@ export async function getEventReactionMap(): Promise<EventReactionMap> {
       list.push({
         pair: r.pair,
         eventCode: r.eventCode,
+        surpriseKind: r.surpriseKind,
         family: r.family,
         tier: r.tier as EventReactionRow["tier"],
         n: r.n,
@@ -341,4 +361,22 @@ export async function getEventReactionMap(): Promise<EventReactionMap> {
     return {};
   }
   return map;
+}
+
+export interface PreferredReactions {
+  map: EventReactionMap;
+  surpriseKind: SurpriseKindFilter | "none";
+}
+
+/**
+ * The one sanctioned way to choose a bucket: consensus rows when they
+ * exist, proxy rows only as fallback — and the caller always learns
+ * which kind it got (see gate's surprise_kind), never a silent mix.
+ */
+export async function getPreferredEventReactionMap(): Promise<PreferredReactions> {
+  const consensus = await getEventReactionMap("consensus");
+  if (Object.keys(consensus).length > 0) return { map: consensus, surpriseKind: "consensus" };
+  const proxy = await getEventReactionMap("proxy");
+  if (Object.keys(proxy).length > 0) return { map: proxy, surpriseKind: "proxy" };
+  return { map: {}, surpriseKind: "none" };
 }
