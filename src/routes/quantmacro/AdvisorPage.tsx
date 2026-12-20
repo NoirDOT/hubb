@@ -41,6 +41,7 @@ interface GateJson {
   regime_v2?: GateRegimeV2 | null;
   decisions: Record<string, string>;
   event_risk_windows_utc: GateWindow[];
+  stand_aside?: string[];
   digest_state: string;
   prop_blackout_active: boolean;
   prop_blackout_minutes: number;
@@ -93,6 +94,12 @@ const decisionClass: Record<string, string> = {
   STAND_ASIDE: "border-red-500/60 text-red-700 dark:text-red-400",
 };
 
+const stanceClass: Record<string, string> = {
+  hawkish: "border-red-500/50 text-red-700 dark:text-red-400",
+  dovish: "border-sky-500/50 text-sky-700 dark:text-sky-400",
+  neutral: "border-border text-muted-foreground",
+};
+
 function fmtPct(x: number | null | undefined): string {
   if (x == null) return "—";
   return `${x > 0 ? "+" : ""}${x.toFixed(2)}%`;
@@ -102,6 +109,32 @@ function fmtUtc(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
   return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
+}
+
+function fmtLagos(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "—";
+  const d = new Date(ms + 3600000); // Lagos is UTC+1 all year
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+function fmtCountdown(iso: string, nowMs: number): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const diff = ms - nowMs;
+  const abs = Math.abs(diff);
+  const h = Math.floor(abs / 3600000);
+  const m = Math.floor((abs % 3600000) / 60000);
+  const span = h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return diff >= 0 ? `in ${span}` : `${span} ago`;
+}
+
+function bucketLabel(kind: GateJson["surprise_kind"]): { label: string; detail: string } {
+  if (kind === "consensus")
+    return { label: "Consensus", detail: "measured against logged forecasts" };
+  if (kind === "proxy")
+    return { label: "Proxy", detail: "rolling-mean expectation — no consensus rows yet" };
+  return { label: "None yet", detail: "keyword tiers only, no measured rows" };
 }
 
 export function AdvisorPage() {
@@ -191,16 +224,69 @@ export function AdvisorPage() {
 
   if (!data) return null;
   const { gate, alerts } = data;
+  const nowMs = Date.now();
   const decisions = Object.entries(gate.decisions);
   const states = Object.entries(gate.direction_states);
+  const bucket = bucketLabel(gate.surprise_kind);
+
+  // Soonest upcoming window (start_utc may be an in-progress event).
+  const windowsSorted = [...gate.event_risk_windows_utc].sort(
+    (a, b) => Date.parse(a.start_utc) - Date.parse(b.start_utc)
+  );
+  const nextWindow = windowsSorted.find((w) => Date.parse(w.end_utc) >= nowMs) ?? windowsSorted[0];
+
+  // Plain-English overall status.
+  const hasStandAside =
+    gate.prop_blackout_active ||
+    decisions.some(([, d]) => d === "STAND_ASIDE") ||
+    (gate.stand_aside?.length ?? 0) > 0;
+  const hasReduce = decisions.some(([, d]) => d === "REDUCE_SIZE");
+  const status = hasStandAside
+    ? {
+        title: "Stand aside — news window active",
+        detail: gate.prop_blackout_active
+          ? `Prop-firm blackout is ON (${gate.prop_blackout_minutes} min around the release).`
+          : `A high-impact release is inside its window for: ${
+              (gate.stand_aside?.length ? gate.stand_aside : decisions.filter(([, d]) => d === "STAND_ASIDE").map(([c]) => c)).join(", ") || "—"
+            }.`,
+        cls: "border-red-500/50 bg-red-500/5",
+        dot: "bg-red-500",
+      }
+    : hasReduce
+      ? {
+          title: "Reduced size — caution around news",
+          detail: "The gate is lowering size for at least one currency. Check the windows below.",
+          cls: "border-amber-500/50 bg-amber-500/5",
+          dot: "bg-amber-500",
+        }
+      : {
+          title: "Clear to trade — no news window active",
+          detail:
+            decisions.length === 0
+              ? "No high-impact currency is inside its 24h gate window. Normal risk rules apply."
+              : "All currencies in the window are at full size. Normal risk rules apply.",
+          cls: "border-emerald-500/50 bg-emerald-500/5",
+          dot: "bg-emerald-500",
+        };
+
+  // One row per currency we know anything about.
+  const currencies = Array.from(
+    new Set<string>([
+      ...decisions.map(([c]) => c),
+      ...states.map(([c]) => c),
+      ...windowsSorted.map((w) => w.currency),
+    ])
+  ).sort();
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Macro Advisor Gate</h2>
           <p className="text-sm text-muted-foreground">
-            Engine numbers only. Alerts and notes are context. They do not place trades.
+            Can I trade this currency right now — and what usually happens after the news?
+            Engine numbers only; this page never places trades.
           </p>
         </div>
         <button
@@ -218,60 +304,143 @@ export function AdvisorPage() {
         </div>
       )}
 
-      {/* Gate summary */}
+      {/* Overall status */}
+      <div className={`rounded-lg border p-4 ${status.cls}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`inline-block h-2.5 w-2.5 rounded-full ${status.dot}`} />
+          <span className="text-base font-semibold">{status.title}</span>
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">{status.detail}</p>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span>Digest state: <span className="font-medium text-foreground">{gate.digest_state}</span></span>
+          <span>Updated: {fmtUtc(gate.generated_at_utc)}</span>
+          <span>
+            Reaction data: <span className="font-medium text-foreground">{bucket.label}</span> ({bucket.detail})
+          </span>
+        </div>
+      </div>
+
+      {/* Summary cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border p-3">
           <div className="text-xs uppercase text-muted-foreground">Regime</div>
-          <div className="mt-1 font-medium">{gate.regime}</div>
-          {gate.regime_v2 && (
+          <div className="mt-1 font-medium capitalize">{gate.regime}</div>
+          {gate.regime_v2 ? (
             <div className="mt-1 text-[11px] text-muted-foreground">
+              Policy: {gate.regime_v2.policy_stance} · Inflation: {gate.regime_v2.inflation_trend} ·
+              Labour: {gate.regime_v2.labour_trend}
+              <br />
               Bear probability: {gate.regime_v2.p_bear ?? "—"} · as of {gate.regime_v2.asof}
             </div>
+          ) : (
+            <div className="mt-1 text-[11px] text-muted-foreground">No regime-v2 snapshot yet</div>
           )}
         </div>
         <div className="rounded-lg border p-3">
-          <div className="text-xs uppercase text-muted-foreground">Digest state</div>
-          <div className="mt-1 font-medium">{gate.digest_state}</div>
+          <div className="text-xs uppercase text-muted-foreground">Next event</div>
+          {nextWindow ? (
+            <>
+              <div className="mt-1 font-medium">
+                {nextWindow.currency} {nextWindow.event}
+              </div>
+              <div className="mt-1 text-[11px] text-muted-foreground">
+                {fmtUtc(nextWindow.start_utc)} ({fmtLagos(nextWindow.start_utc)} Lagos) ·{" "}
+                {fmtCountdown(nextWindow.start_utc, nowMs)}
+              </div>
+            </>
+          ) : (
+            <div className="mt-1 text-sm text-muted-foreground">None in the next 24 hours</div>
+          )}
         </div>
         <div className="rounded-lg border p-3">
           <div className="text-xs uppercase text-muted-foreground">Prop blackout</div>
           <div className="mt-1 font-medium">
             {gate.prop_blackout_active ? "ACTIVE" : "Off"} ({gate.prop_blackout_minutes} min)
           </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            No new entries inside this window around a release.
+          </div>
         </div>
         <div className="rounded-lg border p-3">
-          <div className="text-xs uppercase text-muted-foreground">Gate time</div>
-          <div className="mt-1 font-medium">{fmtUtc(gate.generated_at_utc)}</div>
-          <div className="mt-1 text-[11px] text-muted-foreground">
-            Reaction bucket:{" "}
-            {gate.surprise_kind === "consensus"
-              ? "consensus (logged forecasts)"
-              : gate.surprise_kind === "proxy"
-                ? "proxy (rolling-mean expectation — no consensus rows yet)"
-                : "none yet (keyword tiers only)"}
-          </div>
+          <div className="text-xs uppercase text-muted-foreground">Reaction bucket</div>
+          <div className="mt-1 font-medium">{bucket.label}</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">{bucket.detail}</div>
         </div>
       </div>
 
-      {/* Decisions per currency */}
+      {/* Per-currency overview */}
       <section className="rounded-lg border p-4">
-        <h3 className="text-sm font-semibold">Decisions</h3>
-        {decisions.length === 0 ? (
+        <h3 className="text-sm font-semibold">Gate by currency</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Decision now, current lean, and the next event in each currency's window.
+        </p>
+        {currencies.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            No high-impact currency in the current window. Gate is TRADE.
+            No currency is inside its gate window and no direction state is set yet.
           </p>
         ) : (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {decisions.map(([ccy, decision]) => (
-              <span
-                key={ccy}
-                className={`rounded-md border px-2 py-1 text-xs font-medium ${
-                  decisionClass[decision] ?? "border-border text-muted-foreground"
-                }`}
-              >
-                {ccy}: {decision}
-              </span>
-            ))}
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Currency</th>
+                  <th className="py-1 pr-3">Gate now</th>
+                  <th className="py-1 pr-3">Direction lean</th>
+                  <th className="py-1 pr-3">Next event</th>
+                  <th className="py-1">Blackout until</th>
+                </tr>
+              </thead>
+              <tbody>
+                {currencies.map((ccy) => {
+                  const decision = gate.decisions[ccy];
+                  const st = gate.direction_states[ccy];
+                  const win = windowsSorted.find(
+                    (w) => w.currency === ccy && Date.parse(w.end_utc) >= nowMs
+                  );
+                  return (
+                    <tr key={ccy} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{ccy}</td>
+                      <td className="py-1.5 pr-3">
+                        {decision ? (
+                          <span className={`rounded-md border px-1.5 py-px font-medium ${decisionClass[decision] ?? "border-border text-muted-foreground"}`}>
+                            {decision}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-3">
+                        {st ? (
+                          <span className={`rounded-md border px-1.5 py-px font-medium capitalize ${stanceClass[st.stance] ?? stanceClass.neutral}`}>
+                            {st.stance}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">not set</span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-3">
+                        {win ? (
+                          <>
+                            {win.event} <span className="text-muted-foreground">({fmtCountdown(win.start_utc, nowMs)})</span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">none in 24h</span>
+                        )}
+                      </td>
+                      <td className="py-1.5">
+                        {win ? (
+                          <span className="text-muted-foreground">
+                            {fmtUtc(win.end_utc)} ({fmtLagos(win.end_utc)} Lagos)
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
@@ -288,33 +457,34 @@ export function AdvisorPage() {
                 <tr>
                   <th className="py-1 pr-3">Currency</th>
                   <th className="py-1 pr-3">Event</th>
-                  <th className="py-1 pr-3">Start</th>
-                  <th className="py-1 pr-3">End</th>
+                  <th className="py-1 pr-3">Releases</th>
                   <th className="py-1 pr-3">Tier</th>
-                  <th className="py-1 pr-3">Drift +1d / +5d</th>
+                  <th className="py-1 pr-3">Usual drift +1d / +5d</th>
                   <th className="py-1">Digest</th>
                 </tr>
               </thead>
               <tbody>
-                {gate.event_risk_windows_utc.map((w, i) => (
-                  <tr key={`${w.currency}-${w.event}-${i}`} className="border-t">
-                    <td className="py-1 pr-3 font-medium">{w.currency}</td>
-                    <td className="py-1 pr-3">{w.event}</td>
-                    <td className="py-1 pr-3">{fmtUtc(w.start_utc)}</td>
-                    <td className="py-1 pr-3">{fmtUtc(w.end_utc)}</td>
-                    <td className="py-1 pr-3">
+                {windowsSorted.map((w, i) => (
+                  <tr key={`${w.currency}-${w.event}-${i}`} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{w.currency}</td>
+                    <td className="py-1.5 pr-3">{w.event}</td>
+                    <td className="py-1.5 pr-3">
+                      {fmtUtc(w.start_utc)}
+                      <span className="ml-1 text-muted-foreground">({fmtLagos(w.start_utc)} Lagos · {fmtCountdown(w.start_utc, nowMs)})</span>
+                    </td>
+                    <td className="py-1.5 pr-3">
                       {w.tier}
                       <span className="ml-1 text-[10px] text-muted-foreground">
                         {w.tier_source === "measured" ? "measured" : "keyword"}
                       </span>
                     </td>
-                    <td className="py-1 pr-3">
+                    <td className="py-1.5 pr-3">
                       {fmtPct(w.drift_1d_pct)} / {fmtPct(w.drift_5d_pct)}
                       {w.drift_n ? (
                         <span className="ml-1 text-[10px] text-muted-foreground">n={w.drift_n}</span>
                       ) : null}
                     </td>
-                    <td className="py-1">{w.digest_state}</td>
+                    <td className="py-1.5">{w.digest_state}</td>
                   </tr>
                 ))}
               </tbody>
@@ -323,15 +493,15 @@ export function AdvisorPage() {
         )}
       </section>
 
-      {/* Measured drift per pair */}
+      {/* Measured drift per pair (current window) */}
       <section className="rounded-lg border p-4">
-        <h3 className="text-sm font-semibold">Measured drift per pair</h3>
+        <h3 className="text-sm font-semibold">Measured drift — current window</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          From the logged reactions, not from event names. Mean move after the release day.
+          How each pair usually moved after release day, from logged reactions — not event names.
         </p>
         {Object.keys(gate.pair_drift_scores ?? {}).length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            No measured reaction for the events in the current window. The daily job fills this table.
+            No measured reaction for the events in the current window. The full store is below.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
@@ -349,12 +519,12 @@ export function AdvisorPage() {
               <tbody>
                 {Object.values(gate.pair_drift_scores ?? {}).map((s) => (
                   <tr key={s.pair} className="border-t">
-                    <td className="py-1 pr-3 font-medium">{s.pair}</td>
-                    <td className="py-1 pr-3">{s.tier}</td>
-                    <td className="py-1 pr-3">{fmtPct(s.drift_1d_pct)}</td>
-                    <td className="py-1 pr-3">{fmtPct(s.drift_5d_pct)}</td>
-                    <td className="py-1 pr-3">{s.n}</td>
-                    <td className="py-1 text-muted-foreground">{s.events.join(", ")}</td>
+                    <td className="py-1.5 pr-3 font-medium">{s.pair}</td>
+                    <td className="py-1.5 pr-3">{s.tier}</td>
+                    <td className="py-1.5 pr-3">{fmtPct(s.drift_1d_pct)}</td>
+                    <td className="py-1.5 pr-3">{fmtPct(s.drift_5d_pct)}</td>
+                    <td className="py-1.5 pr-3">{s.n}</td>
+                    <td className="py-1.5 text-muted-foreground">{s.events.join(", ")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -363,86 +533,23 @@ export function AdvisorPage() {
         )}
       </section>
 
-      {/* All stored measured reactions (even outside the 24h window) */}
-      <section className="rounded-lg border p-4">
-        <h3 className="text-sm font-semibold">All stored measured reactions</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Every row in the reaction store, grouped by event and surprise bucket.
-          Consensus and proxy are never pooled. The daily job refreshes these.
-        </p>
-        {!allReactions || allReactions.total === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            No stored reactions yet. The daily job fills this table once logged
-            events have actuals and bars behind them.
-            {allReactions?.error ? (
-              <span className="text-red-600 dark:text-red-400"> ({allReactions.error})</span>
-            ) : null}
-          </p>
-        ) : (
-          <div className="mt-3 space-y-4">
-            {allReactions.groups.map((g) => (
-              <div key={`${g.eventCode}|${g.surpriseKind}`}>
-                <div className="text-xs font-medium">
-                  {g.eventCode}{" "}
-                  <span
-                    className={`ml-1 rounded border px-1 py-px text-[10px] ${
-                      g.surpriseKind === "proxy"
-                        ? "border-amber-500/60 text-amber-600 dark:text-amber-400"
-                        : "border-emerald-500/60 text-emerald-700 dark:text-emerald-400"
-                    }`}
-                  >
-                    {g.surpriseKind}
-                  </span>
-                </div>
-                <div className="mt-1 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="text-muted-foreground">
-                      <tr>
-                        <th className="py-1 pr-3">Pair</th>
-                        <th className="py-1 pr-3">Tier</th>
-                        <th className="py-1 pr-3">Drift +1d</th>
-                        <th className="py-1 pr-3">Drift +5d</th>
-                        <th className="py-1 pr-3">Sign consistency</th>
-                        <th className="py-1">n / Confidence</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {g.rows.map((r) => (
-                        <tr key={`${g.eventCode}|${g.surpriseKind}|${r.pair}`} className="border-t">
-                          <td className="py-1 pr-3 font-medium">{r.pair}</td>
-                          <td className="py-1 pr-3">{r.tier}</td>
-                          <td className="py-1 pr-3">{fmtPct(r.drift1dPct)}</td>
-                          <td className="py-1 pr-3">{fmtPct(r.drift5dPct)}</td>
-                          <td className="py-1 pr-3">
-                            {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}%` : "—"}
-                          </td>
-                          <td className="py-1">
-                            {r.n} / {r.confidence}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
       {/* Direction states */}
       <section className="rounded-lg border p-4">
-        <h3 className="text-sm font-semibold">Direction states</h3>
+        <h3 className="text-sm font-semibold">Direction states — why each currency leans the way it does</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Updated only by direction-setting prints (rate decisions, CPI, jobs). A lean is context, not a trade signal.
+        </p>
         {states.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">No direction state set yet.</p>
         ) : (
-          <ul className="mt-2 space-y-1 text-sm">
+          <ul className="mt-3 space-y-2">
             {states.map(([ccy, st]) => (
-              <li key={ccy}>
-                <span className="font-medium">
-                  {ccy} {st.stance}
+              <li key={ccy} className="flex flex-wrap items-baseline gap-2 text-sm">
+                <span className="font-medium">{ccy}</span>
+                <span className={`rounded-md border px-1.5 py-px text-xs font-medium capitalize ${stanceClass[st.stance] ?? stanceClass.neutral}`}>
+                  {st.stance}
                 </span>
-                <span className="text-muted-foreground"> — {st.evidence}</span>
+                <span className="text-muted-foreground">{st.evidence}</span>
               </li>
             ))}
           </ul>
@@ -494,9 +601,77 @@ export function AdvisorPage() {
         )}
       </section>
 
+      {/* All stored measured reactions */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">All stored measured reactions</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Every row in the reaction store, grouped by event and surprise bucket.
+          Consensus and proxy are never pooled. The daily job refreshes these.
+        </p>
+        {!allReactions || allReactions.total === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No stored reactions yet. The daily job fills this table once logged
+            events have actuals and bars behind them.
+            {allReactions?.error ? (
+              <span className="text-red-600 dark:text-red-400"> ({allReactions.error})</span>
+            ) : null}
+          </p>
+        ) : (
+          <div className="mt-3 space-y-4">
+            {allReactions.groups.map((g) => (
+              <div key={`${g.eventCode}|${g.surpriseKind}`}>
+                <div className="text-xs font-medium">
+                  {g.eventCode}{" "}
+                  <span
+                    className={`ml-1 rounded border px-1 py-px text-[10px] ${
+                      g.surpriseKind === "proxy"
+                        ? "border-amber-500/60 text-amber-600 dark:text-amber-400"
+                        : "border-emerald-500/60 text-emerald-700 dark:text-emerald-400"
+                    }`}
+                  >
+                    {g.surpriseKind}
+                  </span>
+                </div>
+                <div className="mt-1 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="text-muted-foreground">
+                      <tr>
+                        <th className="py-1 pr-3">Pair</th>
+                        <th className="py-1 pr-3">Tier</th>
+                        <th className="py-1 pr-3">Drift +1d</th>
+                        <th className="py-1 pr-3">Drift +5d</th>
+                        <th className="py-1 pr-3">Sign consistency</th>
+                        <th className="py-1">n / Confidence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {g.rows.map((r) => (
+                        <tr key={`${g.eventCode}|${g.surpriseKind}|${r.pair}`} className="border-t">
+                          <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
+                          <td className="py-1.5 pr-3">{r.tier}</td>
+                          <td className="py-1.5 pr-3">{fmtPct(r.drift1dPct)}</td>
+                          <td className="py-1.5 pr-3">{fmtPct(r.drift5dPct)}</td>
+                          <td className="py-1.5 pr-3">
+                            {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}%` : "—"}
+                          </td>
+                          <td className="py-1.5">
+                            {r.n} / {r.confidence}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Recent notes and alerts */}
       <section className="rounded-lg border p-4">
         <h3 className="text-sm font-semibold">Advisor notes and alerts</h3>
+        <p className="mt-1 text-xs text-muted-foreground">Everything the system sent, newest first — including data gaps.</p>
         {alerts.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
             No notes or alerts yet. The daily and weekly jobs write them here.
