@@ -17,21 +17,24 @@ const FF_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
 const FETCH_TIMEOUT_MS = 20000;
 
 function getWeekBounds(): { monday: string; friday: string; weekdays: Set<string> } {
+  // UTC-only arithmetic. The previous version mixed local getDay()/getDate()
+  // with UTC toISOString() — correct on a UTC host (Vercel) by accident,
+  // shifted by the tz offset anywhere else. All week math is explicit UTC.
   const now = new Date();
-  const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const dayOfWeek = now.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const fridayOffset = mondayOffset + 4;
 
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + mondayOffset);
+  const monday = new Date(now.getTime());
+  monday.setUTCDate(now.getUTCDate() + mondayOffset);
 
-  const friday = new Date(now);
-  friday.setDate(now.getDate() + fridayOffset);
+  const friday = new Date(now.getTime());
+  friday.setUTCDate(now.getUTCDate() + fridayOffset);
 
   const weekdays = new Set<string>();
   for (let i = 0; i <= 4; i++) {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
+    const d = new Date(monday.getTime());
+    d.setUTCDate(monday.getUTCDate() + i);
     weekdays.add(d.toISOString().slice(0, 10));
   }
 
@@ -42,22 +45,22 @@ function getWeekBounds(): { monday: string; friday: string; weekdays: Set<string
   };
 }
 
-function parseTime(rawTime: string): string {
-  // rawTime looks like "2025-08-01T08:30:00-04:00" or "...Z"
-  if (!rawTime) return "TBD";
+function parseTime(rawTime: string): { time: string; tsUtc: string | null } {
+  // rawTime looks like "2025-08-01T08:30:00-04:00" or "...Z" — the FF feed
+  // carries its own UTC offset, so the instant itself is unambiguous. Render
+  // HH:MM in UTC (never server-local) and keep the exact instant for ts_utc.
+  if (!rawTime) return { time: "TBD", tsUtc: null };
   try {
-    // Use UTC hours/minutes so the value does not depend on the server timezone.
-    // Local getHours() breaks across US/UK/EU DST transitions.
     const dt = new Date(rawTime);
     if (!isNaN(dt.getTime())) {
       const hh = String(dt.getUTCHours()).padStart(2, "0");
       const mm = String(dt.getUTCMinutes()).padStart(2, "0");
-      return `${hh}:${mm}`;
+      return { time: `${hh}:${mm}`, tsUtc: dt.toISOString() };
     }
   } catch {
     // fall through
   }
-  return "TBD";
+  return { time: "TBD", tsUtc: null };
 }
 
 /**
@@ -95,19 +98,21 @@ export async function fetchCalendar(): Promise<CalendarEvent[]> {
 
         for (const ev of data) {
           const rawDate = ev?.date || "";
-          const evDate = String(rawDate).slice(0, 10);
+          const parsed = parseTime(String(rawDate));
+          // UTC date of the release. The previous raw slice used the feed's
+          // own offset date, which can differ from the UTC date across
+          // midnight (e.g. JST morning releases landing the UTC day before).
+          const evDate = parsed.tsUtc
+            ? parsed.tsUtc.slice(0, 10)
+            : String(rawDate).slice(0, 10);
           if (!weekdays.has(evDate)) continue;
 
           const imp = String(ev?.impact || "low").toLowerCase();
-          // Store ISO UTC timestamp for release-time computations (avoids DST breaks).
-          const rawDateStr = String(rawDate);
-          // Full ISO UTC timestamp (seconds + Z) so downstream Date parsing
-          // does not fall back to local time / DST.
-          const releaseIso = new Date(rawDateStr).toISOString();
           events.push({
             date: evDate,
-            time: parseTime(rawDateStr),
-            release_ts_utc: releaseIso,
+            time: parsed.time,
+            ts_utc: parsed.tsUtc ?? undefined,
+            release_ts_utc: parsed.tsUtc ?? undefined,
             currency: String(ev?.country || "USD").toUpperCase(),
             event: String(ev?.title || ""),
             importance: imp as CalendarEvent["importance"],

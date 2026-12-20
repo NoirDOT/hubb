@@ -580,6 +580,36 @@ model QmMacroSnapshotHistory {
   @@map("qm_macro_snapshot_history")
 }
 
+// ─── Macro event table (UTC-stamped consensus + actuals) ─────────────────────
+// One row per distinct (currency, event, release_ts_utc). Backfilled from
+// QmMacroSnapshotHistory payloads (each snapshot carries a `calendar` array of
+// CalendarEvent). Consensus (forecast) is the LAST value seen before release;
+// actual is the first non-empty value seen after release. This is the moat for
+// the v2 reaction model: surprise = (actual - consensus) / rolling std.
+//
+// `first_seen_at` / `last_seen_at` track when the event was observed in a
+// snapshot, so a missing actual means "release not yet ingested".
+model QmMacroEvent {
+  id              String   @id @default(cuid())
+  currency        String
+  event           String
+  releaseTsUtc    DateTime // UTC instant of the release
+  importance      String   @default("low")
+  forecast        String?  // last consensus seen before release
+  previous        String?  // prior print (as shown by FF)
+  actual          String?  // first actual seen after release
+  firstSeenAt     DateTime @default(now())
+  lastSeenAt      DateTime @default(now())
+  source          String   @default("live") // "live" | "sample" | "backfill"
+
+  @@unique([currency, event, releaseTsUtc])
+  @@index([currency])
+  @@index([event])
+  @@index([releaseTsUtc])
+  @@index([importance])
+  @@map("qm_macro_events")
+}
+
 model QmFeatureEdgeResult {
   id          String   @id @default(cuid())
   pair        String // "EUR/USD" etc.

@@ -11,6 +11,7 @@
 
 import { db } from "@/lib/db";
 import type { MacroDataPayload } from "./types";
+import { upsertMacroEvent } from "./event-store";
 
 const SNAPSHOT_ID = "current";
 
@@ -75,6 +76,19 @@ export async function saveMacroSnapshot(
       // History write failure is non-fatal — log and move on.
       console.warn(
         `  [PERSIST] snapshot history append failed (non-fatal): ${histErr?.message || histErr}`
+      );
+    }
+
+    // 2b. Upsert calendar events into QmMacroEvent (UTC-stamped consensus).
+    // Non-fatal: a failure here must not break the snapshot save.
+    try {
+      const calendar: any[] = Array.isArray(payload?.calendar) ? payload.calendar : [];
+      for (const ev of calendar) {
+        await upsertMacroEvent(ev, now, source);
+      }
+    } catch (evErr: any) {
+      console.warn(
+        `  [PERSIST] event upsert failed (non-fatal): ${evErr?.message || evErr}`
       );
     }
 

@@ -202,16 +202,19 @@ export function eventGuards(
 ): Record<string, string> {
   const out: Record<string, string> = {};
   const iso = now.toISOString().slice(0, 10);
+  const nowMs = now.getTime();
 
   for (const pb of playbooks) {
     if (pb.impact !== "high") continue;
     if (pb.date !== iso) continue;
-    const [hh, mm] = pb.time.split(":").map((x) => Number(x));
-    if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
-    // Use UTC hours/minutes so the guard does not shift across DST transitions.
-    const due = new Date(now.getTime());
-    due.setUTCHours(hh, mm, 0, 0);
-    const minsAway = (due.getTime() - now.getTime()) / 60000;
+    // pb.date and pb.time are UTC-normalized at ingest (calendar.ts), so the
+    // release instant is parsed here as explicit UTC. The previous setHours()
+    // path computed in server-local time: correct on a UTC host (Vercel) by
+    // accident, shifted by the tz offset on any other host — and that blackout
+    // window is exactly what the MT5 EAs consume.
+    const due = Date.parse(`${pb.date}T${pb.time}:00Z`);
+    if (!Number.isFinite(due)) continue;
+    const minsAway = (due - nowMs) / 60000;
     if (minsAway < -15 || minsAway > windowMinutes) continue;
     const line =
       minsAway <= 15
