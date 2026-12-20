@@ -589,20 +589,20 @@ model QmMacroSnapshotHistory {
 // value after release. surpriseKind = "consensus" when a forecast was logged,
 // "proxy" when a naive expectation is used, "none" when neither exists.
 model QmEvent {
-  id              String   @id @default(cuid())
-  currency        String
-  event           String
-  eventCode       String   @default("") // e.g. USD_CPI, USD_NFP
-  releaseTsUtc    DateTime // UTC instant of the release
-  importance      String   @default("low")
-  forecastFirst   String?  // first consensus seen
-  forecastLast    String?  // last consensus seen before release
-  previous        String?  // prior print (as shown by FF)
-  actual          String?  // first actual seen after release
-  surpriseKind    String   @default("none") // consensus | proxy | none
-  firstSeenAt     DateTime @default(now())
-  lastSeenAt      DateTime @default(now())
-  source          String   @default("live") // "live" | "sample" | "backfill"
+  id            String   @id @default(cuid())
+  currency      String
+  event         String
+  eventCode     String   @default("") // e.g. USD_CPI, USD_NFP
+  releaseTsUtc  DateTime // UTC instant of the release
+  importance    String   @default("low")
+  forecastFirst String? // first consensus seen
+  forecastLast  String? // last consensus seen before release
+  previous      String? // prior print (as shown by FF)
+  actual        String? // first actual seen after release
+  surpriseKind  String   @default("none") // consensus | proxy | none
+  firstSeenAt   DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+  source        String   @default("live") // "live" | "sample" | "backfill"
 
   @@unique([currency, event, releaseTsUtc])
   @@index([currency])
@@ -633,16 +633,16 @@ model QmHeadline {
 // Intraday and daily bars for the instruments and proxies (Yahoo).
 // interval is "15m" | "1h" | "1d".
 model QmPriceBar {
-  id        String   @id @default(cuid())
-  symbol    String
-  interval  String
-  tsUtc     DateTime
-  open      Float
-  high      Float
-  low       Float
-  close     Float
-  volume    Float?
-  source    String   @default("yahoo")
+  id       String   @id @default(cuid())
+  symbol   String
+  interval String
+  tsUtc    DateTime
+  open     Float
+  high     Float
+  low      Float
+  close    Float
+  volume   Float?
+  source   String   @default("yahoo")
 
   @@unique([symbol, interval, tsUtc])
   @@index([symbol, interval, tsUtc])
@@ -651,14 +651,14 @@ model QmPriceBar {
 
 // Daily rate path: FRED DGS2 / DGS10 / DFII10 plus the SOFR-implied proxy.
 model QmRatePath {
-  id                String   @id @default(cuid())
-  dateKey           String   @unique // YYYY-MM-DD (UTC)
-  dgs2              Float?
-  dgs10             Float?
-  dfii10            Float?
-  sofrPathJson      String?
-  expectedChange3m  Float?
-  fetchedAt         DateTime @default(now())
+  id               String   @id @default(cuid())
+  dateKey          String   @unique // YYYY-MM-DD (UTC)
+  dgs2             Float?
+  dgs10            Float?
+  dfii10           Float?
+  sofrPathJson     String?
+  expectedChange3m Float?
+  fetchedAt        DateTime @default(now())
 
   @@map("qm_rate_paths")
 }

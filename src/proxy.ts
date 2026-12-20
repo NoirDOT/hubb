@@ -14,9 +14,10 @@ import { isAuthEnabled, getAuthSecret } from "@/lib/auth-env";
  *
  * Auth OFF (no hash set):
  *   - Reads pass. The app can still show the journal.
- *   - Writes to `/api/edgelog/*` are refused with 401 and a hint that names
- *     the env var. They are NOT allowed "because auth is off" — that was the
- *     hole that let anyone change the journal.
+ *   - Writes to `/api/edgelog/*` and `/api/quant-macro/direction-state` are
+ *     refused with 401 and a hint that names the env var. They are NOT allowed
+ *     "because auth is off" — that was the hole that let anyone change the
+ *     journal or the direction state.
  *
  * Three routes never need a login:
  *   - `/api/edgelog/telegram` — Telegram cannot sign in. It answers one chat
@@ -47,9 +48,30 @@ const LOCKED_HELP =
   "The journal is read-only. Set ADMIN_PASSWORD_HASH (and NEXTAUTH_SECRET) " +
   "on the host, redeploy, then sign in.";
 
+const LOCKED_WRITE_PREFIXES = [
+  "/api/edgelog/",
+  "/api/quant-macro/direction-state",
+];
+
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+}
+
+function isLockedWrite(pathname: string): boolean {
+  return LOCKED_WRITE_PREFIXES.some((p) =>
+    p.endsWith("/")
+      ? pathname.startsWith(p)
+      : pathname === p || pathname.startsWith(`${p}/`)
+  );
+}
+
+function lockedHelp(pathname: string): string {
+  if (pathname.startsWith("/api/edgelog/")) return LOCKED_HELP;
+  return (
+    "The direction state is read-only. Set ADMIN_PASSWORD_HASH " +
+    "(and NEXTAUTH_SECRET) on the host, redeploy, then sign in."
   );
 }
 
@@ -79,9 +101,9 @@ export async function proxy(req: NextRequest) {
 
   if (!isAuthEnabled()) {
     // No hash → the login cannot run. Reads stay up, writes stay shut.
-    if (pathname.startsWith("/api/edgelog/") && !isRead(req.method)) {
+    if (isLockedWrite(pathname) && !isRead(req.method)) {
       return NextResponse.json(
-        { error: LOCKED_HELP, code: "JOURNAL_LOCKED" },
+        { error: lockedHelp(pathname), code: "JOURNAL_LOCKED" },
         { status: 401 }
       );
     }

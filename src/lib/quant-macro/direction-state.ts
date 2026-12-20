@@ -312,13 +312,33 @@ export async function applyReleasesToDirectionStates(
     // Wait for the release and the no-trade window to pass.
     if (now.getTime() < releaseMs + blackoutMs) continue;
 
+    const eventCode = `${ccy}_${eventName.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+
+    // Use the logged forecastLast for this release, the same field the prior
+    // surprises use, so the surprise is measured the same way.
+    let loggedForecastLast: string | null = null;
+    try {
+      const row = await db.qmEvent.findUnique({
+        where: {
+          currency_event_releaseTsUtc: {
+            currency: ccy,
+            event: eventName,
+            releaseTsUtc: new Date(releaseMs),
+          },
+        },
+        select: { forecastLast: true },
+      });
+      loggedForecastLast = row?.forecastLast ?? null;
+    } catch {
+      loggedForecastLast = null;
+    }
+
     const actual = parseEventNumber(ev.actual);
-    const forecast = parseEventNumber(ev.forecast);
+    const forecast = parseEventNumber(loggedForecastLast);
     if (actual == null || forecast == null) {
       res.skipped++;
       continue;
     }
-    const eventCode = `${ccy}_${eventName.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
 
     let prior: number[] = [];
     try {
