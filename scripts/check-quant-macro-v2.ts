@@ -69,6 +69,7 @@ import {
 } from "../src/lib/quant-macro/fred-proxy-backfill";
 import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-macro/gate-trade-score";
 import { isWeekendMarketClosed, liquidityFlags } from "../src/lib/quant-macro/liquidity-calendar";
+import { computeKindSeparatedSurprises } from "../src/lib/quant-macro/direction-state-backfill";
 import { featureDistance, rankAnalogues, forwardReturns, median, type AnalogueFeatures } from "../src/lib/quant-macro/analogues";
 import { compareCalendars } from "../src/lib/quant-macro/calendar-secondary";
 
@@ -538,6 +539,29 @@ async function main() {
   check("secondary: matched + disagreement detected", cmp.matched === 1 && cmp.forecastDisagreements.length === 1, JSON.stringify(cmp));
   check("secondary: one-sided high events listed both ways", cmp.missingInSecondary[0]?.includes("Only Primary") === true && cmp.missingInPrimary[0]?.includes("Only Secondary") === true, JSON.stringify(cmp));
   check("secondary: identical calendars agree fully", compareCalendars([calEv({})], [calEv({})]).forecastDisagreements.length === 0);
+
+  // 25. Kind separation proof: consensus and proxy surprises for the SAME
+  // event code must z-score against their own priors only. Interleaved
+  // series with very different scales (consensus ±10, proxy ±1): if the
+  // kinds were pooled, both z's below would be far from 2.0.
+  const interleaved: Array<{ code: string; kind: "consensus" | "proxy"; surprise: number }> = [];
+  const consPriors = [10, -10, 10, -10, 10];
+  const proxPriors = [1, -1, 1, -1, 1];
+  for (let i = 0; i < 5; i++) {
+    interleaved.push({ code: "USD_CPI", kind: "consensus", surprise: consPriors[i]! });
+    interleaved.push({ code: "USD_CPI", kind: "proxy", surprise: proxPriors[i]! });
+  }
+  interleaved.push({ code: "USD_CPI", kind: "consensus", surprise: 21.9 });
+  interleaved.push({ code: "USD_CPI", kind: "proxy", surprise: 2.19 });
+  const zs25 = computeKindSeparatedSurprises(interleaved);
+  check("kinds: priors themselves get no z (<5 priors)", zs25.slice(0, 10).every((z) => z === null), JSON.stringify(zs25));
+  check("kinds: consensus z uses consensus priors only (≈2.0)", zs25[10] != null && Math.round(zs25[10]! * 100) === 200, JSON.stringify(zs25[10]));
+  check("kinds: proxy z uses proxy priors only (≈2.0, not pooled)", zs25[11] != null && Math.round(zs25[11]! * 100) === 200, JSON.stringify(zs25[11]));
+  const fewProxy = computeKindSeparatedSurprises([
+    ...Array.from({ length: 8 }, () => ({ code: "USD_CPI", kind: "consensus" as const, surprise: 5 })),
+    { code: "USD_CPI", kind: "proxy" as const, surprise: 5 },
+  ]);
+  check("kinds: proxy event cannot borrow consensus priors", fewProxy[fewProxy.length - 1] === null, JSON.stringify(fewProxy));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

@@ -29,6 +29,48 @@ function stdev(xs: number[]): number {
   return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1));
 }
 
+export interface KindSeparatedInput {
+  /** Stable event code, e.g. USD_CPI. */
+  code: string;
+  kind: "consensus" | "proxy";
+  /** actual − forecast, or null when either side is missing (skipped entirely). */
+  surprise: number | null;
+}
+
+/**
+ * Pure surprise-z computation with STRICT kind separation: priors are pooled
+ * per (eventCode, surpriseKind) — never across kinds. This is the rule the
+ * production backfill loop uses; covered by a dedicated check where pooling
+ * the kinds would produce a materially different z.
+ * Returns z aligned with the input (null when <5 priors, sd=0, or no surprise).
+ */
+export function computeKindSeparatedSurprises(
+  inputs: KindSeparatedInput[]
+): Array<number | null> {
+  const priors = new Map<string, number[]>();
+  const out: Array<number | null> = [];
+  for (const input of inputs) {
+    if (input.surprise == null) {
+      out.push(null);
+      continue;
+    }
+    const key = `${input.code}|${input.kind}`;
+    const past = priors.get(key) ?? [];
+    let z: number | null = null;
+    if (past.length >= 5) {
+      const sd = stdev(past);
+      if (sd > 0) {
+        const v = input.surprise / sd;
+        z = Number.isFinite(v) ? v : null;
+      }
+    }
+    out.push(z);
+    past.push(input.surprise);
+    priors.set(key, past);
+  }
+  return out;
+}
+
 export interface DirectionStateBackfillResult {
   /** Events with a numeric surprise that were sent to the state rule. */
   applied: number;
@@ -106,10 +148,26 @@ export async function backfillDirectionStates(
     result[field]++;
   };
 
-  // Prior surprises per (eventCode, surpriseKind) — kinds never pooled.
-  const priors = new Map<string, number[]>();
+  // Kind-separated surprise z for every event, computed up front by the pure
+  // helper (priors pooled per eventCode+kind only — never across kinds).
+  // Quarantined series (unverified non-US proxy dates) contribute nothing.
+  const surpriseInputs: KindSeparatedInput[] = events.map((ev) => {
+    const ccy0 = ev.currency.toUpperCase();
+    const kind0 = ev.surpriseKind === "proxy" ? "proxy" : "consensus";
+    const actual0 = parseEventNumber(ev.actual);
+    const forecast0 = parseEventNumber(ev.forecastLast);
+    const quarantined = kind0 === "proxy" && ["EUR", "GBP", "JPY"].includes(ccy0);
+    return {
+      code: ev.eventCode || `${ccy0}_${ev.event.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`,
+      kind: kind0,
+      surprise:
+        quarantined || actual0 == null || forecast0 == null ? null : actual0 - forecast0,
+    };
+  });
+  const surpriseZs = computeKindSeparatedSurprises(surpriseInputs);
 
-  for (const ev of events) {
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i]!;
     const ccy = ev.currency.toUpperCase();
     const kind = ev.surpriseKind === "proxy" ? "proxy" : "consensus";
     // Quarantined series (unverified non-US proxy dates) never move a state,
@@ -119,34 +177,15 @@ export async function backfillDirectionStates(
     const forecast = parseEventNumber(ev.forecastLast);
     if (actual == null || forecast == null) continue;
 
-    const code = ev.eventCode || `${ccy}_${ev.event.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
-    const key = `${code}|${kind}`;
-    const past = priors.get(key) ?? [];
-
     const cutoff = cutoffByCcy.get(ccy);
     const shouldApply = cutoff == null || ev.releaseTsUtc.getTime() > cutoff;
     const cls = classifyEvent(ev.event);
     if (!shouldApply || cls.tier === "noise") {
       if (shouldApply) bump(ccy, "skipped");
-      past.push(actual - forecast);
-      priors.set(key, past);
       continue;
     }
-    if (past.length < 5) {
-      bump(ccy, "skipped");
-      past.push(actual - forecast);
-      priors.set(key, past);
-      continue;
-    }
-    const sd = stdev(past);
-    past.push(actual - forecast);
-    priors.set(key, past);
-    if (!(sd > 0)) {
-      bump(ccy, "skipped");
-      continue;
-    }
-    const surpriseZ = (actual - forecast) / sd;
-    if (!Number.isFinite(surpriseZ)) {
+    const surpriseZ = surpriseZs[i] ?? null;
+    if (surpriseZ == null) {
       bump(ccy, "skipped");
       continue;
     }
