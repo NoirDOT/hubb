@@ -22,6 +22,12 @@ interface HealthResponse {
   generatedAt: string;
   crons: CronRun[];
   snapshot: { at: string; source: string } | null;
+  eventActuals?: Array<{
+    kind: string;
+    total: number | null;
+    withActual: number | null;
+    latestActualAt: string | null;
+  }>;
 }
 
 function relativeAge(iso: string | null): string {
@@ -89,6 +95,26 @@ export function PipelineHealthStrip() {
           <span className={`w-1.5 h-1.5 rounded-full ${dotCls(c.status)}`} />
           <span className="text-foreground/80 font-medium">{c.label}</span>
           <span className="font-tabular">{relativeAge(c.finishedAt ?? c.startedAt)}</span>
+        </span>
+      ))}
+      {(data.eventActuals ?? []).map((ea) => (
+        <span
+          key={ea.kind}
+          className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground"
+          title={`${ea.kind} releases logged: ${ea.total ?? "—"} total, ${ea.withActual ?? "—"} with actuals captured`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              ea.withActual != null && ea.withActual > 0 ? "bg-emerald-500" : "bg-amber-500"
+            }`}
+          />
+          <span className="text-foreground/80 font-medium">
+            {ea.kind === "consensus" ? "Real-forecast actuals" : "Proxy actuals"}
+          </span>
+          <span className="font-tabular">
+            {ea.withActual ?? "—"} captured
+            {ea.latestActualAt ? ` · latest ${relativeAge(ea.latestActualAt)}` : ""}
+          </span>
         </span>
       ))}
       {data.snapshot && (

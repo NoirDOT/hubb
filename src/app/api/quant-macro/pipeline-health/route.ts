@@ -18,6 +18,7 @@ const CRONS: Array<{ pipeline: string; label: string }> = [
   { pipeline: "health-check", label: "Health check" },
   { pipeline: "study-review", label: "Study review" },
   { pipeline: "guided-recheck", label: "Afternoon recheck" },
+  { pipeline: "macro-layer", label: "Macro layer jobs" },
 ];
 
 export async function GET() {
@@ -43,12 +44,39 @@ export async function GET() {
         .catch(() => null),
     ]);
 
+    // Actuals-capture proof in the UI (no terminal needed): how many logged
+    // releases have real actuals, per surprise kind, and the latest one.
+    const eventActuals = await Promise.all(
+      (["consensus", "proxy"] as const).map(async (kind) => {
+        try {
+          const [total, withActual, latest] = await Promise.all([
+            db.qmEvent.count({ where: { surpriseKind: kind } }),
+            db.qmEvent.count({ where: { surpriseKind: kind, actual: { not: null } } }),
+            db.qmEvent.findFirst({
+              where: { surpriseKind: kind, actual: { not: null } },
+              orderBy: { releaseTsUtc: "desc" },
+              select: { releaseTsUtc: true },
+            }),
+          ]);
+          return {
+            kind,
+            total,
+            withActual,
+            latestActualAt: latest ? latest.releaseTsUtc.toISOString() : null,
+          };
+        } catch {
+          return { kind, total: null, withActual: null, latestActualAt: null };
+        }
+      })
+    );
+
     return NextResponse.json({
       generatedAt: new Date().toISOString(),
       crons: runs,
       snapshot: snapshot
         ? { at: snapshot.generatedAt.toISOString(), source: snapshot.source }
         : null,
+      eventActuals,
     });
   } catch (e: unknown) {
     return NextResponse.json(
