@@ -136,8 +136,13 @@ export interface AnaloguesReport {
   current: { atMs: number; regimeLabel: string | null; features: AnalogueFeatures } | null;
   analogues: AnalogueReportRow[];
   medians: Record<string, { d5: number | null; d10: number | null }>;
+  /** Snapshot rows scanned (thin history is surfaced, never hidden). */
+  historyRows: number;
   note: string;
 }
+
+/** Below this many analogues, a "distribution" is anecdote — refuse to show one. */
+export const MIN_ANALOGUES = 3;
 
 const ANALOGUE_SYMBOLS: Array<{ pair: string; symbol: string }> = [
   { pair: "EURUSD", symbol: "EURUSD=X" },
@@ -153,6 +158,7 @@ export async function getAnaloguesReport(
     current: null,
     analogues: [],
     medians: {},
+    historyRows: 0,
     note: "No snapshot history yet — analogues appear after daily snapshots accumulate.",
   };
   let rows: Array<{ payload: string; generatedAt: Date; regimeLabel: string | null }> = [];
@@ -189,12 +195,16 @@ export async function getAnaloguesReport(
   const ranked = rankAnalogues(current.features, current.atMs, parsed.slice(1), {
     topN: opts.topN ?? 8,
   });
-  if (ranked.length === 0) {
+  if (ranked.length < MIN_ANALOGUES) {
     return {
       current: { atMs: current.atMs, regimeLabel: current.regimeLabel, features: current.features },
       analogues: [],
       medians: {},
-      note: "Not enough comparable past snapshots yet (need ≥2 shared regime features, older than 21 days).",
+      historyRows: rows.length,
+      note:
+        `Only ${ranked.length} comparable past snapshot(s) in ${rows.length} rows of history ` +
+        `(need ≥2 shared regime features, older than 21 days) — below the minimum of ${MIN_ANALOGUES} ` +
+        `for a meaningful distribution. History is still accumulating; check back after more daily snapshots.`,
     };
   }
 
@@ -234,6 +244,11 @@ export async function getAnaloguesReport(
     current: { atMs: current.atMs, regimeLabel: current.regimeLabel, features: current.features },
     analogues,
     medians,
-    note: "Forward moves are measured from stored daily bars (+5/+10 trading days after each analogue date). Similarity = VIX, S&P 4-session change, HY OAS, risk-off probability.",
+    historyRows: rows.length,
+    note:
+      `Based on ${analogues.length} analogues from ${rows.length} stored snapshots. ` +
+      "Forward moves are measured from stored daily bars (+5/+10 trading days after each analogue date). " +
+      "Similarity uses US risk variables only (VIX, S&P 4-session change, HY OAS, risk-off probability) — " +
+      "read EURUSD/GBPUSD medians with extra care, since rate differentials drive those pairs more.",
   };
 }

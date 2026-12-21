@@ -114,7 +114,8 @@ Two schedulers, both calling the same cron routes with `CRON_SECRET`:
   notes, scoring), daily 06:10 (bars, reactions, backfills), Saturday 20:10
   (calendar sweep before the weekly feed rolls over + FRED proxy sync),
   Monday 06:20 (regime v2). The 15m job also cross-checks the calendar
-  against a mirror feed and captures actuals from it if the primary fails.
+  against the publisher's mirror host (same publisher — guards host outages,
+  not publisher failure) and captures actuals from it if the primary fails.
 
 > ⚠️ `CRON_SECRET` must be **identical** in Vercel env vars and in the GitHub
 > repo secret (`Settings → Secrets and variables → Actions`) — a mismatch
