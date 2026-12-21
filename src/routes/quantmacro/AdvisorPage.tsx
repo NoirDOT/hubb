@@ -242,6 +242,8 @@ export function AdvisorPage() {
   const [stateEvidence, setStateEvidence] = useState("");
   const [savingState, setSavingState] = useState(false);
   const [stateMsg, setStateMsg] = useState<string | null>(null);
+  const [adminBusy, setAdminBusy] = useState<string | null>(null);
+  const [adminMsg, setAdminMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -297,6 +299,44 @@ export function AdvisorPage() {
       setStateMsg(err instanceof Error ? err.message : "Could not save state");
     } finally {
       setSavingState(false);
+    }
+  }
+
+  async function runAdminAction(action: "retag" | "fred-proxy" | "direction-backfill") {
+    setAdminBusy(action);
+    setAdminMsg(null);
+    try {
+      const res = await fetch("/api/quant-macro/admin-maintenance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error ?? `HTTP ${res.status}`);
+      if (action === "retag") {
+        const states = (json.affectedStates ?? []) as Array<{ currency: string; stance: string; evidence: string }>;
+        setAdminMsg(
+          `Quarantined ${json.retagged ?? 0} unverified EUR/GBP/JPY proxy rows.` +
+            (states.length
+              ? ` Existing states to review: ${states.map((s) => `${s.currency} ${s.stance}`).join(", ")}.`
+              : "")
+        );
+      } else if (action === "fred-proxy") {
+        setAdminMsg(
+          `FRED proxy sync done: ${json.created ?? 0} created, ${json.updated ?? 0} updated, ` +
+            `${json.skippedUnverifiedDate ?? 0} non-US series skipped (unverified dates), ${json.errors ?? 0} errors.`
+        );
+      } else {
+        setAdminMsg(
+          `Direction-state backfill done: scanned ${json.scanned ?? 0}, applied ${json.applied ?? 0}, ` +
+            `changed ${json.changed ?? 0} states, skipped ${json.skipped ?? 0}.`
+        );
+      }
+      await load();
+    } catch (err: unknown) {
+      setAdminMsg(err instanceof Error ? err.message : "Admin action failed");
+    } finally {
+      setAdminBusy(null);
     }
   }
 
@@ -895,6 +935,44 @@ export function AdvisorPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      {/* Admin maintenance (one-off jobs, admin-only) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Admin maintenance</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          One-off jobs that normally run themselves on schedule — run them by hand here when you want
+          immediate results. Admin sign-in required; all three are safe to re-run.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            onClick={() => void runAdminAction("retag")}
+            disabled={adminBusy !== null}
+            className="rounded-md border px-2 py-1 text-xs disabled:opacity-50"
+            title="Tag stored EUR/GBP/JPY proxy rows as unverified-date (FRED load date, not release date)"
+          >
+            {adminBusy === "retag" ? "Quarantining…" : "Quarantine unverified proxy rows"}
+          </button>
+          <button
+            onClick={() => void runAdminAction("fred-proxy")}
+            disabled={adminBusy !== null}
+            className="rounded-md border px-2 py-1 text-xs disabled:opacity-50"
+            title="Sync US FRED proxy events (rolling-mean expectations from first-release prints)"
+          >
+            {adminBusy === "fred-proxy" ? "Syncing FRED (can take a minute)…" : "Sync FRED proxy events now"}
+          </button>
+          <button
+            onClick={() => void runAdminAction("direction-backfill")}
+            disabled={adminBusy !== null}
+            className="rounded-md border px-2 py-1 text-xs disabled:opacity-50"
+            title="Replay stored release prints into per-currency direction states"
+          >
+            {adminBusy === "direction-backfill" ? "Replaying…" : "Rebuild direction states now"}
+          </button>
+        </div>
+        {adminMsg && (
+          <p className="mt-2 text-xs text-muted-foreground">{adminMsg}</p>
         )}
       </section>
     </div>

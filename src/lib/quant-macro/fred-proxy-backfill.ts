@@ -169,6 +169,49 @@ export function rollingMeanForecasts(
   return out;
 }
 
+export interface RetagResult {
+  retagged: number;
+  /** Latest EUR/GBP/JPY states (NOT deleted — for manual review). */
+  affectedStates: Array<{
+    currency: string;
+    stance: string;
+    evidence: string;
+    changedAt: string;
+  }>;
+}
+
+/**
+ * Quarantine stored non-US proxy rows (source → "fred-proxy-unverified").
+ * Source-only change; reversible. Used by the CLI script and the admin UI.
+ */
+export async function retagUnverifiedProxyEvents(): Promise<RetagResult> {
+  const res = await db.qmEvent.updateMany({
+    where: {
+      surpriseKind: "proxy",
+      currency: { in: ["EUR", "GBP", "JPY"] },
+      NOT: { source: PROXY_SOURCE_UNVERIFIED },
+    },
+    data: { source: PROXY_SOURCE_UNVERIFIED },
+  });
+  const states = await db.qmDirectionState
+    .findMany({
+      where: { currency: { in: ["EUR", "GBP", "JPY"] } },
+      orderBy: { changedAt: "desc" },
+      take: 12,
+      select: { currency: true, stance: true, evidence: true, changedAt: true },
+    })
+    .catch(() => []);
+  return {
+    retagged: res.count,
+    affectedStates: states.map((s) => ({
+      currency: s.currency,
+      stance: s.stance,
+      evidence: s.evidence,
+      changedAt: s.changedAt.toISOString(),
+    })),
+  };
+}
+
 /** Source tag written for rows from release-date-verified series. */
 export const PROXY_SOURCE_VERIFIED = "fred-proxy";
 /** Source tag for unverified-date series (excluded from measurement). */
