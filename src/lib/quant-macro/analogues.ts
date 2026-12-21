@@ -141,8 +141,12 @@ export interface AnaloguesReport {
   note: string;
 }
 
-/** Below this many analogues, a "distribution" is anecdote — refuse to show one. */
-export const MIN_ANALOGUES = 3;
+/**
+ * Below this many analogues, a "distribution" is anecdote — refuse to show one.
+ * 8 = the full default panel size: partial sets (e.g. 3 near-identical days)
+ * must abstain rather than dress up as a base rate.
+ */
+export const MIN_ANALOGUES = 8;
 
 const ANALOGUE_SYMBOLS: Array<{ pair: string; symbol: string }> = [
   { pair: "EURUSD", symbol: "EURUSD=X" },
