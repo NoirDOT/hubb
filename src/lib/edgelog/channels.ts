@@ -57,8 +57,8 @@ export function embedTimestamp(): string {
 }
 
 export function embedFooter(scope: "journal" | "macro", extra?: string): { text: string } {
-  const brand = scope === "macro" ? "Quant Hub · Macro" : "Quant Hub · Journal";
-  return { text: extra ? `${brand} — ${extra}` : brand };
+  const brand = scope === "macro" ? "Quant Macro" : "EdgeLog";
+  return { text: extra ? `${brand} · ${extra}` : brand };
 }
 
 function trunc(s: string, max: number): string {
@@ -89,8 +89,10 @@ export function buildDiscordEmbed(msg: ChannelMessage, scope: "journal" | "macro
   const emoji = msg.emoji ? `${msg.emoji} ` : "";
   const { description, fields } = splitMessage(msg);
   const palette = scope === "macro" ? MACRO_COLORS : SEVERITY_COLORS;
+  // Discord shows the timestamp under the footer automatically, and the card
+  // title should carry the content, not the brand: no author line, short
+  // footer, title with emoji.
   const embed: Record<string, unknown> = {
-    author: { name: scope === "macro" ? "Quant Macro" : "EdgeLog Journal" },
     title: trunc(`${emoji}${msg.title}`, 256),
     color: palette[msg.severity ?? "low"],
     timestamp: embedTimestamp(),
@@ -112,27 +114,29 @@ function escTelegram(s: string): string {
   return s.replace(/([\\_*`\[])/g, "\\$1");
 }
 
+const TG_DIVIDER = "──────────";
+
 export function formatTelegramText(
   msg: ChannelMessage,
   scope: "journal" | "macro" = "journal"
 ): string {
+  // Telegram already shows the bot's name above the message, so no scope tag
+  // here. Layout: title, summary, divider, stacked field blocks, divider,
+  // link, and one short note for macro.
   const emoji = msg.emoji ? `${msg.emoji} ` : "";
   const { description, fields } = splitMessage(msg);
-  const scopeTag = scope === "macro" ? "Quant Macro" : "EdgeLog";
-  const parts: string[] = [
-    `*${emoji}${escTelegram(msg.title)}* · ${escTelegram(scopeTag)}`,
-  ];
+  const parts: string[] = [`${emoji}*${escTelegram(msg.title)}*`];
   if (description) parts.push(escTelegram(description));
   if (fields.length > 0) {
-    const fieldLines = fields
-      .map((f) => `• *${escTelegram(f.name)}* — ${escTelegram(f.value)}`)
-      .join("\n");
-    parts.push(fieldLines);
+    const blocks = fields
+      .map((f) => `*${escTelegram(f.name)}*\n${escTelegram(f.value)}`)
+      .join("\n\n");
+    parts.push(`${TG_DIVIDER}\n${blocks}`);
   }
   if (msg.linkUrl) {
-    parts.push(`[${escTelegram(msg.linkLabel || "Open in Quant Hub →")}](${msg.linkUrl})`);
+    parts.push(`${TG_DIVIDER}\n[${escTelegram(msg.linkLabel || "Open in Quant Hub →")}](${msg.linkUrl})`);
   }
-  parts.push(`_${escTelegram(scope === "macro" ? "Macro brief — context only, not a trade signal" : "Journal notification")}_`);
+  if (scope === "macro") parts.push("_Context only, not a trade signal._");
   return trunc(parts.join("\n\n"), 4096);
 }
 
