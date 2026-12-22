@@ -131,10 +131,10 @@ export async function buildBriefFields(
     fields.push(
       { name: "🎯 Trigger", value: String(thesis.card.trigger), inline: true },
       { name: "🛑 Stop", value: String(thesis.card.stop), inline: true },
-      { name: "🏁 Target", value: `${thesis.card.target} (${thesis.card.riskReward}R)`, inline: true },
+      { name: "🏁 Target", value: `${thesis.card.target} · ${thesis.card.riskReward}R`, inline: true },
       {
         name: "💰 Size",
-        value: `Risk $${thesis.card.size.riskUsd.toFixed(2)} (${thesis.card.size.riskPct}% of $${thesis.card.size.equityUsd.toLocaleString()})${thesis.card.size.lots != null ? ` · ${thesis.card.size.lots} lots` : ""}`,
+        value: `$${thesis.card.size.riskUsd.toFixed(2)} · ${thesis.card.size.riskPct}%${thesis.card.size.lots != null ? ` · ${thesis.card.size.lots} lots` : ""}`,
       },
       { name: "❌ Wrong if", value: thesis.card.invalidation },
     );
@@ -152,15 +152,15 @@ export async function buildBriefFields(
     fields.push({
       name: "📅 Today (UTC)",
       value: evs
-        .slice(0, 4)
-        .map((e) => `${e.time} ${e.currency} ${e.event}${e.actual ? ` (printed ${e.actual})` : ""}`.trim())
-        .join(" · "),
+        .slice(0, 3)
+        .map((e) => `${e.time} ${e.currency} ${e.event}${e.actual ? ` → ${e.actual}` : ""}`.trim())
+        .join("\n"),
     });
   }
 
   const changedParts = opts?.changedParts ?? (await snapshotChangeParts(snapshot));
   if (changedParts.length > 0) {
-    fields.push({ name: "🔄 Changed since last run", value: changedParts.join(" · ") });
+    fields.push({ name: "🔄 Changed", value: changedParts.join(" · ") });
   }
   return fields;
 }

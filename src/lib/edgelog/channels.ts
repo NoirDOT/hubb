@@ -77,12 +77,40 @@ function splitMessage(msg: ChannelMessage): { description: string; fields: Chann
   for (const line of msg.message.split("\n")) {
     const m = line.match(/^([^:\n]{2,48}):\s+(.+)$/);
     if (m && fields.length < 20) {
-      fields.push({ name: m[1].trim(), value: m[2].trim() });
+      // Short label + short value reads best as a metric chip (inline on
+      // Discord, joined on one line for Telegram); long text stays a block.
+      const name = m[1].trim();
+      const value = m[2].trim();
+      fields.push({ name, value, inline: name.length <= 22 && value.length <= 28 });
     } else {
       descLines.push(line);
     }
   }
   return { description: descLines.join("\n").trim(), fields };
+}
+
+/** Telegram has no inline fields: merge a run of inline fields into one
+ *  "Name value · Name value" line so metric triads stay scannable. */
+function telegramFieldLines(fields: ChannelField[]): string[] {
+  const lines: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length > 0) lines.push(run.join(" · "));
+    run = [];
+  };
+  for (const f of fields) {
+    const piece = f.inline
+      ? `*${escTelegram(f.name)}* ${escTelegram(f.value)}`
+      : null;
+    if (piece) {
+      run.push(piece);
+      continue;
+    }
+    flush();
+    lines.push(`*${escTelegram(f.name)}*\n${escTelegram(f.value)}`);
+  }
+  flush();
+  return lines;
 }
 
 export function buildDiscordEmbed(msg: ChannelMessage, scope: "journal" | "macro" = "journal") {
@@ -128,10 +156,7 @@ export function formatTelegramText(
   const parts: string[] = [`${emoji}*${escTelegram(msg.title)}*`];
   if (description) parts.push(escTelegram(description));
   if (fields.length > 0) {
-    const blocks = fields
-      .map((f) => `*${escTelegram(f.name)}*\n${escTelegram(f.value)}`)
-      .join("\n\n");
-    parts.push(`${TG_DIVIDER}\n${blocks}`);
+    parts.push(`${TG_DIVIDER}\n${telegramFieldLines(fields).join("\n")}`);
   }
   if (msg.linkUrl) {
     parts.push(`${TG_DIVIDER}\n[${escTelegram(msg.linkLabel || "Open in Quant Hub →")}](${msg.linkUrl})`);
