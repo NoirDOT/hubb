@@ -44,6 +44,7 @@ export interface DiscordEmbed {
   fields?: { name: string; value: string; inline?: boolean }[];
   footer?: { text?: string };
   timestamp?: string;
+  author?: { name: string };
   url?: string;
 }
 
@@ -93,6 +94,19 @@ export const COLOR: Record<string, number> = {
   cyan: 0x00bcd4,
   orange: 0xff6b35,
 };
+
+/** Shared macro embed chrome: author, timestamp and scoped footer on every card. */
+export function macroEmbedChrome(extraFooter?: string): {
+  author: { name: string };
+  timestamp: string;
+  footer: { text: string };
+} {
+  return {
+    author: { name: "Quant Macro" },
+    timestamp: new Date().toISOString(),
+    footer: { text: extraFooter ? `Quant Hub · Macro — ${extraFooter}` : "Quant Hub · Macro" },
+  };
+}
 
 export const FLAGS: Record<string, string> = {
   USD: "🇺🇸",
@@ -446,7 +460,7 @@ function buildRegime(data: NormalizedData): DiscordEmbed {
       2
     )}%\`\n\n` +
     `📋 **Trading Plan:**\n_${plans[regime] || plans.NEUTRAL}_`;
-  return { color, title: "🌍 Macro Regime Status", description: desc };
+  return { color, title: "Macro Regime", description: desc, ...macroEmbedChrome() };
 }
 
 function buildSetups(data: NormalizedData): DiscordEmbed {
@@ -487,7 +501,7 @@ function buildSetups(data: NormalizedData): DiscordEmbed {
   }
   return {
     color: COLOR.green,
-    title: "🎯 Top Setups (Macro + Structural)",
+    title: "Top Setups — macro + structure",
     description: lines.join("\n\n") || "_No high-probability setups right now._",
   };
 }
@@ -515,7 +529,7 @@ function buildCentralBanks(data: NormalizedData): DiscordEmbed {
   });
   return {
     color: COLOR.blue,
-    title: "🏛️ Central Bank Matrix",
+    title: "Central Bank Matrix",
     description: lines.join("\n\n") || "_No CB data found._",
   };
 }
@@ -562,7 +576,7 @@ function buildCentralBankDivergence(data: NormalizedData): DiscordEmbed {
   }
   return {
     color: COLOR.purple,
-    title: "⚖️ Central Bank Divergence (Macro Swing Setups)",
+    title: "Central Bank Divergence",
     description: divs.slice(0, 5).join("") || "_No significant divergences._",
   };
 }
@@ -606,7 +620,7 @@ function buildIntermarket(data: NormalizedData): DiscordEmbed {
   });
   return {
     color: COLOR.purple,
-    title: "🔗 Intermarket Flows",
+    title: "Intermarket Flows",
     description: lines.join("\n") || "_No intermarket data_",
   };
 }
@@ -637,7 +651,7 @@ function buildPairAnalysis(data: NormalizedData): DiscordEmbed {
   }
   return {
     color: COLOR.green,
-    title: "💱 AI Pair Analysis Overview",
+    title: "Pair Analysis Overview",
     description: lines.join("\n\n") || "_No pair data_",
   };
 }
@@ -649,7 +663,7 @@ function buildNewsWithImpact(data: NormalizedData): DiscordEmbed[] {
     return [
       {
         color: COLOR.amber,
-        title: "📰 Live FX Newsfeed",
+        title: "Live FX Newsfeed",
         description: "⛔ **No live news data. Check your news API source.**",
       },
     ];
@@ -668,7 +682,7 @@ function buildNewsWithImpact(data: NormalizedData): DiscordEmbed[] {
   }
   embeds.push({
     color: COLOR.amber,
-    title: "📰 Live FX Newsfeed",
+    title: "Live FX Newsfeed",
     description: summaryLines.join("\n\n"),
   });
   for (const n of highImpact.slice(0, 4)) {
@@ -704,7 +718,7 @@ function buildCalendar(data: NormalizedData): DiscordEmbed {
   if (!events.length) {
     return {
       color: COLOR.blue,
-      title: "📅 Economic Calendar (Today)",
+      title: "Today's Economic Calendar",
       description:
         "⛔ **No calendar data available.** Check Trading Economics API key or data pipeline.",
     };
@@ -720,7 +734,7 @@ function buildCalendar(data: NormalizedData): DiscordEmbed {
   });
   return {
     color: COLOR.blue,
-    title: "📅 Economic Calendar (Today)",
+    title: "Today's Economic Calendar",
     description: `${lines.join("\n")}\n\n_Source: data pipeline_`,
   };
 }
@@ -754,7 +768,7 @@ function buildMonitorSummary(data: NormalizedData): DiscordEmbed {
   }
   return {
     color: COLOR.amber,
-    title: "🧠 WHAT TO MONITOR",
+    title: "What to Watch",
     description: lines.join("\n"),
   };
 }
@@ -832,17 +846,15 @@ function buildGlossary(): DiscordEmbed[] {
   return [
     {
       color: COLOR.cyan,
-      title: "📖 Glossary — Market Structure, Macro & Central Banks",
+      title: "Glossary — Market Structure, Macro & Central Banks",
       description: buildSectionText(sections1),
-      footer: { text: "QuantMacro Glossary — Part 1 of 2" },
+      ...macroEmbedChrome("Glossary 1 of 2"),
     },
     {
       color: COLOR.cyan,
-      title: "📖 Glossary — COT, Intermarket & Trade Terms",
+      title: "Glossary — COT, Intermarket & Trade Terms",
       description: buildSectionText(sections2),
-      footer: {
-        text: "QuantMacro Glossary — Part 2 of 2  |  Terms are general definitions — always validate against live context.",
-      },
+      ...macroEmbedChrome("Glossary 2 of 2"),
     },
   ];
 }
@@ -875,7 +887,7 @@ function buildDeltaAlerts(data: NormalizedData): DiscordEmbed[] {
       `Reduce size near key round numbers and VWAP. Respect HTF structure._`;
     out.push({
       color,
-      title: `⚡ ECONOMIC SURPRISE ALERT — ${emoji} ${ccy} ${sent.toUpperCase()}`,
+      title: `Economic Surprise — ${emoji} ${ccy} ${sent.toUpperCase()}`,
       description: desc,
     });
   }
@@ -1021,6 +1033,14 @@ export class DiscordFXNotifier {
     embeds.push(buildMonitorSummary(normalized));
     embeds.push(...newsEmbeds);
     embeds.push(...glossaryEmbeds);
+    // Stamp every macro card with author/timestamp/footer (builders that
+    // already set a footer keep theirs). One bundle, one look.
+    for (const e of embeds) {
+      const chrome = macroEmbedChrome();
+      e.author = e.author ?? chrome.author;
+      e.timestamp = e.timestamp ?? chrome.timestamp;
+      e.footer = e.footer ?? chrome.footer;
+    }
 
     console.log(
       `[DISCORD] Sending ${embeds.length} embeds (${newsEmbeds.length} news, 2 glossary)...`

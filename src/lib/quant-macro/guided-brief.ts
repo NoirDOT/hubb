@@ -179,14 +179,17 @@ export async function sendGuidedBrief(
   await persistTodayCall(thesis);
   const fields = await buildBriefFields(thesis, snapshot, opts);
   const site = process.env.NEXTAUTH_URL;
-  const sent = await pushToChannels({
-    title: opts?.title ?? `Guided brief — ${thesis.confidence}`,
-    message: `${thesis.headline}\n\n${thesis.plainSummary}`,
-    severity: thesis.decision === "guided_trade" ? "medium" : "low",
-    emoji: thesis.decision === "guided_trade" ? "🧭" : "⏸️",
-    fields: fields.length > 0 ? fields : undefined,
-    linkUrl: site ? `${site}/?project=quantmacro&section=guided` : undefined,
-    linkLabel: "Open today's brief →",
-  });
+  const sent = await pushToChannels(
+    {
+      title: opts?.title ?? `Guided brief — ${thesis.confidence}`,
+      message: `${thesis.headline}\n\n${thesis.plainSummary}`,
+      severity: thesis.decision === "guided_trade" ? "medium" : "low",
+      emoji: thesis.decision === "guided_trade" ? "🧭" : "⏸️",
+      fields: fields.length > 0 ? fields : undefined,
+      linkUrl: site ? `${site}/?project=quantmacro&section=guided` : undefined,
+      linkLabel: "Open today's brief →",
+    },
+    "macro"
+  );
   return { thesis, sent };
 }

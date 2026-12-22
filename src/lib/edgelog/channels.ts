@@ -49,6 +49,18 @@ export interface ChannelMessage {
 
 const SEVERITY_COLORS = { low: 0x10b981, medium: 0xf59e0b, high: 0xef4444 } as const;
 
+/** Macro notifications get a distinct accent so the two bots are scannable at a glance. */
+const MACRO_COLORS = { low: 0x5b9eff, medium: 0x9b7eff, high: 0xff5252 } as const;
+
+export function embedTimestamp(): string {
+  return new Date().toISOString();
+}
+
+export function embedFooter(scope: "journal" | "macro", extra?: string): { text: string } {
+  const brand = scope === "macro" ? "Quant Hub · Macro" : "Quant Hub · Journal";
+  return { text: extra ? `${brand} — ${extra}` : brand };
+}
+
 function trunc(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
@@ -73,14 +85,16 @@ function splitMessage(msg: ChannelMessage): { description: string; fields: Chann
   return { description: descLines.join("\n").trim(), fields };
 }
 
-export function buildDiscordEmbed(msg: ChannelMessage) {
+export function buildDiscordEmbed(msg: ChannelMessage, scope: "journal" | "macro" = "journal") {
   const emoji = msg.emoji ? `${msg.emoji} ` : "";
   const { description, fields } = splitMessage(msg);
+  const palette = scope === "macro" ? MACRO_COLORS : SEVERITY_COLORS;
   const embed: Record<string, unknown> = {
+    author: { name: scope === "macro" ? "Quant Macro" : "EdgeLog Journal" },
     title: trunc(`${emoji}${msg.title}`, 256),
-    color: SEVERITY_COLORS[msg.severity ?? "low"],
-    timestamp: new Date().toISOString(),
-    footer: { text: "Quant Hub" },
+    color: palette[msg.severity ?? "low"],
+    timestamp: embedTimestamp(),
+    footer: embedFooter(scope),
   };
   if (msg.linkUrl) embed.url = msg.linkUrl;
   if (description) embed.description = trunc(description, 4096);
@@ -98,17 +112,27 @@ function escTelegram(s: string): string {
   return s.replace(/([\\_*`\[])/g, "\\$1");
 }
 
-export function formatTelegramText(msg: ChannelMessage): string {
+export function formatTelegramText(
+  msg: ChannelMessage,
+  scope: "journal" | "macro" = "journal"
+): string {
   const emoji = msg.emoji ? `${msg.emoji} ` : "";
   const { description, fields } = splitMessage(msg);
-  const parts: string[] = [`${emoji}*${escTelegram(msg.title)}*`];
+  const scopeTag = scope === "macro" ? "Quant Macro" : "EdgeLog";
+  const parts: string[] = [
+    `*${emoji}${escTelegram(msg.title)}* · ${escTelegram(scopeTag)}`,
+  ];
   if (description) parts.push(escTelegram(description));
-  for (const f of fields) {
-    parts.push(`*${escTelegram(f.name)}*\n${escTelegram(f.value)}`);
+  if (fields.length > 0) {
+    const fieldLines = fields
+      .map((f) => `• *${escTelegram(f.name)}* — ${escTelegram(f.value)}`)
+      .join("\n");
+    parts.push(fieldLines);
   }
   if (msg.linkUrl) {
     parts.push(`[${escTelegram(msg.linkLabel || "Open in Quant Hub →")}](${msg.linkUrl})`);
   }
+  parts.push(`_${escTelegram(scope === "macro" ? "Macro brief — context only, not a trade signal" : "Journal notification")}_`);
   return trunc(parts.join("\n\n"), 4096);
 }
 
@@ -130,7 +154,7 @@ export async function pushToChannels(
       const res = await fetch(discordUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ embeds: [buildDiscordEmbed(msg)] }),
+        body: JSON.stringify({ embeds: [buildDiscordEmbed(msg, scope)] }),
       });
       // fetch only throws on network failure — a revoked/typo'd webhook URL
       // returns 401/404 and must NOT be reported as sent.
@@ -150,7 +174,7 @@ export async function pushToChannels(
   // Telegram
   if (tg.token && tg.chatId) {
     try {
-      const text = formatTelegramText(msg);
+      const text = formatTelegramText(msg, scope);
       const res = await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
