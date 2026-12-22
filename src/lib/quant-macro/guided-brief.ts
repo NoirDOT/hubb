@@ -158,6 +158,12 @@ export async function buildBriefFields(
     });
   }
 
+  // Why this call: the strongest reasons, so the message stands alone.
+  const reasons = thesis.confidenceReasons.slice(0, 3);
+  if (reasons.length > 0) {
+    fields.push({ name: "🧠 Why", value: reasons.join("\n") });
+  }
+
   const changedParts = opts?.changedParts ?? (await snapshotChangeParts(snapshot));
   if (changedParts.length > 0) {
     fields.push({ name: "🔄 Changed", value: changedParts.join(" · ") });
@@ -179,15 +185,19 @@ export async function sendGuidedBrief(
   await persistTodayCall(thesis);
   const fields = await buildBriefFields(thesis, snapshot, opts);
   const site = process.env.NEXTAUTH_URL;
+  // Self-contained brief: the decision, the one-liner and the levels are all
+  // in the message. The site link is a footer for extra detail, never the
+  // only way to read the call.
+  const decisionLabel = thesis.decision === "guided_trade" ? "✅ TRADE" : "⏸️ STAND ASIDE";
   const sent = await pushToChannels(
     {
-      title: opts?.title ?? `Guided brief — ${thesis.confidence}`,
+      title: opts?.title ?? `Guided brief · ${decisionLabel} · ${thesis.confidence}`,
       message: `${thesis.headline}\n\n${thesis.plainSummary}`,
       severity: thesis.decision === "guided_trade" ? "medium" : "low",
-      emoji: thesis.decision === "guided_trade" ? "🧭" : "⏸️",
+      // No emoji prefix: the decision label in the title already carries one.
       fields: fields.length > 0 ? fields : undefined,
       linkUrl: site ? `${site}/?project=quantmacro&section=guided` : undefined,
-      linkLabel: "Open today's brief →",
+      linkLabel: "Full detail on the site →",
     },
     "macro"
   );
