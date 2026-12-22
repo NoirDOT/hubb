@@ -22,9 +22,10 @@
 //     source of truth; channel sends are best-effort).
 // ─────────────────────────────────────────────────────────────────────────────
 
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL;
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+import { getDiscordWebhook, getTelegramTarget } from "@/lib/channels-routing";
+
+// Journal scope only — macro notifications use their own credentials via
+// channels-routing (macro vars with journal fallback). Read lazily per call.
 
 export interface ChannelField {
   name: string;
@@ -115,13 +116,18 @@ export function formatTelegramText(msg: ChannelMessage): string {
  * Push a message to all configured external channels (Discord + Telegram).
  * Fire-and-forget — never throws, returns the list of channels attempted.
  */
-export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
+export async function pushToChannels(
+  msg: ChannelMessage,
+  scope: "journal" | "macro" = "journal"
+): Promise<string[]> {
   const sent: string[] = [];
+  const discordUrl = getDiscordWebhook(scope).url;
+  const tg = getTelegramTarget(scope);
 
   // Discord
-  if (DISCORD_WEBHOOK_URL) {
+  if (discordUrl) {
     try {
-      const res = await fetch(DISCORD_WEBHOOK_URL, {
+      const res = await fetch(discordUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ embeds: [buildDiscordEmbed(msg)] }),
@@ -142,14 +148,14 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
   }
 
   // Telegram
-  if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+  if (tg.token && tg.chatId) {
     try {
       const text = formatTelegramText(msg);
-      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      const res = await fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
+          chat_id: tg.chatId,
           text,
           parse_mode: "Markdown",
           disable_web_page_preview: true,
@@ -176,9 +182,11 @@ export async function pushToChannels(msg: ChannelMessage): Promise<string[]> {
 /**
  * Convenience: which channels are currently configured?
  */
-export function getConfiguredChannels(): { discord: boolean; telegram: boolean } {
+export function getConfiguredChannels(
+  scope: "journal" | "macro" = "journal"
+): { discord: boolean; telegram: boolean } {
   return {
-    discord: !!DISCORD_WEBHOOK_URL,
-    telegram: !!(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID),
+    discord: !!getDiscordWebhook(scope).url,
+    telegram: !!getTelegramTarget(scope).token && !!getTelegramTarget(scope).chatId,
   };
 }

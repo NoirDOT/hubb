@@ -15,6 +15,7 @@
 //   • HTTP is `fetch()` only — no axios.
 
 import { db } from "@/lib/db";
+import { getDiscordWebhook } from "@/lib/channels-routing";
 import { getMacroSnapshot } from "./persist";
 import type {
   BestPair,
@@ -951,7 +952,7 @@ export class DiscordFXNotifier {
       // who only set the crawler webhook still receive notifications.
       webhookUrl:
         config?.webhookUrl ??
-        process.env.DISCORD_WEBHOOK_URL ??
+        getDiscordWebhook("macro").url ??
         process.env.CRAWLER_WEBHOOK_URL ??
         "",
       alphaVantageKey:

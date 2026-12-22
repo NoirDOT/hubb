@@ -4,11 +4,13 @@
 // the scoring job can grade it against price later. Sending never throws.
 
 import { db } from "@/lib/db";
+import { getDiscordWebhook } from "@/lib/channels-routing";
 
 export async function sendDiscordMessage(
   content: string
 ): Promise<{ ok: boolean; reason?: string }> {
-  const url = process.env.DISCORD_WEBHOOK_URL;
+  // Macro alerts use the macro webhook when configured (fallback: journal).
+  const url = getDiscordWebhook("macro").url;
   if (!url) {
     console.warn("[ALERT] DISCORD_WEBHOOK_URL not set — alert logged only.");
     return { ok: false, reason: "no webhook configured" };

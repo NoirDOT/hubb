@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { channelRoutingStatus } from "@/lib/channels-routing";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +78,7 @@ export async function GET() {
         ? { at: snapshot.generatedAt.toISOString(), source: snapshot.source }
         : null,
       eventActuals,
+      channels: channelRoutingStatus(),
     });
   } catch (e: unknown) {
     return NextResponse.json(

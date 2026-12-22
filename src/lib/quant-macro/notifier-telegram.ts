@@ -20,6 +20,7 @@
 //   • Every send is wrapped in `logNotification()` (imported from
 //     notifier-discord.ts) so QmNotificationLog captures both channels.
 
+import { getTelegramTarget } from "@/lib/channels-routing";
 import { getMacroSnapshot } from "./persist";
 import type {
   BestPair,
@@ -568,8 +569,8 @@ export class TelegramNotifier {
 
   constructor(config?: Partial<TelegramNotifierConfig>) {
     this.config = {
-      botToken: config?.botToken ?? process.env.TELEGRAM_BOT_TOKEN ?? "",
-      chatId: config?.chatId ?? process.env.TELEGRAM_CHAT_ID ?? "",
+      botToken: config?.botToken ?? getTelegramTarget("macro").token ?? "",
+      chatId: config?.chatId ?? getTelegramTarget("macro").chatId ?? "",
       sendDelayMs: config?.sendDelayMs ?? 1200,
     };
   }
