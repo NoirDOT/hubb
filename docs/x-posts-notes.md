@@ -298,6 +298,51 @@ institutional range, and a complete macro routine.
 
 ---
 
+## 10. @MacroTrench - https://x.com/MacroTrench (timeline pasted 2026-12-23)
+
+Independent macro research account. The posts that carried usable rules:
+
+- **Direction ≠ profitable trade.** "You can get the macro thesis completely
+  right and still lose money because of timing, positioning and what's
+  already priced in. Direction is only half the battle."
+- **Stale inputs.** CPI breadth was juiced by an oil spike that had already
+  reversed 23% - so a Fed official's 50bp talk was based on data that no
+  longer described the market. Check whether the driver reversed before
+  trusting the conclusion.
+- **Look inside CPI.** The sticky issue is shelter/OER (policy itself chokes
+  housing supply); strip it out and supercore was cooling - no wage-price
+  spiral. One hot component ≠ broad heat.
+- **Energy leads the headline.** Falling oil/gasoline implies a cooler next
+  CPI via base effects (and the reverse when they turn).
+- **One print ≠ policy path.** "CPI was a beat, so the 50bp hike is real" -
+  a print moves odds, not the decision; the reaction is the repricing
+  versus what was already priced.
+- **Positioning extremes.** EUR specs at an 11-year net short, US L/S
+  leverage at the 0th percentile (biggest de-gross since Covid): a washed-out
+  market while everyone watches the tech unwind.
+
+**Use in HUBB:** added as study-guide checks in modules 2, 3, 5 and 11;
+mirrors the gate's priced-in and digest logic.
+
+## 11. @fxmacroguy - https://x.com/fxmacroguy (timeline pasted 2026-12-23)
+
+40-year FX macro trader. The posts that carried usable rules:
+
+- **Sentiment extremes**: Sentix equity sentiment deteriorating sharply while
+  AAII bears lag -> a bounce wouldn't be unreasonable.
+- **Retail positioning as a signal**: retail traders piled into AUD, NZD and
+  JPY (via Dukascopy) - crowd positioning to fade, not follow.
+- **COT detail**: large traders buying the ES dip while commercials sold -
+  watch who is on each side, not just the net.
+- **Long-horizon context**: the move in 10y yields was the second monthly
+  breakout since 1981 - regime context over decades, not days.
+- **Calendar discipline**: schedule the week around the calendar and get
+  notified as events approach (his free guide) - the same weekly process
+  HUBB automates.
+
+**Use in HUBB:** positioning/sentiment check added to module 5; the COT
+page already shows large-spec vs commercial sides.
+
 ## Study order note (user-supplied, no source link given)
 
 If learning macro FX from scratch again, study in this order:
