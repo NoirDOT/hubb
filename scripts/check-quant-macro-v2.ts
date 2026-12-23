@@ -70,6 +70,7 @@ import {
 import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-macro/gate-trade-score";
 import { isWeekendMarketClosed, liquidityFlags } from "../src/lib/quant-macro/liquidity-calendar";
 import { computeKindSeparatedSurprises } from "../src/lib/quant-macro/direction-state-backfill";
+import { computeSurpriseIndices, chunkText, renderExplainer } from "../src/lib/quant-macro/macro-explainer";
 import { featureDistance, rankAnalogues, forwardReturns, median, type AnalogueFeatures } from "../src/lib/quant-macro/analogues";
 import { compareCalendars } from "../src/lib/quant-macro/calendar-secondary";
 
@@ -562,6 +563,37 @@ async function main() {
     { code: "USD_CPI", kind: "proxy" as const, surprise: 5 },
   ]);
   check("kinds: proxy event cannot borrow consensus priors", fewProxy[fewProxy.length - 1] === null, JSON.stringify(fewProxy));
+
+  // 26. Macro explainer pieces: surprise index split/sign, chunking, render.
+  const nowMs26 = Date.parse("2026-12-23T12:00:00Z");
+  const ev26 = (event: string, actual: number, forecast: number, daysAgo: number) => ({
+    currency: "USD", event, actual, forecast, tsMs: nowMs26 - daysAgo * 86400000,
+  });
+  const surpriseEvents = [
+    ev26("Non-Farm Payrolls", 200, 100, 20), ev26("Non-Farm Payrolls", 150, 100, 10), ev26("Non-Farm Payrolls", 250, 100, 3),
+    ev26("Consumer Price Index", 0.1, 0.3, 18), ev26("Consumer Price Index", 0.2, 0.3, 8), ev26("Consumer Price Index", 0.4, 0.3, 2),
+  ];
+  const si = computeSurpriseIndices(surpriseEvents, nowMs26)[0]!;
+  check("explainer: activity beats -> positive index", si.activity != null && si.activity > 0, JSON.stringify(si));
+  check("explainer: inflation split from activity (cool first, hot recent)", si.inflation != null && si.inflation < si.activity! && si.inflationN === 3 && si.activityN === 3, JSON.stringify(si));
+  check("explainer: low coverage flagged under 20 releases", si.lowCoverage === true, JSON.stringify(si));
+  check("explainer: 4-week change reflects recent hot CPI", si.inflationChange != null && si.inflationChange > 0, JSON.stringify(si));
+
+  const long26 = Array.from({ length: 120 }, (_, i) => `line ${i}: some explainer sentence that is long enough to matter.`).join("\n");
+  const chunks26 = chunkText(long26, 500);
+  check("explainer: chunks respect the limit", chunks26.every((c) => c.length <= 500), JSON.stringify(chunks26.map((c) => c.length)));
+  check("explainer: chunks rejoin to the original content", chunks26.join("\n").replace(/\s+/g, " ").trim() === long26.replace(/\s+/g, " ").trim(), "");
+  const rendered26 = renderExplainer({
+    asof: "2026-12-23", regimeLine: "tightening, inflation rising, labour falling.",
+    riskLine: "Neutral (VIX 17.39).",
+    models: [{ model: "Regime", stage: "tightening", regime: "inflation rising", reading: "bear 96%" }],
+    modelNotes: [{ model: "Regime", note: "Tightening with sticky inflation is dollar-supportive." }],
+    combining: "The models lean 2-1 toward a firmer dollar.",
+    currencyNotes: [{ currency: "USD", note: "hawkish · COT 83 crowded long" }],
+    weekAhead: ["12-23 13:30 USD — Core PCE"],
+    caveats: ["Context, not a signal."],
+  });
+  check("explainer: render carries every section", ["TRADE IDEAS", "MODEL TABLE", "Regime", "Combining the reads", "BY CURRENCY", "WEEK AHEAD", "CAVEATS"].every((s) => rendered26.includes(s)), rendered26.slice(0, 200));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

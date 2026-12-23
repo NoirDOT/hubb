@@ -94,6 +94,18 @@ interface AllReactionsPayload {
   error?: string;
 }
 
+interface ExplainerPayload {
+  asof: string;
+  regimeLine: string;
+  riskLine: string;
+  models: Array<{ model: string; stage: string; regime: string; reading: string }>;
+  modelNotes: Array<{ model: string; note: string }>;
+  combining: string;
+  currencyNotes: Array<{ currency: string; note: string }>;
+  weekAhead: string[];
+  caveats: string[];
+}
+
 interface AnaloguesPayload {
   current: {
     atMs: number;
@@ -235,6 +247,7 @@ export function AdvisorPage() {
   const [data, setData] = useState<AdvisorPayload | null>(null);
   const [allReactions, setAllReactions] = useState<AllReactionsPayload | null>(null);
   const [analogues, setAnalogues] = useState<AnaloguesPayload | null>(null);
+  const [explainer, setExplainer] = useState<ExplainerPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stateCcy, setStateCcy] = useState("USD");
@@ -265,6 +278,15 @@ export function AdvisorPage() {
         if (gres.ok) setAnalogues((await gres.json()) as AnaloguesPayload);
       } catch {
         setAnalogues(null);
+      }
+      try {
+        const xres = await fetch("/api/quant-macro/explainer", { cache: "no-store" });
+        if (xres.ok) {
+          const xjson = (await xres.json()) as { explainer: ExplainerPayload };
+          setExplainer(xjson.explainer);
+        }
+      } catch {
+        setExplainer(null);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load advisor data");
@@ -633,6 +655,83 @@ export function AdvisorPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      {/* Macro explainer: model-by-model reasoning */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Macro explainer</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Every model explained in plain English with its FX implication, then combined. Engine
+          numbers only; also sent to the macro channels after the daily brief.
+        </p>
+        {!explainer ? (
+          <p className="mt-2 text-sm text-muted-foreground">Explainer unavailable right now.</p>
+        ) : (
+          <div className="mt-3 space-y-4 text-sm">
+            <div>
+              <p><span className="font-medium">Regime:</span> {explainer.regimeLine}</p>
+              <p><span className="font-medium">Risk:</span> {explainer.riskLine}</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3">Model</th>
+                    <th className="py-1 pr-3">Stage</th>
+                    <th className="py-1 pr-3">Regime</th>
+                    <th className="py-1">Reading</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {explainer.models.map((m) => (
+                    <tr key={m.model} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{m.model}</td>
+                      <td className="py-1.5 pr-3 capitalize">{m.stage}</td>
+                      <td className="py-1.5 pr-3">{m.regime}</td>
+                      <td className="py-1.5 text-muted-foreground">{m.reading}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="space-y-2">
+              {explainer.modelNotes.map((n) => (
+                <p key={n.model} className="text-xs leading-relaxed text-muted-foreground">
+                  <span className="font-medium text-foreground">{n.model}.</span> {n.note}
+                </p>
+              ))}
+            </div>
+            <div className="rounded-md border-l-2 border-l-foreground/30 pl-3 text-xs">
+              <span className="font-medium">Combining the reads.</span> {explainer.combining}
+            </div>
+            <div>
+              <h4 className="text-xs font-semibold uppercase text-muted-foreground">By currency</h4>
+              <ul className="mt-1 space-y-1 text-xs">
+                {explainer.currencyNotes.map((c) => (
+                  <li key={c.currency}>
+                    <span className="font-medium">{c.currency}</span>{" "}
+                    <span className="text-muted-foreground">{c.note}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {explainer.weekAhead.length > 0 && (
+              <div>
+                <h4 className="text-xs font-semibold uppercase text-muted-foreground">Week ahead (high impact, UTC)</h4>
+                <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                  {explainer.weekAhead.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+              {explainer.caveats.map((c) => (
+                <li key={c}>• {c}</li>
+              ))}
+            </ul>
           </div>
         )}
       </section>
