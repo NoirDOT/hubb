@@ -54,20 +54,23 @@ function daysSince(iso: string | undefined): number {
 // differentials inside Module 3; forward curves/implied policy inside
 // Module 2 + the Guided SOFR proxy) → risk sentiment → positioning →
 // cross-asset → putting it all together.
-const LEARNING_PATH = [0, 1, 2, 3, 4, 11, 5, 7, 8, 9, 6, 10, 12];
+const LEARNING_PATH = [0, 1, 2, 3, 13, 4, 11, 5, 7, 8, 9, 14, 6, 10, 15, 12];
 const STAGE_BY_MODULE: Record<number, string> = {
   0: "Step 0 · Foundations — skim first",
   1: "Step 0 · Foundations — skim first",
   2: "Step 1 · Monetary policy",
   3: "Step 2 · Inflation & labour markets",
+  13: "Step 3 · Forward curves & carry",
   4: "Step 2 · Inflation & labour markets",
   11: "Step 5 · Risk sentiment & haven demand",
   5: "Step 6 · Positioning",
   7: "Step 7 · Cross-asset relationships",
   8: "Step 7 · Cross-asset relationships",
   9: "Step 7 · Cross-asset relationships",
+  14: "Step 8 · External balance & the dollar system",
   6: "Putting it all together",
   10: "Putting it all together",
+  15: "Putting it all together · Execution",
   12: "Putting it all together",
 };
 const PATH_INDEX: Record<number, number> = Object.fromEntries(
@@ -355,7 +358,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
           </h1>
         </div>
         <p className="text-sm text-[var(--ink-2)] font-serif">
-          13 subskills mapped to the 13 modules · levels are earned, not given ·{" "}
+          16 subskills mapped to the 16 modules · levels are earned, not given ·{" "}
           <span className="text-[var(--stem)] font-medium">{overall}% overall</span>
           {" · "}{atLevel3Count} of {STUDY_MODULES.length} at level 3+
         </p>

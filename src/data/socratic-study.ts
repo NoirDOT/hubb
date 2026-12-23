@@ -2,7 +2,7 @@
 //
 // Maps the socratic-tutor skill (diagnostic placement, 0–5 skill map,
 // one-question-at-a-time loops, earned levels, spaced review, final
-// assessment) onto the existing 13 StudyGuide modules. The module content
+// assessment) onto the existing 16 StudyGuide modules. The module content
 // in macro-study-guide.ts stays the lesson material; this file adds the
 // interactive checks, diagnostic, and final assessment that turn passive
 // reading into earned levels. Pure data + helpers — UI lives in
@@ -192,6 +192,36 @@ export const MODULE_CHECKS: Record<number, SocraticQuestion[]> = {
       ["It looks professional", "It makes bias updates and mistakes measurable — you can score which views actually worked", "It saves screenshots"], 1,
       "How would you know your CPI calls work better than your jobs calls, without records?",
       "Measurable feedback: scored entries show which theses, regimes and setups actually made money — that's how the process improves."),
+  ],
+  13: [
+    q(13, "US rates are 4.8%, Japan 0.6%, and the 12-month USD/JPY forward trades ~4% below spot. Why?",
+      ["The market forecasts a 4% yen rally", "Forward points are arithmetic from the rate gap (covered parity) — the carry priced, not a forecast", "Brokers set forwards arbitrarily"], 1,
+      "Who would arbitrage a hedged return that differed from the domestic rate?",
+      "Covered interest parity: the hedged foreign return must equal the domestic rate, so the higher-yielding currency trades at a forward discount. The yen can still rally or keep falling around it."),
+    q(13, "A carry trade earns 5% a year. What decides whether one bad week wipes it out?",
+      ["Only the size of the differential", "Carry-to-vol and unwind correlation — crowded high-yield longs crash together", "Nothing, carry always recovers"], 1,
+      "Carry is slow income with fast losses. What is the pair's annualised volatility?",
+      "Carry-to-vol = differential / annualised vol. Below ~0.5 the income doesn't pay for the crash risk; unwinds are leveraged and correlated (Aug 2024, 2008 AUD/JPY). Size for the unwind, not the income."),
+  ],
+  14: [
+    q(14, "Europe's energy import bill doubles. What happens to the euro even if the ECB hikes?",
+      ["It rises — hikes always support", "It can fall: the terms-of-trade shock weighs more than the rate hike", "Nothing — trade is irrelevant to FX"], 1,
+      "Which economy is getting poorer in real terms, and what does that do to capital flows?",
+      "Terms of trade = export prices / import prices. A collapse weakens the external balance and the currency: in 2022 EUR/USD fell to 0.95 despite ECB hikes. Rate differentials are the waves; external balance is the tide."),
+    q(14, "The dollar strengthens both when US growth is strong and when global risk collapses. What is that pattern called?",
+      ["The dollar smile", "The carry trade", "Purchasing power parity"], 0,
+      "Three states: US strong, world strong, world scared. Where does USD sit in each?",
+      "The dollar smile: USD firms when the US outgrows the world (rate pull) and when risk collapses (funding/haven demand), softening in synchronized global growth. It tells you the driver before you assign a narrative."),
+  ],
+  15: [
+    q(15, "GBP/USD drops 6% in minutes at 02:00 UTC with no data release. Best explanation?",
+      ["A fundamental repricing", "Thin Asian-session liquidity: small flow moved price massively (Oct 2016 flash crash)", "The chart broke a pattern"], 1,
+      "Who is trading at 2am UTC, and how deep is the order book?",
+      "Liquidity is lumpy: Asian hours are thin for GBP. In Oct 2016 GBP fell from ~1.26 to ~1.18 in minutes on light volume. Wicks in thin hours are liquidity, not information — never place stops where the book is empty."),
+    q(15, "Month-end, 15:45 UTC, the London fix approaches. You want a new entry. Best move?",
+      ["Enter now — volume is highest", "Wait: fix-window rebalancing distorts price; enter after 16:05", "Cancel all stops"], 1,
+      "Who is forced to transact in that window, and do they care about your entry price?",
+      "Pension and index rebalancing concentrates at the 16:00 London fix; the 15:30–16:00 print reflects that flow, not your setup. Enter after the window and keep stops out of it."),
   ],
 };
 
