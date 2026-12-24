@@ -23,11 +23,16 @@ Two rules hold for every item here:
 
 ## Order of work
 
-1. Point-in-time forecast fix. It protects every backtest we run.
-2. Cross-event surprise index. It uses data we already store.
+1. Point-in-time forecast fix. It protects every backtest we run. **Built.**
+2. Cross-event surprise index. It uses data we already store. **Built.**
 3. Currency strength table from our own bars. It is cheap and it replaces a
-   paid screen.
-4. Meeting pricing for EUR, GBP and JPY. It needs a new free source first.
+   paid screen. **Built.**
+4. Fix the Change unit gap. **Built.**
+5. Meeting pricing for EUR, GBP and JPY. It needs a new free source first.
+6. Test the liquidity force. One check before adding more layers.
+7. Real yield differential per pair. We have the pieces.
+8. Commentary tracker. Needs a text pipeline.
+9. Nowcast of growth. Needs a free nowcasting series.
 
 ## What we must not do
 
