@@ -59,63 +59,68 @@ export async function syncPriceBars(opts?: {
   let errors = 0;
   const now = new Date();
 
-  for (const interval of intervals) {
-    const period1 = new Date(now.getTime() - LOOKBACK_DAYS[interval] * 24 * 60 * 60 * 1000);
-    for (const symbol of symbols) {
-      try {
-        const candles = await fetchYahooCandles(symbol, {
-          period1,
-          period2: now,
-          interval: YAHOO_INTERVAL[interval],
-        });
-        fetched += candles.length;
-        if (candles.length === 0) continue;
+  // Run all symbol-interval combinations in parallel.
+  const tasks: Array<Promise<void>> = [];
+  for (const symbol of symbols) {
+    for (const interval of intervals) {
+      tasks.push((async () => {
+        const period1 = new Date(now.getTime() - LOOKBACK_DAYS[interval] * 24 * 60 * 60 * 1000);
+        try {
+          const candles = await fetchYahooCandles(symbol, {
+            period1,
+            period2: now,
+            interval: YAHOO_INTERVAL[interval],
+          });
+          fetched += candles.length;
+          if (candles.length === 0) return;
 
-        const rows = candles
-          .filter(
-            (c) =>
-              Number.isFinite(c.close) &&
-              Number.isFinite(c.open) &&
-              Number.isFinite(c.high) &&
-              Number.isFinite(c.low)
-          )
-          .map((c) => ({
-            symbol,
-            interval,
-            tsUtc: new Date(c.timestamp * 1000),
-            open: c.open,
-            high: c.high,
-            low: c.low,
-            close: c.close,
-            volume: Number.isFinite(c.volume) ? c.volume : null,
-            source: "yahoo",
-          }));
-        if (rows.length === 0) continue;
+          const rows = candles
+            .filter(
+              (c) =>
+                Number.isFinite(c.close) &&
+                Number.isFinite(c.open) &&
+                Number.isFinite(c.high) &&
+                Number.isFinite(c.low)
+            )
+            .map((c) => ({
+              symbol,
+              interval,
+              tsUtc: new Date(c.timestamp * 1000),
+              open: c.open,
+              high: c.high,
+              low: c.low,
+              close: c.close,
+              volume: Number.isFinite(c.volume) ? c.volume : null,
+              source: "yahoo",
+            }));
+          if (rows.length === 0) return;
 
-        // Chunked inserts keep the statement size small.
-        for (let i = 0; i < rows.length; i += 500) {
-          const chunk = rows.slice(i, i + 500);
-          try {
-            const res = await db.qmPriceBar.createMany({
-              data: chunk,
-              skipDuplicates: true,
-            });
-            stored += res.count;
-          } catch (e: unknown) {
-            errors++;
-            console.warn(
-              `  [BARS] insert failed ${symbol} ${interval}: ${e instanceof Error ? e.message : String(e)}`
-            );
+          // Chunked inserts keep the statement size small.
+          for (let i = 0; i < rows.length; i += 500) {
+            const chunk = rows.slice(i, i + 500);
+            try {
+              const res = await db.qmPriceBar.createMany({
+                data: chunk,
+                skipDuplicates: true,
+              });
+              stored += res.count;
+            } catch (e: unknown) {
+              errors++;
+              console.warn(
+                `  [BARS] insert failed ${symbol} ${interval}: ${e instanceof Error ? e.message : String(e)}`
+              );
+            }
           }
+        } catch (e: unknown) {
+          errors++;
+          console.warn(
+            `  [BARS] fetch failed ${symbol} ${interval}: ${e instanceof Error ? e.message : String(e)}`
+          );
         }
-      } catch (e: unknown) {
-        errors++;
-        console.warn(
-          `  [BARS] fetch failed ${symbol} ${interval}: ${e instanceof Error ? e.message : String(e)}`
-        );
-      }
+      })());
     }
   }
+  await Promise.all(tasks);
 
   return { fetched, stored, errors };
 }

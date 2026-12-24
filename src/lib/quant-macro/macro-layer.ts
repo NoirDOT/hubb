@@ -6,6 +6,7 @@
 //   "15m"   calendar refresh on event days (T-3h..T+6h), advisor notes,
 //           Monday brief / daily digest / Friday scorecard, call log + scoring
 //   "daily" rate path, daily bars, large revisions, gap check
+//           (Saturdays also run the calendar sweep and the FRED catch-up)
 //   "weekly" regime v2 refit snapshot
 //
 // Wired to GitHub Actions (.github/workflows/macro-layer.yml) with CRON_SECRET.
@@ -23,10 +24,12 @@ import { computeRegimeV2, saveRegimeV2 } from "./regime-v2";
 import { checkLargeRevisions } from "./revisions";
 import { runWeeklyRhythm } from "./weekly-rhythm";
 import { recordEventCalls, scoreEventCalls, gradeAlerts } from "./grading";
-import { classifyEvent, applyReleasesToDirectionStates } from "./direction-state";
+import { classifyEvent, applyReleasesToDirectionStates, lookupMeasuredTier, clearMeasuredTierCache } from "./direction-state";
 import { sendAlert, alertAlreadySent } from "./alert-delivery";
 import { getMacroSnapshot } from "./persist";
 import { refreshEventReactions } from "./event-reactions";
+import { runFredProxyBackfill } from "./fred-proxy-backfill";
+import { runDirectionStateBackfill } from "./direction-state-backfill";
 
 export type MacroLayerJob = "30m" | "15m" | "daily" | "weekly";
 
@@ -106,6 +109,7 @@ export async function runMacroLayerJob(
   job: MacroLayerJob,
   now: Date = new Date()
 ): Promise<Record<string, unknown>> {
+  clearMeasuredTierCache();
   if (job === "30m") {
     const headlines = await logHeadlines();
     const reactions = await scoreRecentHeadlines();
@@ -129,16 +133,25 @@ export async function runMacroLayerJob(
       await upsertMacroEvent(ev, now, "live");
     }
     // Tier-1 event window check: T-3h .. T+6h.
-    const eventDayWindow = calendar.some((ev) => {
-      const due = eventDueMs(ev as any);
-      if (due == null) return false;
-      const impact = String(ev.importance ?? "").toLowerCase();
-      if (impact !== "high") return false;
-      const cls = classifyEvent(String(ev.event ?? ""));
-      if (cls.tier !== "direction_setter") return false;
-      const diff = due - now.getTime();
-      return diff >= -3 * 3600 * 1000 && diff <= 6 * 3600 * 1000;
-    });
+    const eventDayWindowResults = await Promise.all(
+      calendar.map(async (ev) => {
+        const due = eventDueMs(ev as any);
+        if (due == null) return false;
+        const impact = String(ev.importance ?? "").toLowerCase();
+        if (impact !== "high") return false;
+        const ccy = String(ev.currency ?? "").toUpperCase();
+        const eventName = String(ev.event ?? "");
+        const cls = classifyEvent(eventName);
+        // Use the measured tier when a stored row exists.
+        const eventCode = `${ccy}_${eventName.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+        const measured = await lookupMeasuredTier(ccy, eventCode);
+        if (measured) cls.tier = measured.tier;
+        if (cls.tier !== "direction_setter") return false;
+        const diff = due - now.getTime();
+        return diff >= -3 * 3600 * 1000 && diff <= 6 * 3600 * 1000;
+      })
+    );
+    const eventDayWindow = eventDayWindowResults.some(Boolean);
 
     const snapshot = await getMacroSnapshot();
     const events = calendar.length > 0 ? calendar : (snapshot?.calendar ?? []);
@@ -162,17 +175,51 @@ export async function runMacroLayerJob(
 
   if (job === "daily") {
     const ratePath = await syncRatePath();
-    const bars = await syncPriceBars({ intervals: ["1d"] });
+    const bars = await syncPriceBars({ intervals: ["1h", "1d"] });
     const revisions = await checkLargeRevisions();
+    // Saturday sweep: capture remaining actuals before the ForexFactory feed
+    // rolls over. Run an extra calendar refresh on Saturdays.
+    let saturdaySweep: unknown = null;
+    if (now.getDay() === 6) {
+      try {
+        const sweepCalendar = await fetchCalendar();
+        for (const ev of sweepCalendar) {
+          await upsertMacroEvent(ev, now, "live");
+        }
+        saturdaySweep = { events: sweepCalendar.length };
+      } catch (e: unknown) {
+        saturdaySweep = { error: e instanceof Error ? e.message : String(e) };
+      }
+    }
+    // FRED catch-up: only run on Saturdays to keep other daily runs fast.
+    // Direction-state backfill runs only in the weekly job.
+    let fredCatchup: unknown = null;
+    if (now.getDay() === 6) {
+      try {
+        fredCatchup = await runFredProxyBackfill();
+      } catch (e: unknown) {
+        fredCatchup = { error: e instanceof Error ? e.message : String(e) };
+      }
+    } else {
+      fredCatchup = { skipped: true, reason: "not Saturday" };
+    }
     // Measure each event x pair from the stored bars, then store the tier and
     // the +1d / +5d drift the gate and the advisor read.
-    const reactions = await refreshEventReactions(now);
+    const reactionsConsensus = await refreshEventReactions(now, "consensus");
+    const reactionsProxy = await refreshEventReactions(now, "proxy");
+    const reactions = { ...reactionsConsensus, proxySaved: reactionsProxy.saved };
     const gaps = await checkDataGaps(now);
-    return { job, ratePath, bars, revisions, reactions, gaps };
+    return { job, ratePath, bars, revisions, saturdaySweep, fredCatchup, reactions, gaps };
   }
 
   // weekly
+  const fredCatchup = await runFredProxyBackfill().catch((e: unknown) => ({
+    error: e instanceof Error ? e.message : String(e),
+  }));
+  const directionStateBackfill = await runDirectionStateBackfill().catch((e: unknown) => ({
+    error: e instanceof Error ? e.message : String(e),
+  }));
   const regime = await computeRegimeV2();
   const saved = await saveRegimeV2(regime);
-  return { job, regime, saved };
+  return { job, fredCatchup, directionStateBackfill, regime, saved };
 }

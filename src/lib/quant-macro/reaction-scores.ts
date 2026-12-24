@@ -14,6 +14,7 @@ export interface EventReactionRow {
   family: string;
   tier: ReactionTier;
   n: number;
+  surpriseKind?: string;
   /** Mean move from EOD of the release day to +1 trading day, in percent. */
   drift1dPct: number | null;
   /** Mean move from EOD to +5 trading days, in percent. */
@@ -142,6 +143,16 @@ export interface PairDriftScore {
   n: number;
   confidence: string;
   events: string[];
+  /** Surprise bucket of the measured rows: consensus, proxy or mixed. */
+  surprise_kind: string;
+}
+
+/** Single bucket name for a row set, or "mixed" when both kinds appear. */
+export function surpriseKindOfRows(rows: EventReactionRow[] | undefined): string | null {
+  if (!rows || rows.length === 0) return null;
+  const kinds = new Set(rows.map((r) => r.surpriseKind).filter((k): k is string => !!k));
+  if (kinds.size === 0) return null;
+  return kinds.size === 1 ? Array.from(kinds)[0] : "mixed";
 }
 
 /**
@@ -187,6 +198,7 @@ export function pairDriftScores(
       n: top.n,
       confidence: top.confidence,
       events: Array.from(entry.codes),
+      surprise_kind: surpriseKindOfRows(entry.rows) ?? "none",
     };
   }
   return out;

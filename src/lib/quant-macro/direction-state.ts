@@ -109,8 +109,12 @@ export interface EventSurprise {
   eventName: string;
   surpriseZ: number; // positive = higher print than forecast
   releaseTsUtc: Date;
+  /** Which surprise bucket this event belongs to. */
+  surpriseKind?: "consensus" | "proxy";
   /** Tier from the measured reaction study, when a stored row exists. */
   measuredTier?: EventTier;
+  /** Confidence of the measured tier (low/medium/high). */
+  measuredConfidence?: "low" | "medium" | "high";
 }
 
 export type StateDecision =
@@ -133,8 +137,15 @@ export function decideStateChange(
   ev: EventSurprise
 ): StateDecision {
   const cls = classifyEvent(ev.eventName);
-  // The measured tier from the reaction study wins when a stored row exists.
-  if (ev.measuredTier) cls.tier = ev.measuredTier;
+  // The measured tier from the reaction study wins when a stored row exists
+  // with medium or high confidence. Thin-data (low confidence) measured
+  // tiers do not override well-known direction-setters.
+  if (
+    ev.measuredTier &&
+    (ev.measuredConfidence === "medium" || ev.measuredConfidence === "high")
+  ) {
+    cls.tier = ev.measuredTier;
+  }
   const ccy = ev.currency.toUpperCase();
   const bias = cls.goodWhenHigh ? ev.surpriseZ : -ev.surpriseZ;
 
@@ -217,36 +228,80 @@ export async function saveDirectionState(state: DirectionState): Promise<boolean
   }
 }
 
-/** Look up the measured tier for one currency event from the stored rows. */
-async function lookupMeasuredTier(currency: string, eventCode: string): Promise<EventTier | null> {
+/** Look up the measured tier and confidence for one currency event from the
+ * stored rows. Prefers the consensus bucket; falls back to proxy when no
+ * consensus row exists. When a surpriseKind is given, only that bucket is
+ * used. */
+const _measuredTierCache = new Map<string, { tier: EventTier; confidence: "low" | "medium" | "high" } | null>();
+
+export function clearMeasuredTierCache(): void {
+  _measuredTierCache.clear();
+}
+
+export async function lookupMeasuredTier(
+  currency: string,
+  eventCode: string,
+  surpriseKind?: "consensus" | "proxy"
+): Promise<{ tier: EventTier; confidence: "low" | "medium" | "high" } | null> {
+  const cacheKey = `${currency}:${eventCode}:${surpriseKind ?? "any"}`;
+  if (_measuredTierCache.has(cacheKey)) {
+    return _measuredTierCache.get(cacheKey)!;
+  }
   try {
-    const rows = await db.qmEventReaction.findMany({
+    const all = await db.qmEventReaction.findMany({
       where: { eventCode },
-      select: { pair: true, tier: true },
+      select: { pair: true, tier: true, confidence: true, surpriseKind: true },
     });
+    if (all.length === 0) return null;
+    let rows = all;
+    if (surpriseKind) {
+      rows = all.filter((r) => r.surpriseKind === surpriseKind);
+    } else {
+      const consensus = all.filter((r) => r.surpriseKind === "consensus");
+      if (consensus.length > 0) rows = consensus;
+      else rows = all.filter((r) => r.surpriseKind === "proxy");
+    }
     if (rows.length === 0) return null;
     const pairs = linkedPairs(currency);
     const hit = rows.filter((r) => pairs.includes(r.pair));
     if (hit.length === 0) return null;
     const TIER_RANK: Record<EventTier, number> = { direction_setter: 3, day_shifter: 2, noise: 1 };
-    let best: EventTier = "noise";
+    const CONF_RANK: Record<string, number> = { low: 1, medium: 2, high: 3 };
+    let bestTier: EventTier = "noise";
+    let bestConf: "low" | "medium" | "high" = "low";
     for (const r of hit) {
       const t = r.tier as EventTier;
-      if (TIER_RANK[t] > TIER_RANK[best]) best = t;
+      const c = r.confidence as "low" | "medium" | "high";
+      if (TIER_RANK[t] > TIER_RANK[bestTier]) {
+        bestTier = t;
+        bestConf = c;
+      } else if (TIER_RANK[t] === TIER_RANK[bestTier]) {
+        if (CONF_RANK[c] > CONF_RANK[bestConf]) bestConf = c;
+      }
     }
-    return best;
+    const result = { tier: bestTier, confidence: bestConf };
+    _measuredTierCache.set(cacheKey, result);
+    return result;
   } catch {
+    _measuredTierCache.set(cacheKey, null);
     return null;
   }
 }
 
 /** Read the latest state, decide, and save when it changes. */
 export async function applyEventToDirectionState(ev: EventSurprise): Promise<StateDecision> {
-  // Fill in the measured tier when a stored row exists.
+  // Fill in the measured tier and confidence when a stored row exists.
   if (ev.measuredTier === undefined) {
     const code = `${ev.currency.toUpperCase()}_${ev.eventName.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
-    const tier = await lookupMeasuredTier(ev.currency, code);
-    ev.measuredTier = tier ?? undefined;
+    const result = await lookupMeasuredTier(
+      ev.currency,
+      code,
+      ev.surpriseKind === "proxy" ? "proxy" : ev.surpriseKind === "consensus" ? "consensus" : undefined
+    );
+    if (result) {
+      ev.measuredTier = result.tier;
+      ev.measuredConfidence = result.confidence;
+    }
   }
   const current = await getLatestDirectionState(ev.currency);
   // An older release must not overwrite a state that came from a newer one.
@@ -308,6 +363,7 @@ export interface ReleaseSurprise {
   time?: string | null;
   release_ts_utc?: string | null;
   ts_utc?: string | null;
+  surpriseKind?: "consensus" | "proxy" | null;
 }
 
 export interface ReleaseSurpriseResult {
@@ -340,11 +396,20 @@ export async function applyReleasesToDirectionStates(
     if (!ccy || !eventName) continue;
     if (String(ev.importance ?? "").toLowerCase() !== "high") continue;
     const cls = classifyEvent(eventName);
-    // Use the measured tier from the reaction study when a stored row exists.
     const eventCode = `${ccy}_${eventName.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
-    const measured = await lookupMeasuredTier(ccy, eventCode);
-    if (measured) cls.tier = measured;
-    if (cls.tier !== "direction_setter") continue;
+    const sk = (ev.surpriseKind === "proxy" ? "proxy" : "consensus") as "consensus" | "proxy";
+    // Early skip: if classifyEvent says tier is not direction_setter and
+    // there's no measured tier override, no need to process prior surprises.
+    const measured = await lookupMeasuredTier(ccy, eventCode, sk);
+    const measuredTierConfidence = measured && (measured.confidence === "medium" || measured.confidence === "high");
+    let effectiveTier = cls.tier;
+    if (measuredTierConfidence) {
+      effectiveTier = measured.tier;
+    }
+    if (effectiveTier !== "direction_setter") continue;
+    if (measuredTierConfidence) {
+      cls.tier = measured!.tier;
+    }
     const releaseMs = releaseMsOf(ev);
     if (releaseMs == null) continue;
     // Wait for the release and the no-trade window to pass.
@@ -352,21 +417,24 @@ export async function applyReleasesToDirectionStates(
 
     // Use the logged forecastLast for this release, the same field the prior
     // surprises use, so the surprise is measured the same way.
-    let loggedForecastLast: string | null = null;
-    try {
-      const row = await db.qmEvent.findUnique({
-        where: {
-          currency_event_releaseTsUtc: {
-            currency: ccy,
-            event: eventName,
-            releaseTsUtc: new Date(releaseMs),
+    // Use ev.forecast if provided (avoids a DB round-trip).
+    let loggedForecastLast: string | null = ev.forecast != null ? String(ev.forecast) : null;
+    if (loggedForecastLast == null) {
+      try {
+        const row = await db.qmEvent.findUnique({
+          where: {
+            currency_event_releaseTsUtc: {
+              currency: ccy,
+              event: eventName,
+              releaseTsUtc: new Date(releaseMs),
+            },
           },
-        },
-        select: { forecastLast: true },
-      });
-      loggedForecastLast = row?.forecastLast ?? null;
-    } catch {
-      loggedForecastLast = null;
+          select: { forecastLast: true },
+        });
+        loggedForecastLast = row?.forecastLast ?? null;
+      } catch {
+        loggedForecastLast = null;
+      }
     }
 
     const actual = parseEventNumber(ev.actual);
@@ -376,6 +444,7 @@ export async function applyReleasesToDirectionStates(
       continue;
     }
 
+    // Query prior surprises for this event.
     let prior: number[] = [];
     try {
       const rows = await db.qmEvent.findMany({
@@ -384,7 +453,7 @@ export async function applyReleasesToDirectionStates(
           releaseTsUtc: { lt: new Date(releaseMs) },
           actual: { not: null },
           forecastLast: { not: null },
-          surpriseKind: "consensus",
+          surpriseKind: sk,
         },
         orderBy: { releaseTsUtc: "desc" },
         take: 36,
@@ -416,13 +485,21 @@ export async function applyReleasesToDirectionStates(
       continue;
     }
     res.applied++;
-    const measuredTier = await lookupMeasuredTier(ccy, eventCode);
+    // Reuse the measured tier from the first lookup (no second DB query).
+    const measuredTier =
+      measured &&
+      (measured.confidence === "medium" || measured.confidence === "high")
+        ? measured.tier
+        : undefined;
+    const measuredConfidence = measuredTier ? (measured?.confidence ?? undefined) : undefined;
     const decision = await applyEventToDirectionState({
       currency: ccy,
       eventName,
       surpriseZ,
       releaseTsUtc: new Date(releaseMs),
-      measuredTier: measuredTier ?? undefined,
+      surpriseKind: sk,
+      measuredTier,
+      measuredConfidence,
     });
     if (decision.changed) res.changed++;
     else res.reasons.push(`${eventCode}: ${decision.reason}`);

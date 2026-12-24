@@ -23,6 +23,7 @@ import {
   driftForCurrencyEvent,
   eventCodeOf,
   pairDriftScores,
+  surpriseKindOfRows,
   tierForCurrencyEvent,
   type EventReactionMap,
   type PairDriftScore,
@@ -47,6 +48,8 @@ export interface GateEventWindow {
   drift_1d_pct: number | null;
   drift_5d_pct: number | null;
   drift_n: number | null;
+  /** Bucket of the measured rows for this event: consensus, proxy, mixed or null. */
+  surprise_kind: string | null;
 }
 
 export interface GateRegimeV2 {
@@ -73,6 +76,8 @@ export interface GateJsonV2 {
   cross_asset_confirmed: boolean | null;
   direction_states: Record<string, { stance: string; evidence: string }>;
   pair_drift_scores: Record<string, PairDriftScore>;
+  /** Which surprise bucket the measured drift came from. */
+  surprise_kind: string;
   liquidity: LiquidityFlags;
   restricted_instruments: string[];
 }
@@ -135,6 +140,8 @@ export function buildGateJson(args: {
   openPositions?: OpenPosition[];
   /** Measured reaction rows. When present, they set the tier, not the names. */
   eventReactions?: EventReactionMap | null;
+  /** Which surprise bucket the reaction rows came from. */
+  surpriseKind?: string;
 }): GateJsonV2 {
   const now = args.now ?? new Date();
   const nowMs = now.getTime();
@@ -172,6 +179,7 @@ export function buildGateJson(args: {
       const measured = tierForCurrencyEvent(args.eventReactions, ccy, eventCode);
       const tier = measured?.tier ?? cls.tier;
       const drift = driftForCurrencyEvent(args.eventReactions, ccy, eventCode);
+      const windowKind = surpriseKindOfRows(args.eventReactions?.[eventCode]);
       const digest = digestState({
         releaseMs: dueMs,
         nowMs,
@@ -190,6 +198,7 @@ export function buildGateJson(args: {
         drift_1d_pct: drift?.drift1dPct ?? null,
         drift_5d_pct: drift?.drift5dPct ?? null,
         drift_n: drift?.n ?? null,
+        surprise_kind: windowKind,
       });
       windowEvents.push({ currency: ccy, eventCode });
       if (dueMs <= nowMs + windowMinutes * 60000 && blackoutEnd >= nowMs) {
@@ -264,6 +273,7 @@ export function buildGateJson(args: {
     cross_asset_confirmed: args.crossAssetConfirmed ?? null,
     direction_states: directionStates,
     pair_drift_scores: pairDriftScores(args.eventReactions, windowEvents),
+    surprise_kind: args.surpriseKind ?? "consensus",
     liquidity: liquidityFlags(now),
     restricted_instruments: prop.restrictedInstruments,
   };

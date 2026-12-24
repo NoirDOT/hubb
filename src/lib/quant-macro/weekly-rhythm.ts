@@ -9,7 +9,13 @@ import { getMacroSnapshot } from "./persist";
 import { getAllDirectionStates } from "./direction-state";
 import { buildGateJson } from "./gate";
 import { buildEventNote } from "./advisor-note";
-import { getEventReactionMap } from "./event-reactions";
+import {
+  buildEventResultNote,
+  type EventResultInput,
+  type ResultStage,
+} from "./event-result-note";
+import { loadEventResultInput } from "./event-result-data";
+import { getPreferredEventReactionMap } from "./event-reactions";
 import { measuredForCurrencyEvent } from "./reaction-scores";
 import { sendAlert, logAlert, alertAlreadySent } from "./alert-delivery";
 import { getPropConfig } from "./prop-config";
@@ -24,6 +30,19 @@ const STAGE_OFFSET_MIN: Record<NoteStage, number> = {
   "T-1h": -60,
   "T+30m": 30,
 };
+
+/** Result card stages, in minutes after release. */
+const RESULT_STAGE_OFFSET_MIN: Record<ResultStage, number> = {
+  "T+30m": 30,
+  "T+2h": 120,
+};
+
+/**
+ * How long a result card stays due after its stage time. The 15m cron is best
+ * effort, so a card that misses its slot still goes out later (labelled late).
+ * 12h covers overnight releases, such as the 23:30 UTC JPY events.
+ */
+const RESULT_CATCHUP_MS = 12 * 3600 * 1000;
 
 function eventTimeMs(ev: CalendarEvent): number | null {
   const iso = (ev as { release_ts_utc?: string; ts_utc?: string }).release_ts_utc ??
@@ -55,6 +74,36 @@ export function eventNotesDue(
       const dueMs = releaseMs + STAGE_OFFSET_MIN[stage] * 60000;
       if (Math.abs(nowMs - dueMs) <= 10 * 60000) {
         out.push({ stage, ev, releaseMs });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * High-impact events whose result card is due now: from the stage time until
+ * RESULT_CATCHUP_MS after it. Late cards are still built, with a late mark.
+ */
+export function eventResultsDue(
+  events: CalendarEvent[],
+  now: Date
+): Array<{ stage: ResultStage; ev: CalendarEvent; releaseMs: number; lateMinutes: number }> {
+  const out: Array<{ stage: ResultStage; ev: CalendarEvent; releaseMs: number; lateMinutes: number }> = [];
+  const nowMs = now.getTime();
+  for (const ev of events) {
+    const impact = String(ev.importance ?? (ev as { impact?: string }).impact ?? "low").toLowerCase();
+    if (impact !== "high") continue;
+    const releaseMs = eventTimeMs(ev);
+    if (releaseMs == null) continue;
+    for (const stage of Object.keys(RESULT_STAGE_OFFSET_MIN) as ResultStage[]) {
+      const dueMs = releaseMs + RESULT_STAGE_OFFSET_MIN[stage] * 60000;
+      if (nowMs >= dueMs && nowMs <= dueMs + RESULT_CATCHUP_MS) {
+        out.push({
+          stage,
+          ev,
+          releaseMs,
+          lateMinutes: Math.max(0, Math.round((nowMs - dueMs) / 60000)),
+        });
       }
     }
   }
@@ -108,7 +157,7 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
 
   const states = await getAllDirectionStates();
   const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
-  const eventReactions = await getEventReactionMap();
+  const { map: eventReactions, surpriseKind } = await getPreferredEventReactionMap();
   const gate = buildGateJson({
     events,
     now,
@@ -116,6 +165,7 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
     bias: "neutral",
     directionStates: states,
     eventReactions,
+    surpriseKind,
   });
   const prop = getPropConfig();
 
@@ -158,6 +208,64 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
       title: `${stage} note: ${ccy} ${ev.event}`,
       message: note.text,
       ref: { text: note.text, guard: note.guard },
+    });
+    if (res.id) sent++;
+  }
+  return { due: due.length, sent, rejectedByGuard };
+}
+
+/**
+ * Send every post-event result card that is due now (T+30m, T+2h).
+ * The card states the surprise bucket (consensus or proxy) on every line that
+ * carries a surprise. Cards rejected by the number guard are logged, not sent.
+ */
+export async function runEventResults(now: Date = new Date()): Promise<{
+  due: number;
+  sent: number;
+  rejectedByGuard: number;
+}> {
+  const payload = await loadSnapshotSafe();
+  const due = eventResultsDue(payload?.calendar ?? [], now);
+  if (due.length === 0) return { due: 0, sent: 0, rejectedByGuard: 0 };
+  let sent = 0;
+  let rejectedByGuard = 0;
+  for (const { stage, ev, releaseMs, lateMinutes } of due) {
+    const ccy = String(ev.currency ?? "").toUpperCase();
+    const eventCode = `${ccy}_${String(ev.event ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+    const kind = `result:${eventCode}:${new Date(releaseMs).toISOString()}:${stage}`;
+    if (await alertAlreadySent(kind, 5 * 24 * 3600 * 1000)) continue;
+
+    let built: { input: EventResultInput; text: string; guard: { ok: boolean; missing: string[] } } | null = null;
+    try {
+      const { input } = await loadEventResultInput({ ev, releaseMs, now, stage, lateMinutes });
+      const note = buildEventResultNote(input);
+      built = { input, text: note.text, guard: note.guard };
+    } catch {
+      built = null;
+    }
+    if (!built) {
+      await logAlert({
+        kind: `${kind}:data-missing`,
+        title: `Result card could not be built (${ccy} ${ev.event})`,
+        message: `No stored data for the result card of ${ccy} ${ev.event} at ${new Date(releaseMs).toISOString()}.`,
+      });
+      continue;
+    }
+    if (!built.guard.ok) {
+      rejectedByGuard++;
+      await logAlert({
+        kind: `${kind}:rejected`,
+        title: `Result card rejected by number guard (${ccy} ${ev.event})`,
+        message: `Rejected numbers: ${built.guard.missing.join(", ")}\n\n${built.text}`,
+        ref: { missing: built.guard.missing },
+      });
+      continue;
+    }
+    const res = await sendAlert({
+      kind,
+      title: `${stage} result: ${ccy} ${ev.event}`,
+      message: built.text,
+      ref: { text: built.text, guard: built.guard, bucket: built.input.bucket },
     });
     if (res.id) sent++;
   }
@@ -278,17 +386,26 @@ export async function sendFridayScorecard(now: Date = new Date()): Promise<boole
 export async function runWeeklyRhythm(now: Date = new Date()): Promise<{
   notesSent: number;
   rejectedByGuard: number;
+  resultsSent: number;
+  resultsRejectedByGuard: number;
   monday: boolean;
   digest: boolean;
   friday: boolean;
 }> {
   const notes = await runAdvisorNotes(now);
+  const results = await runEventResults(now).catch(() => ({
+    due: 0,
+    sent: 0,
+    rejectedByGuard: 0,
+  }));
   const monday = await sendMondayBrief(now).catch(() => false);
   const digest = await sendDailyDigest(now).catch(() => false);
   const friday = await sendFridayScorecard(now).catch(() => false);
   return {
     notesSent: notes.sent,
     rejectedByGuard: notes.rejectedByGuard,
+    resultsSent: results.sent,
+    resultsRejectedByGuard: results.rejectedByGuard,
     monday,
     digest,
     friday,

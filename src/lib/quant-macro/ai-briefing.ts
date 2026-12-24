@@ -47,7 +47,7 @@ import type { ConfirmationResult } from "./cross-asset-confirm";
 import type { InvalidationResult, View } from "./invalidation-monitor";
 import { buildEventNote } from "./advisor-note";
 import { buildGateJson } from "./gate";
-import { getEventReactionMap } from "./event-reactions";
+import { getPreferredEventReactionMap } from "./event-reactions";
 import { eventCodeOf, measuredForCurrencyEvent } from "./reaction-scores";
 import { getAllDirectionStates } from "./direction-state";
 import type { CalendarEvent } from "./types";
@@ -1472,7 +1472,7 @@ export async function runBriefingPipeline(
   try {
     const events = (data.calendar ?? []) as unknown as CalendarEvent[];
     const states = await getAllDirectionStates();
-    const eventReactions = await getEventReactionMap();
+    const { map: eventReactions, surpriseKind } = await getPreferredEventReactionMap();
     const nowMs = Date.now();
     const gate = buildGateJson({
       events,
@@ -1480,6 +1480,7 @@ export async function runBriefingPipeline(
       regime: rawContext.regime?.label || "unknown",
       directionStates: states,
       eventReactions,
+      surpriseKind,
     });
     const releaseMsOf = (ev: CalendarEvent): number | null => {
       const iso =

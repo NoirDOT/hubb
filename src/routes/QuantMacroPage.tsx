@@ -24,6 +24,9 @@ const NewsfeedPage = d(() => import("@/routes/quantmacro").then(m => ({ default:
 const CalendarPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CalendarPage })));
 const EconomicDataPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.EconomicDataPage })));
 const CentralBanksPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CentralBanksPage })));
+const YieldCurvePage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.YieldCurvePage })));
+const CountryProfilesPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CountryProfilesPage })));
+const StatementDiffPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.StatementDiffPage })));
 const PairAnalysisPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.PairAnalysisPage })));
 const BestPairsPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.BestPairsPage })));
 const FeatureEdgePage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.FeatureEdgePage })));
@@ -47,6 +50,9 @@ const SECTION_LABELS: Record<string, string> = {
   calendar: "Economic Calendar",
   "economic-data": "Economic Data",
   "central-banks": "Central Banks",
+  "yield-curve": "Yield Curve",
+  "country-profiles": "Country Profiles",
+  "statement-diff": "Statement Diff",
   "best-pairs": "Best Pair Setups",
   "pair-analysis": "Pair Analysis",
   "feature-backtests": "Feature Backtests",
@@ -110,6 +116,12 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <EconomicDataPage />;
       case "central-banks":
         return <CentralBanksPage />;
+      case "yield-curve":
+        return <YieldCurvePage />;
+      case "country-profiles":
+        return <CountryProfilesPage />;
+      case "statement-diff":
+        return <StatementDiffPage />;
       case "best-pairs":
         return <BestPairsPage />;
       case "pair-analysis":

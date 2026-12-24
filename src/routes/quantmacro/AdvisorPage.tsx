@@ -87,6 +87,8 @@ export function AdvisorPage() {
   const [stateEvidence, setStateEvidence] = useState("");
   const [savingState, setSavingState] = useState(false);
   const [stateMsg, setStateMsg] = useState<string | null>(null);
+  const [allReactions, setAllReactions] = useState<Record<string, { surpriseKind: string; rows: any[] }>>({});
+  const [reactionsLoading, setReactionsLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,9 +105,24 @@ export function AdvisorPage() {
     }
   }, []);
 
+  const loadReactions = useCallback(async () => {
+    setReactionsLoading(true);
+    try {
+      const res = await fetch("/api/quant-macro/all-reactions", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json() as { reactions: Record<string, { surpriseKind: string; rows: any[] }> };
+      setAllReactions(json.reactions ?? {});
+    } catch {
+      // Best effort — reactions are supplementary
+    } finally {
+      setReactionsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadReactions();
+  }, [load, loadReactions]);
 
   async function saveState(e: React.FormEvent) {
     e.preventDefault();
@@ -317,6 +334,64 @@ export function AdvisorPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      {/* All stored measured reactions */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">All stored measured reactions</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Measured drift per pair and event from logged data. Shows all stored rows even when no events are in the upcoming window.
+        </p>
+        {reactionsLoading ? (
+          <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading reactions...
+          </div>
+        ) : Object.keys(allReactions).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No measured reactions stored yet. The daily job fills this table.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-4">
+            {Object.entries(allReactions).map(([key, data]) => {
+              const parts = key.split("|");
+              const eventCode = parts[0];
+              const surpriseKind = parts[1] ?? "consensus";
+              return (
+                <div key={key}>
+                  <div className="text-xs font-medium text-muted-foreground mb-1">
+                    {eventCode} ({surpriseKind})
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="text-muted-foreground">
+                        <tr>
+                          <th className="py-1 pr-3">Pair</th>
+                          <th className="py-1 pr-3">Tier</th>
+                          <th className="py-1 pr-3">Drift +1d</th>
+                          <th className="py-1 pr-3">Drift +5d</th>
+                          <th className="py-1 pr-3">n</th>
+                          <th className="py-1">Confidence</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.rows.map((s: any) => (
+                          <tr key={s.pair} className="border-t">
+                            <td className="py-1 pr-3 font-medium">{s.pair}</td>
+                            <td className="py-1 pr-3">{s.tier}</td>
+                            <td className="py-1 pr-3">{fmtPct(s.drift1dPct)}</td>
+                            <td className="py-1 pr-3">{fmtPct(s.drift5dPct)}</td>
+                            <td className="py-1 pr-3">{s.n}</td>
+                            <td className="py-1">{s.confidence}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

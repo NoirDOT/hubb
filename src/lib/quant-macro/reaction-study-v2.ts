@@ -101,9 +101,24 @@ export function measureReaction(
 
   let whipsawRangePct: number | null = null;
   let reversalRate: number | null = null;
-  const firstHour = intraday.filter(
-    (b) => b.tsUtc >= releaseMs && b.tsUtc <= releaseMs + 60 * 60000
-  );
+  // Binary search to find intraday bars in the first hour after release.
+  let lo = 0;
+  let hi = intraday.length - 1;
+  let startIdx = intraday.length;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (intraday[mid].tsUtc >= releaseMs) {
+      startIdx = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  let endIdx = startIdx;
+  while (endIdx < intraday.length && intraday[endIdx].tsUtc <= releaseMs + 60 * 60000) {
+    endIdx++;
+  }
+  const firstHour = intraday.slice(startIdx, endIdx);
   if (firstHour.length >= 2) {
     const refBar = lastAtOrBefore(intraday, releaseMs);
     const ref = refBar?.close ?? firstHour[0].open;

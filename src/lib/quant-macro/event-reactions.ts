@@ -83,11 +83,12 @@ export interface RefreshResult {
 }
 
 /**
- * Measure every logged consensus event against the stored bars and return the
- * per-pair rows. Reads only; does not write.
+ * Measure every logged event of one surprise kind against the stored bars and
+ * return the per-pair rows. Reads only; does not write.
  */
 export async function computeEventReactions(
-  now: Date = new Date()
+  now: Date = new Date(),
+  surpriseKind: "consensus" | "proxy" = "consensus"
 ): Promise<{ rows: EventReactionRow[]; counts: RefreshResult }> {
   const counts: RefreshResult = {
     events: 0,
@@ -112,7 +113,7 @@ export async function computeEventReactions(
       where: {
         actual: { not: null },
         forecastLast: { not: null },
-        surpriseKind: "consensus",
+        surpriseKind,
         releaseTsUtc: { gte: from, lte: now },
       },
       orderBy: { releaseTsUtc: "asc" },
@@ -244,18 +245,21 @@ export async function computeEventReactions(
     signConsistency: r.signConsistency,
     whipsawRangePct: r.whipsawRangePct,
     confidence: r.confidence,
+    surpriseKind,
   }));
   counts.rows = rows.length;
   return { rows, counts };
 }
 
-/** Write the measured rows. Upsert, so a re-run is safe. */
+/** Write the measured rows. Upsert, so a re-run is safe.
+ * Each row carries its own surpriseKind; rows are never mixed across kinds. */
 export async function saveEventReactions(rows: EventReactionRow[]): Promise<number> {
   let saved = 0;
   for (const r of rows) {
+    const sk = r.surpriseKind ?? "consensus";
     try {
       await db.qmEventReaction.upsert({
-        where: { pair_eventCode: { pair: r.pair, eventCode: r.eventCode } },
+        where: { pair_eventCode_surpriseKind: { pair: r.pair, eventCode: r.eventCode, surpriseKind: sk } },
         create: {
           pair: r.pair,
           eventCode: r.eventCode,
@@ -267,6 +271,7 @@ export async function saveEventReactions(rows: EventReactionRow[]): Promise<numb
           signConsistency: r.signConsistency,
           whipsawRangePct: r.whipsawRangePct,
           confidence: r.confidence,
+          surpriseKind: sk,
           measuredAt: new Date(),
         },
         update: {
@@ -291,20 +296,48 @@ export async function saveEventReactions(rows: EventReactionRow[]): Promise<numb
   return saved;
 }
 
+/** Choose one surprise bucket per event code: use consensus rows when that
+ * event has them, else use proxy rows. One event code never mixes kinds, and
+ * a few consensus events do not hide the proxy history of other events.
+ * `surpriseKind` is the single kind when every event uses the same one,
+ * "mixed" when both kinds are used, and "none" when no rows exist. */
+export async function getPreferredEventReactionMap(): Promise<{
+  map: EventReactionMap;
+  surpriseKind: string;
+}> {
+  const consensus = await getEventReactionMap("consensus");
+  const proxy = await getEventReactionMap("proxy");
+  const map: EventReactionMap = {};
+  const used = new Set<string>();
+  const codes = new Set([...Object.keys(consensus), ...Object.keys(proxy)]);
+  for (const code of codes) {
+    const rows = consensus[code]?.length ? consensus[code] : proxy[code];
+    if (!rows || rows.length === 0) continue;
+    map[code] = rows;
+    used.add(rows[0].surpriseKind ?? "consensus");
+  }
+  const kinds = Array.from(used);
+  const surpriseKind =
+    kinds.length === 0 ? "none" : kinds.length === 1 ? kinds[0] : "mixed";
+  return { map, surpriseKind };
+}
+
 /** Measure and store. Called by the daily macro-layer job. */
 export async function refreshEventReactions(
-  now: Date = new Date()
+  now: Date = new Date(),
+  surpriseKind: "consensus" | "proxy" = "consensus"
 ): Promise<RefreshResult> {
-  const { rows, counts } = await computeEventReactions(now);
+  const { rows, counts } = await computeEventReactions(now, surpriseKind);
   counts.saved = await saveEventReactions(rows);
   return counts;
 }
 
 /** Read the stored measured rows, grouped by event code. */
-export async function getEventReactionMap(): Promise<EventReactionMap> {
+export async function getEventReactionMap(surpriseKind?: string): Promise<EventReactionMap> {
   const map: EventReactionMap = {};
   try {
     const rows = await db.qmEventReaction.findMany({
+      where: surpriseKind ? { surpriseKind } : undefined,
       orderBy: { measuredAt: "desc" },
       take: 2000,
       select: {
@@ -318,11 +351,12 @@ export async function getEventReactionMap(): Promise<EventReactionMap> {
         signConsistency: true,
         whipsawRangePct: true,
         confidence: true,
+        surpriseKind: true,
       },
     });
     for (const r of rows) {
       const list = map[r.eventCode] ?? [];
-      if (list.some((x) => x.pair === r.pair)) continue;
+      if (list.some((x) => x.pair === r.pair && x.surpriseKind === r.surpriseKind)) continue;
       list.push({
         pair: r.pair,
         eventCode: r.eventCode,
@@ -334,6 +368,7 @@ export async function getEventReactionMap(): Promise<EventReactionMap> {
         signConsistency: r.signConsistency,
         whipsawRangePct: r.whipsawRangePct,
         confidence: r.confidence as EventReactionRow["confidence"],
+        surpriseKind: r.surpriseKind,
       });
       map[r.eventCode] = list;
     }
