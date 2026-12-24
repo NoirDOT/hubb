@@ -104,6 +104,21 @@ function quotesPercentChange(event: string): boolean {
   return /\b(y\/y|m\/m|q\/q|yoy|mom|qoq)\b/i.test(event) || event.includes("%");
 }
 
+/** Events whose label says "Change" but whose stored series holds a level.
+ * Example: "Non-Farm Employment Change" printed +166.50 from a level.
+ * The value is large and sits on the same scale as the forecast and the
+ * previous print. Flag it as a mismatch. */
+function isLevelDisguisedAsChange(event: string, a: number, f: number | null, p: number | null): boolean {
+  if (!/change/i.test(event)) return false;
+  if (Math.abs(a) <= PERCENT_BAND) return false;
+  const refs = [f, p].filter((v): v is number => v != null && Math.abs(v) >= 1);
+  if (refs.length === 0) return false;
+  // A real change is small relative to the level. If the actual is on the same
+  // scale as the forecast and the previous, the series holds a level.
+  const ratio = Math.abs(a) / Math.min(...refs.map(Math.abs));
+  return ratio >= 0.2 && ratio <= 5;
+}
+
 /** Largest absolute value that a percent print can have in this calendar. */
 const PERCENT_BAND = 20;
 
@@ -132,7 +147,9 @@ export function detectUnitMismatch(args: {
   const refs = [f, p].filter((v): v is number => v != null && Math.abs(v) >= 1);
   if (refs.length === 0) return false;
   const ratio = Math.abs(a) / Math.min(...refs.map(Math.abs));
-  return ratio > 5 || ratio < 0.2;
+  if (ratio > 5 || ratio < 0.2) return true;
+  // A "Change" event whose series holds a level on the same scale.
+  return isLevelDisguisedAsChange(args.event, a, f, p);
 }
 
 /** Direction of the surprise, with no size. */

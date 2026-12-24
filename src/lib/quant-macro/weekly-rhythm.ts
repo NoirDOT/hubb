@@ -149,7 +149,7 @@ export async function runAdvisorNotes(now: Date = new Date()): Promise<{
   rejectedByGuard: number;
 }> {
   const payload = await loadSnapshotSafe();
-  const events = payload?.calendar ?? [];
+  const events = (payload?.calendar ?? []) as CalendarEvent[];
   const due = eventNotesDue(events, now);
   let sent = 0;
   let rejectedByGuard = 0;
@@ -225,7 +225,7 @@ export async function runEventResults(now: Date = new Date()): Promise<{
   rejectedByGuard: number;
 }> {
   const payload = await loadSnapshotSafe();
-  const due = eventResultsDue(payload?.calendar ?? [], now);
+  const due = eventResultsDue((payload?.calendar ?? []) as CalendarEvent[], now);
   if (due.length === 0) return { due: 0, sent: 0, rejectedByGuard: 0 };
   let sent = 0;
   let rejectedByGuard = 0;
@@ -280,13 +280,13 @@ function fmtDay(now: Date): string {
 export async function sendMondayBrief(now: Date = new Date()): Promise<boolean> {
   if (now.getUTCDay() !== 1) return false;
   const payload = await loadSnapshotSafe();
-  const events = (payload?.calendar ?? []).filter(
+  const events = ((payload?.calendar ?? []) as CalendarEvent[]).filter(
     (e) => String(e.importance ?? "").toLowerCase() === "high"
   );
   const states = await getAllDirectionStates();
   const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
   const gate = buildGateJson({
-    events: payload?.calendar ?? [],
+    events: (payload?.calendar ?? []) as CalendarEvent[],
     now,
     regime: regimeLabel,
     directionStates: states,
@@ -321,7 +321,7 @@ export async function sendMondayBrief(now: Date = new Date()): Promise<boolean> 
 /** Daily digest: today's events, digest states, gate and states. */
 export async function sendDailyDigest(now: Date = new Date()): Promise<boolean> {
   const payload = await loadSnapshotSafe();
-  const events = payload?.calendar ?? [];
+  const events = (payload?.calendar ?? []) as CalendarEvent[];
   const states = await getAllDirectionStates();
   const regimeLabel = await regimeLabelFor(payload?.regime?.regime_label, now);
   const gate = buildGateJson({

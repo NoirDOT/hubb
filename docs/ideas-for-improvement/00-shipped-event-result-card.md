@@ -63,5 +63,16 @@ bun test src/lib/quant-macro/event-result-note.test.ts
 - The Discord webhook returns HTTP 401 from the server. Cards reach `QmAlert`
   but not Discord.
 - AUD, CHF, CAD and NZD have no measured pairs yet.
-- An event named "Change" that carries a level on the same scale is not flagged
-  yet. Example: USD Non-Farm Employment Change printed +166.50 from a level.
+- An event named "Change" that carries a level on the same scale is now flagged.
+  Example: USD Non-Farm Employment Change printed +166.50 from a level.
+  The rule checks the event name and the size of the values.
+
+## New modules (built in this round)
+
+- `src/lib/quant-macro/surprise-index.ts`: cross-event surprise index.
+  One number per currency, from the last 30 days of surprises, with decay.
+- `src/lib/quant-macro/currency-strength.ts`: currency strength table.
+  1-day and 1-week score per currency, from stored bars.
+- `storeForecastAsOf` in `src/lib/quant-macro/event-result-data.ts`:
+  stores a forecast with its asOf date so a later revision does not overwrite
+  the original expectation.

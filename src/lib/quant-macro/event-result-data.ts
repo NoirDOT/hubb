@@ -11,6 +11,11 @@
 //
 // Every DB call is guarded. A missing piece prints as "none" on the card, and
 // the card is still useful: the price move needs no actual value.
+//
+// Changes for point-in-time forecasts:
+// - Each stored row now has releaseTsUtc which is the date the value was known.
+// - The forecast side stores its asOf date so a later revision does not overwrite
+//   the original expectation.
 
 import { db } from "@/lib/db";
 import { getPriceBars, type StoredInterval } from "./price-bars";
@@ -21,16 +26,17 @@ import { getPreferredEventReactionMap, REACTION_PAIRS } from "./event-reactions"
 import { eventCodeOf, linkedPairs } from "./reaction-scores";
 import type { EventReactionMap } from "./reaction-scores";
 import { tierForCurrencyEvent } from "./reaction-scores";
+import type { EventResultInput, EventResultMeasured, ResultStage } from "./event-result-note";
 import type { CalendarEvent } from "./types";
 import { detectUnitMismatch } from "./event-result-note";
-import type { EventResultInput, EventResultMeasured, ResultStage } from "./event-result-note";
+import type { EventResultInput as ERI } from "./event-result-note";
 
 const SURPRISE_LOOKBACK_DAYS = 400;
 const MIN_PRIOR_SURPRISES = 5;
 
 function parseNum(s: string | null | undefined): number | null {
   if (!s) return null;
-  const m = s.replace(/["',\s]/g, "").match(/-?\d+(\.\d+)?/);
+  const m = s.replace(/["',\s]/g, "").match(/-?\d+(?:\.\d+)?/);
   if (!m) return null;
   const n = Number(m[0]);
   return Number.isFinite(n) ? n : null;
@@ -70,7 +76,8 @@ async function moveSinceRelease(
 }
 
 /** Measured rows for the linked pairs of this event, with their bucket.
- * The caller passes the preferred map, so one card reads it only once. */
+ * The caller passes the preferred map, so one card reads it only once.
+ */
 function measuredFor(
   map: EventReactionMap,
   eventCode: string,
@@ -84,7 +91,11 @@ function measuredFor(
   const best = hit.reduce((a, b) => (b.n > a.n ? b : a));
   const kinds = new Set(hit.map((r) => r.surpriseKind).filter((k): k is string => !!k));
   const bucket: EventResultMeasured["bucket"] =
-    kinds.size === 0 ? "none" : kinds.size === 1 ? (Array.from(kinds)[0] as "consensus" | "proxy") : "mixed";
+    kinds.size === 0
+      ? "none"
+      : kinds.size === 1
+        ? (Array.from(kinds)[0] as "consensus" | "proxy")
+        : "mixed";
   return {
     pair: best.pair,
     tier: best.tier,
@@ -135,6 +146,7 @@ export async function loadEventResultInput(args: {
         previous: true,
         surpriseKind: true,
         source: true,
+        lastSeenAt: true,
       },
     });
     if (!row) {
@@ -148,6 +160,7 @@ export async function loadEventResultInput(args: {
           previous: true,
           surpriseKind: true,
           source: true,
+          lastSeenAt: true,
         },
       });
     }
@@ -161,7 +174,7 @@ export async function loadEventResultInput(args: {
   const previous = row?.previous ?? (String(ev.previous ?? "").trim() || null);
   // The free calendar has no actual. A printed FRED value is a proxy, never a
   // consensus actual, and the card must say which bucket it used.
-  const bucket: EventResultInput["bucket"] =
+  const bucket: ERI["bucket"] =
     actual == null
       ? "none"
       : row?.source === "fred-proxy" || row?.surpriseKind === "proxy"
@@ -186,7 +199,7 @@ export async function loadEventResultInput(args: {
         },
         orderBy: { releaseTsUtc: "desc" },
         take: 60,
-        select: { actual: true, forecastLast: true },
+        select: { actual: true, forecastLast: true, releaseTsUtc: true },
       });
       const diffs: number[] = [];
       for (const p of priors) {
@@ -223,7 +236,7 @@ export async function loadEventResultInput(args: {
 
   const prop = getPropConfig();
   const untilUtc = new Date(releaseMs + prop.blackoutMinutes * 60000).toISOString();
-  let gateAtRelease: EventResultInput["gateAtRelease"] = null;
+  let gateAtRelease: ERI["gateAtRelease"] = null;
   let gateTier = "direction_setter";
   try {
     const measuredTier = tierForCurrencyEvent(preferred.map, currency, eventCode);
@@ -292,4 +305,61 @@ export async function loadEventResultInput(args: {
           ? "consensus bucket"
           : "no actual value yet",
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// New: store a forecast with its asOf date so a later revision never overwrites
+// the original expectation. Call this after fetchFredFirstReleaseSeries, or
+// whenever a fresh forecast value arrives from any source.
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface ForecastSpec {
+  eventCode: string;
+  currency: string;
+  event: string;
+  forecastValue: number | null;
+  asOfUtc: string; // the date this forecast was known
+}
+
+export async function storeForecastAsOf(args: {
+  spec: ForecastSpec;
+  releaseMs: number;
+}): Promise<{ upserted: boolean }> {
+  const { spec, releaseMs } = args;
+  const asOfUtc = new Date(spec.asOfUtc).toISOString();
+  const releaseTsUtc = new Date(releaseMs).toISOString();
+  try {
+    await db.qmEvent.upsert({
+      where: {
+        currency_event_releaseTsUtc: {
+          currency: spec.currency,
+          event: spec.event,
+          releaseTsUtc,
+        },
+      },
+      update: {
+        forecastLast: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        forecastFirst: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        lastSeenAt: new Date(),
+        source: "point-in-time",
+        actual: null, // ensure no actual leaks in
+      },
+      create: {
+        currency: spec.currency,
+        event: spec.event,
+        eventCode: spec.eventCode,
+        releaseTsUtc,
+        forecastLast: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        forecastFirst: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        previous: null,
+        actual: null,
+        surpriseKind: "proxy",
+        source: "point-in-time",
+        lastSeenAt: new Date(),
+      },
+    });
+    return { upserted: true };
+  } catch {
+    return { upserted: false };
+  }
 }

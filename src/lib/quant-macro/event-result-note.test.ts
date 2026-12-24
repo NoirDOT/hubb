@@ -46,8 +46,8 @@ describe("detectUnitMismatch", () => {
   });
 
   test("a same-scale event keeps its number", () => {
-    // Payroll level on both sides: the units match even when the event quotes
-    // a change, so this rule stays quiet.
+    // Payroll level on both sides: the event quotes a change but the
+    // series holds a level, so the units do not match.
     expect(
       detectUnitMismatch({
         event: "Non-Farm Employment Change",
@@ -55,7 +55,7 @@ describe("detectUnitMismatch", () => {
         forecast: "159042.5",
         previous: "159293",
       })
-    ).toBe(false);
+    ).toBe(true);
   });
 
   test("a large scale gap between actual and forecast is a mismatch", () => {
