@@ -12,13 +12,13 @@ Sources:
 
 | # | Model | Plain meaning | We have it? |
 | --- | --- | --- | --- |
-| 1 | Nowcast of growth | A live guess of this quarter's growth, before the official number | No |
+| 1 | Nowcast of growth | A live guess of this quarter's growth, before the official number | **Partly** (`nowcast-growth.ts`, US via FRED GDPNow) |
 | 2 | Policy path from futures | What the market prices for the next meetings | Partly. USD only, from SOFR (`implied-path.ts`) |
 | 3 | Yield curve and term premium | The shape of the curve, and the part that is not rate expectations | Yes (`yield-curve.ts`) |
 | 4 | Yield factors (PCA) | The level, slope and curve moves that explain most of the change | Yes (`yield-pca.ts`) |
 | 5 | Positioning (COT) | How crowded a currency trade is | Yes (`cot.ts`, `cot-zscore.ts`) |
-| 6 | Surprise index | One number per currency: are the prints beating forecast? | No |
-| 7 | Real rate differential | The rate gap after inflation, per pair | Partly. Composite uses it. |
+| 6 | Surprise index | One number per currency: are the prints beating forecast? | **Built** (`surprise-index.ts`) |
+| 7 | Real rate differential | The rate gap after inflation, per pair | **Built** (`real-yield-differential.ts`) |
 | 8 | Regime model | Which state we are in: growth up or down, inflation up or down | Partly, in the composite |
 
 ## What the checklist is good for

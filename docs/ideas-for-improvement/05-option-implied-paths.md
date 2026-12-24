@@ -33,3 +33,19 @@ is honest if we label it "range surprise", not "option-implied".
 
 Do not build the full model. Build the stand-in only if the surprise index
 shows a real edge. Then the label must never say "implied".
+
+## Free-source research (completed)
+
+We searched for free sources of implied vol / forward paths for EUR/GBP/JPY.
+Result: no free API exists for OTC FX implied volatility surfaces.
+
+- CME FX Options Vol Converter: browser-based, covers EUR/USD, GBP/USD,
+  JPY/USD (inverted). No API. Does not cover EUR/GBP cross.
+- BlueGamma FX forward curve API: free trial only, not permanently free.
+- ECB/BoE/JMoF yield curves: free official rate curves, but you must
+  compute theoretical forwards from interest-rate parity yourself.
+  These are rate curves, not quoted FX forward curves.
+- Eurostat, ONS, e-Stat: free official GDP estimates for EU/UK/Japan.
+
+Conclusion: keep using the SOFR futures proxy (USD only) and label it as a
+proxy. For EUR/GBP/JPY, the composite uses the realised policy path only.

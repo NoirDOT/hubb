@@ -31,7 +31,7 @@ layer 3.
 - Layer 2 (bank credit) needs loan data. Free, but monthly and slow.
 - Layer 4 (global dollar) needs a cross-border flow or a dollar funding series.
   Free series exist but are weak.
-- No test. We never measured if the force predicts anything.
+- **Test added**: `scripts/liquidity-edge-test.ts` compares weekly force with next 5-day DXY/SPX move.
 
 ## Next step
 
