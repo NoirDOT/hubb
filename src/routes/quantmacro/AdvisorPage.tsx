@@ -94,6 +94,15 @@ interface AllReactionsPayload {
   error?: string;
 }
 
+interface SurpriseIndexRow {
+  currency: string;
+  index: number | null;
+  source: string;
+  n: number;
+  latestAt: string | null;
+  signOnlyShare: number;
+}
+
 interface ExplainerPayload {
   asof: string;
   regimeLine: string;
@@ -248,6 +257,7 @@ export function AdvisorPage() {
   const [allReactions, setAllReactions] = useState<AllReactionsPayload | null>(null);
   const [analogues, setAnalogues] = useState<AnaloguesPayload | null>(null);
   const [explainer, setExplainer] = useState<ExplainerPayload | null>(null);
+  const [surpriseIndex, setSurpriseIndex] = useState<SurpriseIndexRow[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stateCcy, setStateCcy] = useState("USD");
@@ -287,6 +297,15 @@ export function AdvisorPage() {
         }
       } catch {
         setExplainer(null);
+      }
+      try {
+        const sres = await fetch("/api/quant-macro/surprise-index", { cache: "no-store" });
+        if (sres.ok) {
+          const sjson = (await sres.json()) as { indices: SurpriseIndexRow[] };
+          setSurpriseIndex(sjson.indices);
+        }
+      } catch {
+        setSurpriseIndex(null);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load advisor data");
@@ -732,6 +751,85 @@ export function AdvisorPage() {
                 <li key={c}>• {c}</li>
               ))}
             </ul>
+          </div>
+        )}
+      </section>
+
+      {/* Surprise momentum index (30d, decayed) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Surprise momentum (30 days)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          One decaying average per currency from stored surprises: −1 = data persistently below
+          forecasts, +1 = persistently above. “Real forecast” uses logged consensus; “Proxy
+          estimate” uses the rolling-mean expectation — never mixed. Certain series are sign-only
+          where units are unsure.
+        </p>
+        {!surpriseIndex || surpriseIndex.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No scored surprises in the last 30 days yet. Fills in as releases are captured.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Currency</th>
+                  <th className="py-1 pr-3">Index (−1…+1)</th>
+                  <th className="py-1 pr-3">Source</th>
+                  <th className="py-1 pr-3">Releases scored</th>
+                  <th className="py-1">Latest</th>
+                </tr>
+              </thead>
+              <tbody>
+                {surpriseIndex.map((r) => {
+                  const v = r.index ?? 0;
+                  const pct = Math.round(Math.abs(v) * 50);
+                  return (
+                    <tr key={r.currency} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{r.currency}</td>
+                      <td className="py-1.5 pr-3">
+                        <span className="inline-flex items-center gap-2">
+                          <span className="relative inline-block h-2 w-24 overflow-hidden rounded bg-muted align-middle">
+                            <span
+                              className={`absolute top-0 h-full ${v >= 0 ? "bg-emerald-500/70" : "bg-red-500/70"}`}
+                              style={
+                                v >= 0
+                                  ? { left: "50%", width: `${pct}%` }
+                                  : { right: "50%", width: `${pct}%` }
+                              }
+                            />
+                            <span className="absolute left-1/2 top-0 h-full w-px bg-foreground/40" />
+                          </span>
+                          <span className="tabular-nums font-medium">
+                            {r.index == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="py-1.5 pr-3">
+                        <span
+                          className={`rounded border px-1.5 py-px text-[10px] font-medium ${
+                            r.source === "proxy"
+                              ? "border-amber-500/60 text-amber-600 dark:text-amber-400"
+                              : "border-emerald-500/60 text-emerald-700 dark:text-emerald-400"
+                          }`}
+                        >
+                          {r.source === "proxy" ? "Proxy estimate" : r.source === "consensus" ? "Real forecast" : "None"}
+                        </span>
+                        {r.signOnlyShare > 0 && (
+                          <span className="ml-1 text-[10px] text-muted-foreground">
+                            ({Math.round(r.signOnlyShare * 100)}% sign-only)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-3 tabular-nums">{r.n}</td>
+                      <td className="py-1.5 text-muted-foreground">
+                        {r.latestAt ? r.latestAt.slice(0, 10) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

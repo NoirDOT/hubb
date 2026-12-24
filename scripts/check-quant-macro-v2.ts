@@ -71,6 +71,8 @@ import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-ma
 import { isWeekendMarketClosed, liquidityFlags } from "../src/lib/quant-macro/liquidity-calendar";
 import { computeKindSeparatedSurprises } from "../src/lib/quant-macro/direction-state-backfill";
 import { computeSurpriseIndices, chunkText, renderExplainer } from "../src/lib/quant-macro/macro-explainer";
+import { computeSurpriseMomentumIndex, scoreSurpriseEvent, type SurpriseIndexEvent } from "../src/lib/quant-macro/surprise-index";
+import { detectUnitMismatch } from "../src/lib/quant-macro/unit-mismatch";
 import { featureDistance, rankAnalogues, forwardReturns, median, type AnalogueFeatures } from "../src/lib/quant-macro/analogues";
 import { compareCalendars } from "../src/lib/quant-macro/calendar-secondary";
 
@@ -594,6 +596,53 @@ async function main() {
     caveats: ["Context, not a signal."],
   });
   check("explainer: render carries every section", ["TRADE IDEAS", "MODEL TABLE", "Regime", "Combining the reads", "BY CURRENCY", "WEEK AHEAD", "CAVEATS"].every((s) => rendered26.includes(s)), rendered26.slice(0, 200));
+
+  // 27. Cross-event surprise momentum index (-1..+1, decayed, kind-labelled).
+  const now27 = Date.parse("2026-12-23T12:00:00Z");
+  const day27 = 86400000;
+  const ev27 = (over: Partial<SurpriseIndexEvent>): SurpriseIndexEvent => ({
+    eventCode: "USD_CPI", currency: "USD", kind: "proxy", tsMs: now27 - 5 * day27,
+    actual: 0.4, forecast: 0.2, previous: 0.3, eventName: "Consumer Price Index", ...over,
+  });
+  check("unit: percent event on index level -> mismatch", detectUnitMismatch({ eventName: "CPI y/y", actual: 104.09, forecast: 103.673, previous: 103.5 }) === true);
+  check("unit: rate event -> no mismatch", detectUnitMismatch({ eventName: "Unemployment Rate", actual: 4.2, forecast: 4.1, previous: 4.2 }) === false);
+  check("unit: same-scale change event -> no mismatch", detectUnitMismatch({ eventName: "Non-Farm Employment Change", actual: 159209, forecast: 159042, previous: 159000 }) === false);
+  check("unit: level actual vs small change forecast -> mismatch", detectUnitMismatch({ eventName: "Non-Farm Employment Change", actual: 159209, forecast: 150, previous: 159000 }) === true);
+  check("unit: missing actual -> no mismatch", detectUnitMismatch({ eventName: "CPI y/y", actual: null, forecast: 3 }) === false);
+
+  const priors27 = Array.from({ length: 6 }, (_, i) => ev27({
+    tsMs: now27 - (60 - i * 5) * day27, actual: i % 2 === 0 ? 0.4 : 0.0, forecast: 0.2,
+  }));
+  const zScored = scoreSurpriseEvent(ev27({}), priors27);
+  check("surprise-idx: z from priors (diffs 4×+0.2/2×−0.2, sd≈0.219, z≈+0.91)", zScored != null && !zScored.signOnly && Math.abs(zScored.score - 0.91) < 0.05, JSON.stringify(zScored));
+  const signOnlyScored = scoreSurpriseEvent(ev27({ eventName: "CPI y/y", actual: 104.09, forecast: 103.673 }), priors27);
+  check("surprise-idx: unit-unsure -> sign only (+1)", signOnlyScored != null && signOnlyScored.signOnly && signOnlyScored.score === 1, JSON.stringify(signOnlyScored));
+  const negScored = scoreSurpriseEvent(ev27({ eventName: "CPI y/y", actual: 100, forecast: 103.673 }), []);
+  check("surprise-idx: unit-unsure negative -> -1", negScored?.score === -1 && negScored.signOnly === true);
+
+  const hotSeries = Array.from({ length: 20 }, (_, i) => ev27({
+    tsMs: now27 - (25 - i) * day27, actual: 0.5, forecast: 0.2,
+  }));
+  const hot27 = computeSurpriseMomentumIndex(hotSeries, now27)[0]!;
+  check("surprise-idx: persistent beats -> positive bounded index", hot27.index != null && hot27.index > 0.3 && hot27.index <= 1 && hot27.source === "proxy", JSON.stringify(hot27));
+
+  const mixed27 = computeSurpriseMomentumIndex([
+    ...Array.from({ length: 12 }, (_, i) => ev27({ kind: "consensus", tsMs: now27 - (20 - i) * day27, actual: 0.3, forecast: 0.2 })),
+    ...Array.from({ length: 12 }, (_, i) => ev27({ kind: "proxy", tsMs: now27 - (20 - i) * day27, actual: 0.1, forecast: 0.2 })),
+  ], now27)[0]!;
+  check("surprise-idx: >=10 consensus -> consensus source (never pooled)", mixed27.source === "consensus" && mixed27.index != null && mixed27.index > 0, JSON.stringify(mixed27));
+
+  const recent27 = computeSurpriseMomentumIndex([
+    ...Array.from({ length: 10 }, (_, i) => ev27({ tsMs: now27 - (90 - i * 5) * day27, actual: 0.5, forecast: 0.2 })), // old priors only
+    ev27({ tsMs: now27 - 1 * day27, actual: 0.6, forecast: 0.2 }), // one recent beat
+    ev27({ tsMs: now27 - 29 * day27, actual: 0.0, forecast: 0.2 }), // older miss inside window
+  ], now27)[0]!;
+  check("surprise-idx: decay favours the recent beat", recent27.index != null && recent27.index > 0 && recent27.n === 2, JSON.stringify(recent27));
+
+  const empty27 = computeSurpriseMomentumIndex([], now27);
+  check("surprise-idx: no events -> no rows (never fabricated)", empty27.length === 0);
+  const oldOnly27 = computeSurpriseMomentumIndex([ev27({ tsMs: now27 - 45 * day27 })], now27)[0]!;
+  check("surprise-idx: events older than 30d -> null index", oldOnly27.index === null && oldOnly27.n === 0, JSON.stringify(oldOnly27));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
