@@ -94,6 +94,45 @@ interface AllReactionsPayload {
   error?: string;
 }
 
+interface DriverAttributionRow {
+  pair: string;
+  windowDays: number;
+  n: number;
+  drivers: Array<{
+    key: string;
+    label: string;
+    correlation: number | null;
+    r2: number | null;
+    n: number;
+  }>;
+  dominant: {
+    key: string;
+    label: string;
+    correlation: number | null;
+    r2: number | null;
+    n: number;
+  } | null;
+  read: string;
+}
+
+interface RelativeValueRow {
+  pair: string;
+  base: string;
+  quote: string;
+  nominal2yDiff: number | null;
+  realDiff: number | null;
+  surpriseSpread: number | null;
+  lean: string;
+  notes: string[];
+}
+
+interface CurrencyStrengthRow {
+  currency: string;
+  change1dPct: number | null;
+  change1wPct: number | null;
+  coverage: number;
+}
+
 interface SurpriseIndexRow {
   currency: string;
   index: number | null;
@@ -258,6 +297,9 @@ export function AdvisorPage() {
   const [analogues, setAnalogues] = useState<AnaloguesPayload | null>(null);
   const [explainer, setExplainer] = useState<ExplainerPayload | null>(null);
   const [surpriseIndex, setSurpriseIndex] = useState<SurpriseIndexRow[] | null>(null);
+  const [driver20, setDriver20] = useState<DriverAttributionRow[] | null>(null);
+  const [relativeValue, setRelativeValue] = useState<RelativeValueRow[] | null>(null);
+  const [relConditions, setRelConditions] = useState<{ vix: number | null; hyOas: number | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stateCcy, setStateCcy] = useState("USD");
@@ -306,6 +348,28 @@ export function AdvisorPage() {
         }
       } catch {
         setSurpriseIndex(null);
+      }
+      try {
+        const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
+        if (dres.ok) {
+          const djson = (await dres.json()) as { window20: DriverAttributionRow[] };
+          setDriver20(djson.window20);
+        }
+      } catch {
+        setDriver20(null);
+      }
+      try {
+        const rres = await fetch("/api/quant-macro/relative-value", { cache: "no-store" });
+        if (rres.ok) {
+          const rjson = (await rres.json()) as {
+            rows: RelativeValueRow[];
+            conditions: { vix: number | null; hyOas: number | null };
+          };
+          setRelativeValue(rjson.rows);
+          setRelConditions(rjson.conditions);
+        }
+      } catch {
+        setRelativeValue(null);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load advisor data");
@@ -828,6 +892,93 @@ export function AdvisorPage() {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Dominant driver (20d attribution from stored bars) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Dominant driver (20-day)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Which force best explains daily moves over the last 20 sessions — read with its
+          correlation and sample size, not as a forecast.
+        </p>
+        {!driver20 || driver20.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Not enough stored daily bars yet to attribute drivers.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">Dominant driver</th>
+                  <th className="py-1 pr-3">r / R²</th>
+                  <th className="py-1 pr-3">n</th>
+                  <th className="py-1">Read</th>
+                </tr>
+              </thead>
+              <tbody>
+                {driver20.map((r) => (
+                  <tr key={r.pair} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
+                    <td className="py-1.5 pr-3">{r.dominant?.label ?? "—"}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.dominant?.correlation != null
+                        ? `${r.dominant.correlation.toFixed(2)} / ${(r.dominant.r2 ?? 0).toFixed(2)}`
+                        : "—"}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.dominant?.n ?? r.n}</td>
+                    <td className="py-1.5 text-muted-foreground">{r.read}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Relative value dashboard */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Relative value</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Slow FX forces per pair: 2Y differential (where stored), ex-post real policy
+          differential, and relative surprise momentum. Missing legs stay blank.
+          {relConditions
+            ? ` Conditions: VIX ${relConditions.vix ?? "—"} · HY OAS ${relConditions.hyOas ?? "—"}.`
+            : ""}
+        </p>
+        {!relativeValue || relativeValue.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">Relative-value legs unavailable right now.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">2Y diff (pp)</th>
+                  <th className="py-1 pr-3">Real diff (pp)</th>
+                  <th className="py-1 pr-3">Surprise spread</th>
+                  <th className="py-1">Lean</th>
+                </tr>
+              </thead>
+              <tbody>
+                {relativeValue.slice(0, 12).map((r) => (
+                  <tr key={r.pair} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.nominal2yDiff ?? "—"}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.realDiff ?? "—"}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.surpriseSpread != null ? `${r.surpriseSpread > 0 ? "+" : ""}${r.surpriseSpread.toFixed(2)}` : "—"}
+                    </td>
+                    <td className="py-1.5 capitalize">
+                      {r.lean === "base" ? `${r.base} favoured` : r.lean === "quote" ? `${r.quote} favoured` : "mixed"}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

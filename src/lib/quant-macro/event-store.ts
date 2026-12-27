@@ -132,6 +132,62 @@ export async function upsertMacroEvent(
   }
 }
 
+export interface ForecastSpec {
+  eventCode: string;
+  currency: string;
+  event: string;
+  forecastValue: number | null;
+  /** The date this forecast was known (point-in-time provenance). */
+  asOfUtc: string;
+}
+
+/**
+ * Store a forecast with its as-of date so a later revision never overwrites
+ * the original expectation. Never writes an actual: forecasts only.
+ */
+export async function storeForecastAsOf(args: {
+  spec: ForecastSpec;
+  releaseMs: number;
+}): Promise<{ upserted: boolean }> {
+  const { spec, releaseMs } = args;
+  const asOfUtc = new Date(spec.asOfUtc).toISOString();
+  const releaseTsUtc = new Date(releaseMs);
+  try {
+    await db.qmEvent.upsert({
+      where: {
+        currency_event_releaseTsUtc: {
+          currency: spec.currency,
+          event: spec.event,
+          releaseTsUtc,
+        },
+      },
+      update: {
+        forecastLast: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        forecastFirst: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        lastSeenAt: new Date(asOfUtc),
+        source: "point-in-time",
+      },
+      create: {
+        currency: spec.currency,
+        event: spec.event,
+        eventCode: spec.eventCode,
+        releaseTsUtc,
+        forecastLast: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        forecastFirst: spec.forecastValue != null ? String(spec.forecastValue) : null,
+        previous: null,
+        actual: null,
+        surpriseKind: "proxy",
+        source: "point-in-time",
+        firstSeenAt: new Date(asOfUtc),
+        lastSeenAt: new Date(asOfUtc),
+      },
+    });
+    return { upserted: true };
+  } catch {
+    return { upserted: false };
+  }
+}
+
 /** Backfill QmEvent from all QmMacroSnapshotHistory rows. */
 export async function backfillMacroEventsFromHistory(): Promise<{
   rowsScanned: number;

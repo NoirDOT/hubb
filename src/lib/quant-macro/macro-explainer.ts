@@ -21,6 +21,8 @@ import { classifyEvent, getAllDirectionStates, parseEventNumber, type DirectionS
 import { getLatestRegimeV2, isRegimeV2Fresh, regimeV2Label } from "./regime-v2";
 import { getRatePath } from "./rate-path-store";
 import { getPreferredEventReactionMap } from "./event-reactions";
+import { getDriverAttributionReport } from "./driver-attribution";
+import { getSurpriseMomentumIndex } from "./surprise-index";
 import { pushToChannels } from "@/lib/edgelog/channels";
 
 // ─── Economic surprise index (pure) ─────────────────────────────────────────
@@ -423,6 +425,40 @@ export async function buildMacroExplainer(now: Date = new Date()): Promise<Macro
       ? `For ${topReaction.event}, ${topReaction.pair} moved ${fmtSigned(topReaction.d1)}% on average the day after and ${fmtSigned(topReaction.d5)}% after a week across ${topReaction.n} releases (${surpriseKind} surprises). n is small, so this is context for the aftermath, not an edge by itself.`
       : "No stored reaction rows yet; the daily job measures them once events have actuals and bars.",
   });
+
+  // 7. Dominant drivers + decayed surprise momentum (stored-bars/FRED only).
+  let driverLine = "Driver check unavailable (not enough stored daily bars).";
+  let momentumLine = "Surprise momentum unavailable (no scored surprises in 30 days).";
+  try {
+    const [drivers, momentum] = await Promise.all([
+      getDriverAttributionReport(now).catch(() => null),
+      getSurpriseMomentumIndex(now).catch(() => []),
+    ]);
+    if (drivers) {
+      const bits = drivers.window20
+        .filter((r) => r.dominant?.correlation != null)
+        .map((r) => `${r.pair}: ${r.dominant!.label} (r=${r.dominant!.correlation!.toFixed(2)}, n=${r.dominant!.n})`);
+      const changedBit = drivers.changed.length
+        ? ` Driver changed vs 60d: ${drivers.changed.map((c) => `${c.pair} ${c.from} → ${c.to}`).join("; ")}.`
+        : "";
+      if (bits.length) driverLine = `${bits.join(" · ")}.${changedBit} Read with R²/n — descriptive, not causal.`;
+    }
+    const scored = momentum.filter((m) => m.index != null);
+    if (scored.length) {
+      momentumLine = scored
+        .map((m) => `${m.currency} ${m.index! > 0 ? "+" : ""}${m.index!.toFixed(2)} (${m.source}, n=${m.n})`)
+        .join(" · ");
+    }
+  } catch {
+    // Lines stay at their honest-unavailable defaults.
+  }
+  models.push({
+    model: "Driver check",
+    stage: driverLine === "Driver check unavailable (not enough stored daily bars)." ? "unavailable" : "20d attribution",
+    regime: "20d vs 60d",
+    reading: driverLine.slice(0, 110),
+  });
+  modelNotes.push({ model: "Driver check", note: `${driverLine} Surprise momentum (30d, decayed): ${momentumLine}.` });
 
   // Combine the reads: count dollar-supportive vs dollar-negative leans.
   let dollarFirm = 0;

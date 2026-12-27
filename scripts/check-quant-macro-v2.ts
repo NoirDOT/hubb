@@ -73,6 +73,11 @@ import { computeKindSeparatedSurprises } from "../src/lib/quant-macro/direction-
 import { computeSurpriseIndices, chunkText, renderExplainer } from "../src/lib/quant-macro/macro-explainer";
 import { computeSurpriseMomentumIndex, scoreSurpriseEvent, type SurpriseIndexEvent } from "../src/lib/quant-macro/surprise-index";
 import { detectUnitMismatch } from "../src/lib/quant-macro/unit-mismatch";
+import { pearson, alignDailySeries } from "../src/lib/quant-macro/driver-attribution";
+import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
+import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
+import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
+import { eventResultsDue } from "../src/lib/quant-macro/weekly-rhythm";
 import { featureDistance, rankAnalogues, forwardReturns, median, type AnalogueFeatures } from "../src/lib/quant-macro/analogues";
 import { compareCalendars } from "../src/lib/quant-macro/calendar-secondary";
 
@@ -606,7 +611,7 @@ async function main() {
   });
   check("unit: percent event on index level -> mismatch", detectUnitMismatch({ eventName: "CPI y/y", actual: 104.09, forecast: 103.673, previous: 103.5 }) === true);
   check("unit: rate event -> no mismatch", detectUnitMismatch({ eventName: "Unemployment Rate", actual: 4.2, forecast: 4.1, previous: 4.2 }) === false);
-  check("unit: same-scale change event -> no mismatch", detectUnitMismatch({ eventName: "Non-Farm Employment Change", actual: 159209, forecast: 159042, previous: 159000 }) === false);
+  check("unit: same-scale level disguised as change -> mismatch", detectUnitMismatch({ eventName: "Non-Farm Employment Change", actual: 159209, forecast: 159042, previous: 159000 }) === true);
   check("unit: level actual vs small change forecast -> mismatch", detectUnitMismatch({ eventName: "Non-Farm Employment Change", actual: 159209, forecast: 150, previous: 159000 }) === true);
   check("unit: missing actual -> no mismatch", detectUnitMismatch({ eventName: "CPI y/y", actual: null, forecast: 3 }) === false);
 
@@ -643,6 +648,62 @@ async function main() {
   check("surprise-idx: no events -> no rows (never fabricated)", empty27.length === 0);
   const oldOnly27 = computeSurpriseMomentumIndex([ev27({ tsMs: now27 - 45 * day27 })], now27)[0]!;
   check("surprise-idx: events older than 30d -> null index", oldOnly27.index === null && oldOnly27.n === 0, JSON.stringify(oldOnly27));
+
+  // 28. Sprint: driver attribution, relative value, strength, result card.
+  check("drivers: perfect positive correlation", pearson([1, 2, 3, 4, 5, 6, 7, 8], [2, 4, 6, 8, 10, 12, 14, 16]) === 1);
+  check("drivers: perfect negative correlation", pearson([1, 2, 3, 4, 5, 6, 7, 8], [16, 14, 12, 10, 8, 6, 4, 2]) === -1);
+  check("drivers: too few points -> null", pearson([1, 2, 3], [1, 2, 3]) === null);
+  check("drivers: alignment by date ignores mismatches", alignDailySeries(
+    [{ dateKey: "2026-01-01", value: 1 }, { dateKey: "2026-01-02", value: 2 }],
+    [{ dateKey: "2026-01-02", value: 20 }, { dateKey: "2026-01-03", value: 30 }]
+  ).length === 1);
+
+  const rv28 = buildRelativeValue({
+    perCurrency: {
+      EUR: { policyRate: 3, cpiYoy: 2, yield2y: 2.5, asof: "2026-12-20" },
+      USD: { policyRate: 4, cpiYoy: 3, yield2y: 4, asof: "2026-12-20" },
+    },
+    surprise: [
+      { currency: "EUR", index: 0.4, source: "proxy", n: 20, latestAt: null, signOnlyShare: 0 },
+      { currency: "USD", index: -0.2, source: "proxy", n: 20, latestAt: null, signOnlyShare: 0 },
+    ],
+    vix: 18,
+    hyOas: 3,
+  });
+  const eurUsd28 = rv28.rows.find((r) => r.pair === "EURUSD")!;
+  check("relative: nominal 2Y diff base-quote (2.5-4 = -1.5)", eurUsd28.nominal2yDiff === -1.5, JSON.stringify(eurUsd28));
+  check("relative: real diff equal policy-CPI (1-1 = 0)", eurUsd28.realDiff === 0, JSON.stringify(eurUsd28));
+  check("relative: surprise spread base-quote (+0.6)", eurUsd28.surpriseSpread === 0.6, JSON.stringify(eurUsd28));
+  check("relative: missing legs stay null, never invented", rv28.rows.find((r) => r.pair === "GBPJPY")?.realDiff === null);
+
+  const str28 = computeCurrencyStrengthFromMoves(
+    [
+      { base: "EUR", quote: "USD", pct: 1 },
+      { base: "GBP", quote: "USD", pct: -0.5 },
+    ],
+    [
+      { base: "EUR", quote: "USD", pct: 2 },
+      { base: "GBP", quote: "USD", pct: -1 },
+    ]
+  );
+  check("strength: EUR positive, USD mirrored negative", str28.find((s) => s.currency === "EUR")?.change1wPct === 2 && str28.find((s) => s.currency === "USD")?.change1wPct === -0.5, JSON.stringify(str28));
+
+  const due28 = eventResultsDue([
+    { currency: "USD", event: "CPI", importance: "high", release_ts_utc: "2026-12-23T13:30:00.000Z", date: "2026-12-23", time: "13:30" } as never,
+  ], new Date("2026-12-23T15:35:00.000Z"));
+  check("result card: T+2h due with late minutes", due28.some((d) => d.stage === "T+2h" && d.lateMinutes > 0), JSON.stringify(due28));
+  const card28 = buildEventResultNote({
+    currency: "EUR", event: "CPI y/y", eventCode: "EUR_CPI_Y_Y",
+    releaseTsUtc: "2026-12-17T10:00:00.000Z", nowUtc: "2026-12-17T10:35:00.000Z",
+    stage: "T+30m", lateMinutes: 0, actual: "104.09", forecast: "103.673", previous: "104.77",
+    bucket: "proxy", unitMismatch: true, surprise: 0.42, surpriseZ: 1.4, priorN: 12,
+    moves: [{ pair: "EURUSD", pct: -0.1 }],
+    measured: { pair: "EURUSD", tier: "direction_setter", drift1dPct: -0.19, drift5dPct: -0.15, signConsistency: 0.83, n: 12, confidence: "high", bucket: "proxy" },
+    blackoutMinutes: 15,
+    gateAtRelease: { decision: "STAND_ASIDE", untilUtc: "2026-12-17T10:15:00.000Z" },
+    gateNow: { state: "DIGESTING", reason: "blackout over" },
+  });
+  check("result card: sign-only line, no size/z, guard passes", card28.text.includes("Sign only") && !card28.text.includes("z 1.40") && card28.guard.ok, card28.text.split("\n").slice(0, 6).join(" | "));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
