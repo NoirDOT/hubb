@@ -58,6 +58,7 @@ import {
   diagnosticLevelFor,
   overallPercent,
 } from "../src/data/socratic-study";
+import { STUDY_MODULES } from "../src/data/macro-study-guide";
 
 import { decideStateChange, classifyEvent, pairDirectionStates, type DirectionState } from "../src/lib/quant-macro/direction-state";
 import { buildGateJson } from "../src/lib/quant-macro/gate";
@@ -70,7 +71,7 @@ import {
 import { scoreTradesAgainstGate, currenciesForSymbol } from "../src/lib/quant-macro/gate-trade-score";
 import { isWeekendMarketClosed, liquidityFlags } from "../src/lib/quant-macro/liquidity-calendar";
 import { computeKindSeparatedSurprises } from "../src/lib/quant-macro/direction-state-backfill";
-import { computeSurpriseIndices, chunkText, renderExplainer } from "../src/lib/quant-macro/macro-explainer";
+import { computeSurpriseIndices, chunkText, renderExplainer, classifyDollarSmile, leadingEdgeAgreement } from "../src/lib/quant-macro/macro-explainer";
 import { computeSurpriseMomentumIndex, scoreSurpriseEvent, type SurpriseIndexEvent } from "../src/lib/quant-macro/surprise-index";
 import { detectUnitMismatch } from "../src/lib/quant-macro/unit-mismatch";
 import { pearson, alignDailySeries } from "../src/lib/quant-macro/driver-attribution";
@@ -359,9 +360,10 @@ async function main() {
   const stats = aggregateTrackRecord([{ outcome: oTarget }, { outcome: oStop }, { outcome: oOpen }, { outcome: oNoTrade }]);
   check("track record aggregates", stats.calls === 4 && stats.tradeCalls === 3 && stats.resolved === 3 && stats.wins === 2 && approx(stats.hitRatePct!, 66.7, 0.1) && approx(stats.avgR!, 0.67, 0.01), JSON.stringify(stats));
 
-  // 16. Socratic study data integrity (mapped onto the 16 StudyGuide modules).
+  // 16. Socratic study data integrity (mapped onto the StudyGuide modules).
   const moduleIds = Object.keys(MODULE_CHECKS).map(Number).sort((x, y) => x - y);
-  check("socratic: checks exist for all 16 modules", moduleIds.length === 16 && moduleIds.every((m, i) => m === i), moduleIds.join(","));
+  const nModules = STUDY_MODULES.length;
+  check(`socratic: checks exist for all ${nModules} modules`, moduleIds.length === nModules && moduleIds.every((m, i) => m === i), moduleIds.join(","));
   check(
     "socratic: every question well-formed",
     [...Object.values(MODULE_CHECKS).flat(), ...DIAGNOSTIC_QUESTIONS].every(
@@ -370,7 +372,7 @@ async function main() {
   );
   check("socratic: diagnostic has 5 questions", DIAGNOSTIC_QUESTIONS.length === 5);
   const finalQs = buildFinalAssessment();
-  check("socratic: final covers 16 modules + integrative", finalQs.length === 17 && finalQs.slice(0, 16).every((qq, i) => qq.module === i) && finalQs[16]!.module === -1, finalQs.map((qq) => qq.module).join(","));
+  check(`socratic: final covers ${nModules} modules + integrative`, finalQs.length === nModules + 1 && finalQs.slice(0, nModules).every((qq, i) => qq.module === i) && finalQs[nModules]!.module === -1, finalQs.map((qq) => qq.module).join(","));
   check("socratic: overall percent maths", overallPercent({ 0: 5, 1: 3 }, 16) === 10);
   check("socratic: diagnostic seeds level 2 (easy) / 3 (hard)", diagnosticLevelFor(0, true) === 2 && diagnosticLevelFor(5, true) === 3 && diagnosticLevelFor(10, false) === 0);
 
@@ -704,6 +706,18 @@ async function main() {
     gateNow: { state: "DIGESTING", reason: "blackout over" },
   });
   check("result card: sign-only line, no size/z, guard passes", card28.text.includes("Sign only") && !card28.text.includes("z 1.40") && card28.guard.ok, card28.text.split("\n").slice(0, 6).join(" | "));
+
+  // 29. Books batch: dollar-smile legs + leading-edge agreement (pure).
+  check("smile: VIX>=22 -> haven/funding even on hot US activity", classifyDollarSmile({ vix: 25, usdActivity: 80, slopeChgBp: 10 }) === "haven/funding");
+  check("smile: US beats + curve not flattening -> us-exceptionalism", classifyDollarSmile({ vix: 16, usdActivity: 40, slopeChgBp: 5 }) === "us-exceptionalism");
+  check("smile: flattening curve cancels US beats -> mixed", classifyDollarSmile({ vix: 16, usdActivity: 40, slopeChgBp: -8 }) === "mixed");
+  check("smile: calm + US misses -> soft-middle", classifyDollarSmile({ vix: 14, usdActivity: -30, slopeChgBp: -2 }) === "soft-middle");
+  check("smile: no VIX and no activity -> unavailable, never guessed", classifyDollarSmile({ vix: null, usdActivity: null, slopeChgBp: null }) === "unavailable");
+  check("smile: calm but only one leg readable -> mixed", classifyDollarSmile({ vix: 15, usdActivity: null, slopeChgBp: null }) === "mixed");
+  check("leading: momentum + vs hawkish state -> agree", leadingEdgeAgreement(0.42, "hawkish") === "agree");
+  check("leading: momentum + vs dovish state -> disagree (state lagging)", leadingEdgeAgreement(0.42, "dovish") === "disagree");
+  check("leading: momentum - vs hawkish state -> disagree", leadingEdgeAgreement(-0.3, "hawkish") === "disagree");
+  check("leading: missing momentum or state -> unavailable", leadingEdgeAgreement(null, "hawkish") === "unavailable" && leadingEdgeAgreement(0.3, null) === "unavailable" && leadingEdgeAgreement(0, "hawkish") === "unavailable");
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

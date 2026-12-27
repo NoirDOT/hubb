@@ -2,7 +2,8 @@
 //
 // The long-form companion to the guided brief: for each model HUBB already
 // runs (regime v2, rate path, direction state, economic surprise index, COT
-// crowding, measured reactions) it states the reading, explains what moved,
+// crowding, measured reactions, driver attribution, cycle/liquidity check)
+// it states the reading, explains what moved,
 // and gives the FX implication in plain English. Then it combines the reads
 // (including conflicts) and adds per-currency notes and the week ahead.
 //
@@ -121,6 +122,64 @@ export function computeSurpriseIndices(
     });
   }
   return out;
+}
+
+// ─── Cycle & liquidity checks (pure) ────────────────────────────────────────
+//
+// Book-derived disciplines (Willer/Saunders on cycle position and the dollar,
+// Koo on balance-sheet recessions, Nissenbaum/Cullen on who moves FX and how
+// liquidity vanishes), restated as engine checks. Every input is a stored
+// engine number; missing inputs degrade to "unavailable", never a guess.
+
+export type DollarSmileLeg =
+  | "haven/funding"
+  | "us-exceptionalism"
+  | "soft-middle"
+  | "mixed"
+  | "unavailable";
+
+/**
+ * Which dollar-smile leg the current stored data supports:
+ *   - haven/funding: risk is elevated (VIX >= 22) — dollars get bid for
+ *     safety/funding regardless of local prints.
+ *   - us-exceptionalism: US activity surprises are beating AND the curve is
+ *     not flattening (no offsetting slowdown repricing).
+ *   - soft-middle: risk is calm (VIX < 18) and US activity is missing —
+ *     the synchronized-growth middle where the dollar tends to soften.
+ *   - mixed: legs conflict. unavailable: neither leg can be read.
+ */
+export function classifyDollarSmile(input: {
+  vix: number | null;
+  usdActivity: number | null;
+  slopeChgBp: number | null;
+}): DollarSmileLeg {
+  const { vix, usdActivity, slopeChgBp } = input;
+  if (vix != null && vix >= 22) return "haven/funding";
+  if (usdActivity != null && usdActivity > 0 && (slopeChgBp == null || slopeChgBp >= 0)) {
+    return "us-exceptionalism";
+  }
+  if (vix != null && vix < 18 && usdActivity != null && usdActivity <= 0) return "soft-middle";
+  if (vix == null && usdActivity == null) return "unavailable";
+  return "mixed";
+}
+
+export type LeadingEdgeAgreement = "agree" | "disagree" | "unavailable";
+
+/**
+ * Leading-edge vs coincident check: the decayed 30d surprise-momentum index
+ * (leading) against the USD direction state (coincident, set only by
+ * direction-setting prints). Disagreement means the state is likely lagging
+ * a turn already visible in surprises — reported, never averaged away.
+ */
+export function leadingEdgeAgreement(
+  usdMomentum: number | null,
+  stance: string | null | undefined
+): LeadingEdgeAgreement {
+  if (usdMomentum == null || !Number.isFinite(usdMomentum) || usdMomentum === 0) return "unavailable";
+  if (stance !== "hawkish" && stance !== "dovish") return "unavailable";
+  const momentumSign = usdMomentum > 0 ? 1 : -1;
+  const stanceSign = stance === "hawkish" ? 1 : -1;
+  return momentumSign === stanceSign ? "agree" : "disagree";
 }
 
 // ─── Report shape (pure) ────────────────────────────────────────────────────
@@ -429,6 +488,7 @@ export async function buildMacroExplainer(now: Date = new Date()): Promise<Macro
   // 7. Dominant drivers + decayed surprise momentum (stored-bars/FRED only).
   let driverLine = "Driver check unavailable (not enough stored daily bars).";
   let momentumLine = "Surprise momentum unavailable (no scored surprises in 30 days).";
+  let usdMomentum: number | null = null;
   try {
     const [drivers, momentum] = await Promise.all([
       getDriverAttributionReport(now).catch(() => null),
@@ -444,6 +504,7 @@ export async function buildMacroExplainer(now: Date = new Date()): Promise<Macro
       if (bits.length) driverLine = `${bits.join(" · ")}.${changedBit} Read with R²/n — descriptive, not causal.`;
     }
     const scored = momentum.filter((m) => m.index != null);
+    usdMomentum = momentum.find((m) => m.currency.toUpperCase() === "USD")?.index ?? null;
     if (scored.length) {
       momentumLine = scored
         .map((m) => `${m.currency} ${m.index! > 0 ? "+" : ""}${m.index!.toFixed(2)} (${m.source}, n=${m.n})`)
@@ -459,6 +520,44 @@ export async function buildMacroExplainer(now: Date = new Date()): Promise<Macro
     reading: driverLine.slice(0, 110),
   });
   modelNotes.push({ model: "Driver check", note: `${driverLine} Surprise momentum (30d, decayed): ${momentumLine}.` });
+
+  // 8. Cycle & liquidity: smile leg, global-factor dominance, leading edge,
+  //    crowding unwind risk. All inputs already gathered above.
+  const smile = classifyDollarSmile({ vix, usdActivity: usdSurprise?.activity ?? null, slopeChgBp: slopeChg });
+  const smileText: Record<DollarSmileLeg, string> = {
+    "haven/funding": "the dollar is in its haven/funding leg — it gets bid when risk rises, whatever any single local print says",
+    "us-exceptionalism": "the dollar is in its US-exceptionalism leg — US surprises beating with the curve not flattening pulls capital toward dollars",
+    "soft-middle": "the dollar is in the soft middle of the smile — calm risk plus US activity missing is the configuration where the dollar tends to soften",
+    mixed: "the smile legs conflict — risk, surprises and the curve are not telling one story, so do not force a dollar narrative",
+    unavailable: "the smile leg cannot be read (no VIX and no US surprise index in stored data)",
+  };
+  const globalFactorBit =
+    vix != null && vix >= 22
+      ? `Global factor first: at VIX ${vix.toFixed(0)} the shared global risk factor is dominating, so local prints are secondary until risk calms.`
+      : vix != null
+        ? `Global factor quiet (VIX ${vix.toFixed(0)}): local rate differentials and surprises are free to lead.`
+        : "Global factor unreadable (no VIX in the snapshot); treat local-vs-global dominance as unknown.";
+  const edge = leadingEdgeAgreement(usdMomentum, usdState?.stance);
+  const leadingBit =
+    edge === "agree"
+      ? `Leading edge agrees: decayed surprise momentum (${usdMomentum! > 0 ? "+" : ""}${usdMomentum!.toFixed(2)}) and the USD ${usdState!.stance} state point the same way.`
+      : edge === "disagree"
+        ? `Leading edge DISAGREES: surprise momentum (${usdMomentum! > 0 ? "+" : ""}${usdMomentum!.toFixed(2)}) points against the USD ${usdState!.stance} state, which is likely lagging — weight fresh surprises over the state until a direction-setting print resets it.`
+        : "Leading-edge check unavailable (no USD momentum figure or no direction state to compare).";
+  const crowdedExtreme = crowded && (crowded.idx >= 70 || crowded.idx <= 30) ? crowded : null;
+  const liquidityBit = crowdedExtreme
+    ? ` Liquidity warning: ${crowdedExtreme.ccy} positioning is ${crowdedExtreme.side} (index ${crowdedExtreme.idx.toFixed(0)}) — crowded books unwind fast when the driver fades, and forced flows (fixes, margin, month-end) are not engine data: check the clock and the calendar before any entry.`
+    : "";
+  models.push({
+    model: "Cycle & liquidity",
+    stage: smile,
+    regime: `${vix != null ? `VIX ${vix.toFixed(0)}` : "VIX —"}${pRiskOff != null ? ` · risk-off ${(pRiskOff * 100).toFixed(0)}%` : ""}`,
+    reading: `${smileText[smile]}. ${leadingBit}`.slice(0, 140),
+  });
+  modelNotes.push({
+    model: "Cycle & liquidity",
+    note: `Cycle position decides which force dominates. Right now ${smileText[smile]}. ${globalFactorBit} ${leadingBit}${liquidityBit} Correlations and drivers are regime-conditional: when the leg changes, yesterday's driver check expires — re-read it after the next direction-setting print.`,
+  });
 
   // Combine the reads: count dollar-supportive vs dollar-negative leans.
   let dollarFirm = 0;
@@ -503,6 +602,7 @@ export async function buildMacroExplainer(now: Date = new Date()): Promise<Macro
     "Rules plus context, not a fitted model: FOMC gives eight observations a year, so no per-bank statistical edge is claimed.",
     `Surprise index source: ${surpriseKindUsed === "none" ? "unavailable" : surpriseKindUsed === "proxy" ? "proxy expectations (rolling mean, not real consensus)" : "logged consensus forecasts"}.`,
     "The engine computes every number; this text only places them. It is context, not a trade signal.",
+    "Balance-sheet-recession check: unavailable — no stored private credit-demand series. After a debt-bubble collapse, do not assume normal easing transmission (low rates may not revive borrowing) until credit demand is actually observed.",
   ];
 
   return {

@@ -2,7 +2,7 @@
 //
 // Maps the socratic-tutor skill (diagnostic placement, 0–5 skill map,
 // one-question-at-a-time loops, earned levels, spaced review, final
-// assessment) onto the existing 16 StudyGuide modules. The module content
+// assessment) onto the existing 17 StudyGuide modules. The module content
 // in macro-study-guide.ts stays the lesson material; this file adds the
 // interactive checks, diagnostic, and final assessment that turn passive
 // reading into earned levels. Pure data + helpers — UI lives in
@@ -222,6 +222,24 @@ export const MODULE_CHECKS: Record<number, SocraticQuestion[]> = {
       ["Enter now — volume is highest", "Wait: fix-window rebalancing distorts price; enter after 16:05", "Cancel all stops"], 1,
       "Who is forced to transact in that window, and do they care about your entry price?",
       "Pension and index rebalancing concentrates at the 16:00 London fix; the 15:30–16:00 print reflects that flow, not your setup. Enter after the window and keep stops out of it."),
+  ],
+  16: [
+    q(16, "VIX spikes to 28 and EUR/USD drops the same morning a soft EUR CPI was due. Best first read?",
+      ["Trade the soft CPI as EUR-negative", "Global risk factor is dominating: haven/funding flows swamp the local print until risk calms", "Ignore both — data always wins"], 1,
+      "Which force explains most currencies moving together today?",
+      "Global factor first, local second. At VIX 28 the shared risk/funding factor dominates and local beats or misses are secondary — attribute the move to the global leg before the local print."),
+    q(16, "Policy rates sit near zero, the central bank eases aggressively, yet private credit growth stays negative for years. That pattern fits…",
+      ["A normal recession that just needs bigger cuts", "A balance-sheet recession: the private sector is repaying debt, so easing transmits weakly", "An overheating economy"], 1,
+      "Banks can lend and rates are low. Who is missing — lenders, or willing borrowers?",
+      "Balance-sheet recession (Koo): after a bubble collapses, firms and households minimise debt instead of borrowing, so monetary easing is weak and fiscal policy carries the load. Watch credit demand, not just the policy rate."),
+    q(16, "Surprise momentum turns dovish for USD over two weeks, but the USD direction state still says hawkish. Best treatment?",
+      ["Average them into neutral", "Treat the state as lagging: weight fresh surprises until a direction-setting print resets it", "Delete the momentum index"], 1,
+      "Which signal flips first — the slow coincident state, or the decayed surprises?",
+      "Leading edge vs coincident: momentum turns first, the direction state resets only on direction-setting prints. Disagreement means the state is probably stale, not that both must be averaged away."),
+    q(16, "GBP/USD falls 1% in three minutes at 02:00 UTC on no news, then recovers most of it. The mechanism is most likely…",
+      ["Fundamental repricing", "Thin-hour liquidity: small forced flow and stop cascade moved an empty book", "A chart pattern completing"], 1,
+      "Who trades at 2am, how deep is the book, and who is forced?",
+      "Liquidity, not information: crowded stops in thin Asian hours cascade and revert. Check hour, crowding and forced-flow windows before entering, and size for gaps through stops."),
   ],
 };
 

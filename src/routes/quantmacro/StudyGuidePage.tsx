@@ -54,7 +54,7 @@ function daysSince(iso: string | undefined): number {
 // differentials inside Module 3; forward curves/implied policy inside
 // Module 2 + the Guided SOFR proxy) → risk sentiment → positioning →
 // cross-asset → putting it all together.
-const LEARNING_PATH = [0, 1, 2, 3, 13, 4, 11, 5, 7, 8, 9, 14, 6, 10, 15, 12];
+const LEARNING_PATH = [0, 1, 2, 3, 13, 4, 11, 5, 7, 8, 9, 14, 6, 10, 15, 16, 12];
 const STAGE_BY_MODULE: Record<number, string> = {
   0: "Step 0 · Foundations — skim first",
   1: "Step 0 · Foundations — skim first",
@@ -71,6 +71,7 @@ const STAGE_BY_MODULE: Record<number, string> = {
   6: "Putting it all together",
   10: "Putting it all together",
   15: "Putting it all together · Execution",
+  16: "Putting it all together · Cycles & liquidity",
   12: "Putting it all together",
 };
 const PATH_INDEX: Record<number, number> = Object.fromEntries(
@@ -459,7 +460,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
             disabled={!allAtLevel3}
             className="pepy-btn-outline disabled:opacity-40"
             style={{ height: "2rem", fontSize: 11 }}
-            title={allAtLevel3 ? "Mixed assessment across all 13 skills + one integrative scenario" : "Unlocks when every skill reaches level 3"}
+            title={allAtLevel3 ? "Mixed assessment across all skills + one integrative scenario" : "Unlocks when every skill reaches level 3"}
           >
             <GraduationCap size={12} /> Final assessment
           </button>
@@ -619,7 +620,7 @@ export function StudyGuidePage({ onBack }: { onBack?: () => void }) {
       {/* Footer */}
       <div className="mt-8 pt-4 border-t border-[var(--rule)]/30 text-center">
         <p className="text-[10px] text-[var(--ink-2)] font-serif italic">
-          Source: Macro Trading Study Guide (Z.AI, V1.0). 13-week study plan — one module per week.
+          Source: Macro Trading Study Guide (Z.AI, V1.0), extended in-app. 17-module study plan — one module per week.
         </p>
       </div>
     </div>
