@@ -15,7 +15,7 @@ Two rules hold for every item here:
 | --- | --- | --- | --- |
 | [00-shipped-event-result-card.md](00-shipped-event-result-card.md) | Our own work, from the post-event question | High | Built on this branch |
 | [01-point-in-time-data.md](01-point-in-time-data.md) | @macro_synergy | High | Half done. Forecast side is open. |
-| [02-model-checklist.md](02-model-checklist.md) | @CognitoMacro, @MacroTrench | Medium | 6 of 8 built on main (policy path and regime partial) |
+| [02-model-checklist.md](02-model-checklist.md) | @CognitoMacro, @MacroTrench | Medium | 7 of 8 built on main (policy path partial: USD + GBP done, ECB/BoJ blocked on a free OIS source) |
 | [03-liquidity-framework.md](03-liquidity-framework.md) | @altugozaslan | Medium | Backdrop only; branch edge test found no edge (test not on main) |
 | [04-currency-strength.md](04-currency-strength.md) | @financialjuice | Low | Built |
 | [05-option-implied-paths.md](05-option-implied-paths.md) | @donnelly_brent | Low for now | Research done. No free API for EUR/GBP/JPY. |

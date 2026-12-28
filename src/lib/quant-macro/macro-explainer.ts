@@ -24,6 +24,7 @@ import { getRatePath } from "./rate-path-store";
 import { getPreferredEventReactionMap } from "./event-reactions";
 import { getDriverAttributionReport } from "./driver-attribution";
 import { getSurpriseMomentumIndex } from "./surprise-index";
+import { classifyRegimeSuite } from "./regime-suite";
 import { pushToChannels } from "@/lib/edgelog/channels";
 
 // ─── Economic surprise index (pure) ─────────────────────────────────────────
@@ -548,15 +549,25 @@ export async function buildMacroExplainer(now: Date = new Date()): Promise<Macro
   const liquidityBit = crowdedExtreme
     ? ` Liquidity warning: ${crowdedExtreme.ccy} positioning is ${crowdedExtreme.side} (index ${crowdedExtreme.idx.toFixed(0)}) — crowded books unwind fast when the driver fades, and forced flows (fixes, margin, month-end) are not engine data: check the clock and the calendar before any entry.`
     : "";
+  const suite = classifyRegimeSuite({
+    policyStance: v2?.policyStance ?? null,
+    inflationTrend: v2?.inflationTrend ?? null,
+    labourTrend: v2?.labourTrend ?? null,
+    smileLeg: smile,
+    usdMomentum,
+    slopeChgBp: slopeChg,
+    vix,
+  });
+  const suiteBit = `Regime suite: ${suite.label} (score ${suite.score > 0 ? "+" : ""}${suite.score}; firm: ${suite.firm.join(", ") || "none"}; soft: ${suite.soft.join(", ") || "none"}${suite.firm.length && suite.soft.length ? " — components disagree, so treat the label as contested" : ""}).`;
   models.push({
     model: "Cycle & liquidity",
     stage: smile,
     regime: `${vix != null ? `VIX ${vix.toFixed(0)}` : "VIX —"}${pRiskOff != null ? ` · risk-off ${(pRiskOff * 100).toFixed(0)}%` : ""}`,
-    reading: `${smileText[smile]}. ${leadingBit}`.slice(0, 140),
+    reading: `${suite.label}. ${smileText[smile]}. ${leadingBit}`.slice(0, 140),
   });
   modelNotes.push({
     model: "Cycle & liquidity",
-    note: `Cycle position decides which force dominates. Right now ${smileText[smile]}. ${globalFactorBit} ${leadingBit}${liquidityBit} Correlations and drivers are regime-conditional: when the leg changes, yesterday's driver check expires — re-read it after the next direction-setting print.`,
+    note: `Cycle position decides which force dominates. Right now ${smileText[smile]}. ${globalFactorBit} ${leadingBit} ${suiteBit}${liquidityBit} Correlations and drivers are regime-conditional: when the leg changes, yesterday's driver check expires — re-read it after the next direction-setting print.`,
   });
 
   // Combine the reads: count dollar-supportive vs dollar-negative leans.

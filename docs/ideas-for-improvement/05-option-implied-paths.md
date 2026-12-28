@@ -49,3 +49,9 @@ Result: no free API exists for OTC FX implied volatility surfaces.
 
 Conclusion: keep using the SOFR futures proxy (USD only) and label it as a
 proxy. For EUR/GBP/JPY, the composite uses the realised policy path only.
+
+Update (28 Dec 2026): the BoE leg is now built — `boe-ois.ts` reads the
+official Bank of England SONIA OIS curve (free daily zip) and reports the
+implied Bank Rate change at +3m/+6m/+12m on the Advisor. That covers
+policy-path pricing for GBP, not FX option vol. ECB and BoJ still have no
+confirmed free machine-readable OIS endpoint, so EUR/JPY paths stay blocked.

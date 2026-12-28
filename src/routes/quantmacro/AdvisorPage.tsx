@@ -303,6 +303,18 @@ export function AdvisorPage() {
   const [explainer, setExplainer] = useState<ExplainerPayload | null>(null);
   const [surpriseIndex, setSurpriseIndex] = useState<SurpriseIndexRow[] | null>(null);
   const [nowcast, setNowcast] = useState<{ value: number; quarterStart: string } | null>(null);
+  const [boeOis, setBoeOis] = useState<{
+    asof: string;
+    changeBp: { m3: number | null; m6: number | null; m12: number | null };
+    source: string;
+  } | null>(null);
+  const [wbRows, setWbRows] = useState<Array<{
+    currency: string;
+    currentAccountPctGdp: { value: number; year: number } | null;
+    reservesUsd: { value: number; year: number } | null;
+    reservesMonthsOfImports: { value: number; year: number } | null;
+    gdpGrowthPct: { value: number; year: number } | null;
+  }> | null>(null);
   const [driver20, setDriver20] = useState<DriverAttributionRow[] | null>(null);
   const [relativeValue, setRelativeValue] = useState<RelativeValueRow[] | null>(null);
   const [relConditions, setRelConditions] = useState<{ vix: number | null; hyOas: number | null } | null>(null);
@@ -365,6 +377,38 @@ export function AdvisorPage() {
         }
       } catch {
         setNowcast(null);
+      }
+      try {
+        const bres = await fetch("/api/quant-macro/boe-ois", { cache: "no-store" });
+        if (bres.ok) {
+          const bjson = (await bres.json()) as {
+            boeOis: {
+              asof: string;
+              changeBp: { m3: number | null; m6: number | null; m12: number | null };
+              source: string;
+            } | null;
+          };
+          setBoeOis(bjson.boeOis);
+        }
+      } catch {
+        setBoeOis(null);
+      }
+      try {
+        const wres = await fetch("/api/quant-macro/world-bank", { cache: "no-store" });
+        if (wres.ok) {
+          const wjson = (await wres.json()) as {
+            rows: Array<{
+              currency: string;
+              currentAccountPctGdp: { value: number; year: number } | null;
+              reservesUsd: { value: number; year: number } | null;
+              reservesMonthsOfImports: { value: number; year: number } | null;
+              gdpGrowthPct: { value: number; year: number } | null;
+            }>;
+          };
+          setWbRows(wjson.rows);
+        }
+      } catch {
+        setWbRows(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -850,6 +894,11 @@ export function AdvisorPage() {
             ? `US GDPNow nowcast: ${nowcast.value > 0 ? "+" : ""}${nowcast.value.toFixed(1)}% annualised, quarter starting ${nowcast.quarterStart}.`
             : "US GDPNow nowcast: not available."}
         </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {boeOis
+            ? `BoE SONIA OIS-implied Bank Rate change (curve ${boeOis.asof}): ${boeOis.changeBp.m3 != null ? `${boeOis.changeBp.m3 > 0 ? "+" : ""}${boeOis.changeBp.m3}bp by +3m` : "+3m —"} · ${boeOis.changeBp.m6 != null ? `${boeOis.changeBp.m6 > 0 ? "+" : ""}${boeOis.changeBp.m6}bp by +6m` : "+6m —"} · ${boeOis.changeBp.m12 != null ? `${boeOis.changeBp.m12 > 0 ? "+" : ""}${boeOis.changeBp.m12}bp by +12m` : "+12m —"} (official BoE curve, vs 1-month spot).`
+            : "BoE SONIA OIS-implied path: not available right now."}
+        </p>
         {!surpriseIndex || surpriseIndex.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
             No scored surprises in the last 30 days yet. Fills in as releases are captured.
@@ -998,6 +1047,56 @@ export function AdvisorPage() {
                     </td>
                     <td className="py-1.5 capitalize">
                       {r.lean === "base" ? `${r.base} favoured` : r.lean === "quote" ? `${r.quote} favoured` : "mixed"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* World Bank external balance (annual, free API) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">External balance (World Bank)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Slow forces per currency, latest available year each: current account (% of GDP),
+          reserves, reserves in months of imports and real GDP growth. Annual data with publication
+          lag — backdrop for the dollar-system view, not a trade trigger.
+        </p>
+        {!wbRows || wbRows.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">World Bank series unavailable right now.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Currency</th>
+                  <th className="py-1 pr-3">Current acct (% GDP)</th>
+                  <th className="py-1 pr-3">Reserves (US$bn)</th>
+                  <th className="py-1 pr-3">Reserves (months of imports)</th>
+                  <th className="py-1">GDP growth (%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wbRows.map((r) => (
+                  <tr key={r.currency} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{r.currency}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.currentAccountPctGdp
+                        ? `${r.currentAccountPctGdp.value > 0 ? "+" : ""}${r.currentAccountPctGdp.value.toFixed(1)} (${r.currentAccountPctGdp.year})`
+                        : "—"}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.reservesUsd ? `${Math.round(r.reservesUsd.value / 1e9).toLocaleString()} (${r.reservesUsd.year})` : "—"}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.reservesMonthsOfImports ? `${r.reservesMonthsOfImports.value.toFixed(1)} (${r.reservesMonthsOfImports.year})` : "—"}
+                    </td>
+                    <td className="py-1.5 tabular-nums">
+                      {r.gdpGrowthPct
+                        ? `${r.gdpGrowthPct.value > 0 ? "+" : ""}${r.gdpGrowthPct.value.toFixed(1)} (${r.gdpGrowthPct.year})`
+                        : "—"}
                     </td>
                   </tr>
                 ))}

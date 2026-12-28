@@ -39,6 +39,38 @@ export function eventCodeFor(currency: string, event: string): string {
   return `${currency.toUpperCase()}_${slug || "EVENT"}`;
 }
 
+/**
+ * Forecast-archive eligibility (pure): a forecast only counts as
+ * point-in-time knowledge when it was seen strictly before the release and
+ * carries a value. Post-release sightings are never archived as expectations.
+ */
+export function shouldArchiveForecast(
+  seenAtMs: number,
+  releaseMs: number,
+  forecast: string | null | undefined,
+): boolean {
+  return Boolean(forecast && forecast.trim()) && seenAtMs < releaseMs;
+}
+
+/** Archive one pre-release forecast sighting. Failures never break the upsert. */
+async function archiveForecast(args: {
+  eventCode: string;
+  currency: string;
+  event: string;
+  releaseTsUtc: Date;
+  forecast: string;
+  seenAt: Date;
+  source: string;
+}): Promise<void> {
+  if (!shouldArchiveForecast(args.seenAt.getTime(), args.releaseTsUtc.getTime(), args.forecast)) return;
+  try {
+    await db.qmForecastSnapshot.create({ data: args });
+  } catch {
+    // Duplicate (same eventCode+release+forecast seen again) or table not
+    // pushed yet — the archive is append-mostly plumbing, never fatal.
+  }
+}
+
 /** Parse a CalendarEvent into a UTC release instant, or null if unparseable. */
 export function parseReleaseTsUtc(ev: CalendarEvent): Date | null {
   // Prefer the explicit UTC instant when present.
@@ -124,6 +156,9 @@ export async function upsertMacroEvent(
         where: { id: existing.id },
         data: updates,
       });
+    }
+    if (forecast) {
+      void archiveForecast({ eventCode, currency, event, releaseTsUtc, forecast, seenAt, source });
     }
   } catch (e: unknown) {
     console.warn(

@@ -43,6 +43,15 @@ The forecast side has no point-in-time data.
 Step 4 is a search job. We do not know a free source yet. Until we find one, the
 label in step 3 is the honest answer: "this surprise used a proxy forecast".
 
+## Status update (28 Dec 2026)
+
+Steps 1–3 are built on main: `forecastAsOf` is stored on QmEvent, surprise
+rows carry their kind (`consensus`/`proxy`, labelled everywhere), and the
+forecast archive table (`QmForecastSnapshot`) now records every distinct
+pre-release calendar forecast from capture onward. Step 4 (historical
+consensus values before capture started) remains open — no free source
+found, and backfilling from revised series is explicitly not done.
+
 ## Do not do
 
 - Do not backfill old forecasts from today's revised series. That repeats the

@@ -81,6 +81,10 @@ import { REACTION_PAIRS } from "../src/lib/quant-macro/event-reactions";
 import { getPairDrivers } from "../src/lib/quant-macro/pair-drivers";
 import { measureReaction, type Bar as ReactionBar } from "../src/lib/quant-macro/reaction-study-v2";
 import { latestNowcast } from "../src/lib/quant-macro/nowcast-growth";
+import { parseWorldBankResponses, WB_INDICATORS } from "../src/lib/quant-macro/world-bank";
+import { classifyRegimeSuite } from "../src/lib/quant-macro/regime-suite";
+import { parseBoeSpotShortEnd, spotAtTenor, impliedChangesBp } from "../src/lib/quant-macro/boe-ois";
+import { shouldArchiveForecast } from "../src/lib/quant-macro/event-store";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -770,6 +774,49 @@ async function main() {
       { date: "2026-10-01", value: 2 },
     ])?.value === 2,
   );
+
+  // 33. World Bank parser, regime suite, BoE OIS pure helpers, forecast archive.
+  const wbKeys = Object.keys(WB_INDICATORS) as Array<keyof typeof WB_INDICATORS>;
+  const wbFixture = [
+    [{}, [
+      { countryiso3code: "USA", date: "2024", value: -4.09 },
+      { countryiso3code: "USA", date: "2025", value: -3.83 },
+      { countryiso3code: "USA", date: "2026", value: null },
+      { countryiso3code: "DEU", date: "2025", value: 4.2 },
+    ]],
+    [{}, [{ countryiso3code: "USA", date: "2025", value: 1.1e12 }]],
+    [{}, [{ countryiso3code: "USA", date: "2023", value: 180 }]],
+    [{}, [{ countryiso3code: "USA", date: "2025", value: 2.1 }]],
+  ];
+  const wbParsed = parseWorldBankResponses(wbFixture, wbKeys);
+  const wbUsa = wbParsed.find((r) => r.currency === "USD")!;
+  check("worldbank: latest non-null year wins (CA 2025 -3.83)", wbUsa.currentAccountPctGdp?.value === -3.83 && wbUsa.currentAccountPctGdp?.year === 2025, JSON.stringify(wbUsa));
+  check("worldbank: EUR mapped via DEU, missing legs stay null", wbParsed.find((r) => r.currency === "EUR")?.currentAccountPctGdp?.value === 4.2 && wbUsa.reservesUsd?.value === 1.1e12 && wbParsed.find((r) => r.currency === "JPY")?.reservesUsd === null);
+
+  const suiteFirm = classifyRegimeSuite({ policyStance: "tightening", inflationTrend: "rising", labourTrend: "rising", smileLeg: "us-exceptionalism", usdMomentum: 0.4, slopeChgBp: 10, vix: 25 });
+  check("regime suite: aligned firm inputs -> firm-dollar regime", suiteFirm.label === "firm-dollar regime" && suiteFirm.score >= 3, JSON.stringify(suiteFirm));
+  const suiteMixed = classifyRegimeSuite({ policyStance: "tightening", inflationTrend: "falling", labourTrend: "rising", smileLeg: "mixed", usdMomentum: -0.3, slopeChgBp: -5, vix: null });
+  check("regime suite: conflicting inputs -> mixed label with both sides named", suiteMixed.label === "mixed / transitional regime" && suiteMixed.firm.length > 0 && suiteMixed.soft.length > 0, JSON.stringify(suiteMixed));
+  const suiteEmpty = classifyRegimeSuite({ policyStance: null, inflationTrend: null, labourTrend: null, smileLeg: "unavailable", usdMomentum: null, slopeChgBp: null, vix: null });
+  check("regime suite: all missing -> mixed with unreadable list", suiteEmpty.label === "mixed / transitional regime" && suiteEmpty.unreadable.length >= 5);
+
+  const boeRows: unknown[][] = [
+    [null, "UK OIS spot curve"],
+    ["months:", 1, 2, 3, 6, 12],
+    ["Refresh"],
+    [new Date("2026-12-01T00:00:00Z"), 4.0, 4.1, 4.2, 4.5, 5.0],
+    [new Date("2026-12-02T00:00:00Z"), 4.1, 4.2, 4.3, 4.7, 5.2],
+  ];
+  const boeParsed = parseBoeSpotShortEnd(boeRows);
+  check("boe: parser takes last dated row", boeParsed?.asof === "2026-12-02" && boeParsed?.points.length === 5, JSON.stringify(boeParsed));
+  check("boe: spot interpolation at 9m", boeParsed != null && approx(spotAtTenor(boeParsed.points, 9)!, 4.95, 0.01));
+  const boeChanges = boeParsed ? impliedChangesBp(boeParsed.points) : { m3: null, m6: null, m12: null };
+  check("boe: implied changes vs 1m spot (m3 +20bp, m12 +110bp)", boeChanges.m3 === 20 && boeChanges.m12 === 110, JSON.stringify(boeChanges));
+  check("boe: empty curve -> nulls", parseBoeSpotShortEnd([]) === null && impliedChangesBp([]).m3 === null);
+
+  check("archive: pre-release forecast archived", shouldArchiveForecast(1000, 2000, "3.1%") === true);
+  check("archive: post-release sighting rejected", shouldArchiveForecast(2000, 2000, "3.1%") === false && shouldArchiveForecast(3000, 2000, "3.1%") === false);
+  check("archive: empty forecast rejected", shouldArchiveForecast(1000, 2000, "  ") === false && shouldArchiveForecast(1000, 2000, null) === false);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

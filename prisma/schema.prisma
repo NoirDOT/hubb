@@ -711,6 +711,26 @@ model QmEventReaction {
   @@map("qm_event_reactions")
 }
 
+// Point-in-time forecast archive: every distinct consensus forecast seen for
+// a release BEFORE the release instant. Append-mostly (one row per distinct
+// value); protects backtests from using forecasts that did not exist yet.
+model QmForecastSnapshot {
+  id           String   @id @default(cuid())
+  eventCode    String
+  currency     String
+  event        String
+  releaseTsUtc DateTime
+  forecast     String
+  seenAt       DateTime
+  source       String   @default("calendar")
+  createdAt    DateTime @default(now())
+
+  @@unique([eventCode, releaseTsUtc, forecast])
+  @@index([eventCode])
+  @@index([releaseTsUtc])
+  @@map("qm_forecast_snapshots")
+}
+
 // Regime v2 weekly snapshot: policy stance + trends + forward-filtered HMM
 // bear probability. Written by the weekly macro-layer job. The gate and the
 // advisor use it while the row is fresh (14 days).
