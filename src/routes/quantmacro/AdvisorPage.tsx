@@ -80,6 +80,11 @@ interface StoredReactionRow {
   whipsawRangePct: number | null;
   confidence: string;
   measuredAt: string;
+  drift1hPct?: number | null;
+  n1h?: number | null;
+  drift21dPct?: number | null;
+  n21d?: number | null;
+  signConsistency21d?: number | null;
 }
 
 interface StoredReactionGroup {
@@ -1198,9 +1203,14 @@ export function AdvisorPage() {
       <section className="rounded-lg border p-4">
         <h3 className="text-sm font-semibold">All stored measured reactions</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          How each pair usually moved after past releases of each event.
-          “Real forecast” rows are measured against forecasts logged before the release;
-          “Proxy estimate” rows against the average of recent prints. The two are never mixed.
+          How each pair usually moved after past releases of each event, at four horizons:
+          first hour (from blackout end; only where intraday bars exist), next day, after a
+          week, and after about a month (21 trading days). These are measured averages over
+          past releases — not forecasts. Blank cells mean not measured (e.g. events younger
+          than 21 trading days have no month cell; pairs without intraday bars have no
+          first-hour cell). “Real forecast” rows are measured against forecasts logged before
+          the release; “Proxy estimate” rows against the average of recent prints. The two
+          are never mixed.
         </p>
         {!allReactions || allReactions.total === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
@@ -1232,8 +1242,10 @@ export function AdvisorPage() {
                       <tr>
                         <th className="py-1 pr-3">Pair</th>
                         <th className="py-1 pr-3">Importance class</th>
+                        <th className="py-1 pr-3">First hour</th>
                         <th className="py-1 pr-3">Next day</th>
                         <th className="py-1 pr-3">After a week</th>
+                        <th className="py-1 pr-3">After ~a month</th>
                         <th className="py-1 pr-3">Moved same way</th>
                         <th className="py-1">Past releases · confidence</th>
                       </tr>
@@ -1243,8 +1255,20 @@ export function AdvisorPage() {
                         <tr key={`${g.eventCode}|${g.surpriseKind}|${r.pair}`} className="border-t">
                           <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
                           <td className="py-1.5 pr-3">{prettyTier(r.tier)}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">
+                            {fmtPct(r.drift1hPct)}
+                            {r.drift1hPct != null && r.n1h != null ? (
+                              <span className="text-muted-foreground"> (n={r.n1h})</span>
+                            ) : null}
+                          </td>
                           <td className="py-1.5 pr-3 tabular-nums">{fmtPct(r.drift1dPct)}</td>
                           <td className="py-1.5 pr-3 tabular-nums">{fmtPct(r.drift5dPct)}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">
+                            {fmtPct(r.drift21dPct)}
+                            {r.drift21dPct != null && r.n21d != null ? (
+                              <span className="text-muted-foreground"> (n={r.n21d})</span>
+                            ) : null}
+                          </td>
                           <td className="py-1.5 pr-3 tabular-nums">
                             {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}% of the time` : "—"}
                           </td>

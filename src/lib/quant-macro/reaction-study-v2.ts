@@ -3,8 +3,9 @@
 // Pure functions. No DB calls here so the maths can be tested alone.
 //
 // Horizons: +30m, +1h, +4h (measured from the end of the no-trade window) and
-// EOD, +1d, +3d, +5d, +10d (multi-day drift from the digested close = EOD of
-// the release day, reported against the pre-event trend, not raw moves).
+// EOD, +1d, +3d, +5d, +10d, +21d (multi-day drift from the digested close = EOD
+// of the release day, reported against the pre-event trend, not raw moves).
+// +21d ≈ one trading month; it is simply absent for events younger than that.
 //
 // Surprise labels: consensus (logged forecast) and proxy are reported
 // separately and never mixed in one table row.
@@ -30,9 +31,9 @@ export const SHORT_HORIZONS_MIN: Array<{ key: "+30m" | "+1h" | "+4h"; minutes: n
   { key: "+4h", minutes: 240 },
 ];
 
-export const MULTI_HORIZON_DAYS = [1, 3, 5, 10] as const;
+export const MULTI_HORIZON_DAYS = [1, 3, 5, 10, 21] as const;
 
-export type HorizonKey = "+30m" | "+1h" | "+4h" | "EOD" | "+1d" | "+3d" | "+5d" | "+10d";
+export type HorizonKey = "+30m" | "+1h" | "+4h" | "EOD" | "+1d" | "+3d" | "+5d" | "+10d" | "+21d";
 
 export interface ReactionResult {
   baseShort: number | null;

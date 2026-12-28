@@ -23,6 +23,13 @@ export interface EventReactionRow {
   signConsistency: number | null;
   whipsawRangePct: number | null;
   confidence: "low" | "medium" | "high";
+  /** Horizons: mean +1h move from blackout-end base (intraday bars only). */
+  drift1hPct?: number | null;
+  n1h?: number | null;
+  /** Mean +21 trading-day (~1 month) drift from EOD of the release day. */
+  drift21dPct?: number | null;
+  n21d?: number | null;
+  signConsistency21d?: number | null;
 }
 
 /** eventCode -> measured rows for that event (one row per pair). */

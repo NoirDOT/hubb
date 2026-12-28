@@ -692,6 +692,13 @@ model QmEventReaction {
   drift1dPct      Float?
   drift5dPct      Float?
   signConsistency Float?
+  // Horizons table (Advisor): +1h from blackout-end base (intraday bars only)
+  // and +21d (~one trading month) drift from EOD of the release day.
+  drift1hPct      Float?
+  n1h             Int?
+  drift21dPct     Float?
+  n21d            Int?
+  signConsistency21d Float?
   whipsawRangePct Float?
   confidence      String   @default("low") // low | medium | high
   surpriseKind    String   @default("consensus") // consensus | proxy

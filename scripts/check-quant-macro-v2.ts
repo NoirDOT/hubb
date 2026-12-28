@@ -79,6 +79,7 @@ import { FX_PAIRS, G8_CURRENCIES, isFxPair, splitPair as splitFxPair } from "../
 import { MAJOR_PAIRS } from "../src/lib/quant-macro/constants";
 import { REACTION_PAIRS } from "../src/lib/quant-macro/event-reactions";
 import { getPairDrivers } from "../src/lib/quant-macro/pair-drivers";
+import { measureReaction, type Bar as ReactionBar } from "../src/lib/quant-macro/reaction-study-v2";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -737,6 +738,27 @@ async function main() {
   const fullStrength = computeCurrencyStrengthFromMoves(fullMoves, fullMoves);
   check("universe: strength coverage 7 per currency on full universe", fullStrength.length === 8 && fullStrength.every((s) => s.coverage === 7), JSON.stringify(fullStrength.map((s) => s.coverage)));
   check("universe: pair-drivers handcrafted + generated fallback", getPairDrivers("EURUSD")?.drivers[0]?.kind === "usd" && getPairDrivers("GBPAUD") != null && getPairDrivers("GBPAUD")!.drivers.some((d) => d.kind === "commodity_link") && getPairDrivers("EURJPY")!.drivers.some((d) => d.kind === "risk_sentiment") && getPairDrivers("USDTRY") === null);
+
+  // 31. Horizons: +1h (intraday) and +21d (daily) measured by measureReaction.
+  const rel31 = Date.UTC(2026, 0, 5, 13, 30); // Mon 2026-01-05 13:30 UTC
+  const daily31: ReactionBar[] = [];
+  for (let i = 0; i < 40; i++) {
+    const ts = Date.UTC(2026, 0, 5) + i * 86400000;
+    const close = i === 0 ? 100 : 100 + i; // +1/day drift after release day
+    daily31.push({ tsUtc: ts, open: close, high: close, low: close, close });
+  }
+  const intraday31: ReactionBar[] = [];
+  for (let m = -60; m <= 180; m += 15) {
+    const close = m <= 15 ? 100 : 100 + (m - 15) / 15; // base at blackout end (T+15m)=100, +1 per 15m
+    intraday31.push({ tsUtc: rel31 + m * 60000, open: close, high: close, low: close, close });
+  }
+  const horizons31 = measureReaction(intraday31, daily31, rel31, 15);
+  check("horizons: +1h measured from blackout-end base (=+3% at T+60m)", horizons31.returnsPct["+1h"] != null && approx(horizons31.returnsPct["+1h"]!, 3, 0.01), JSON.stringify(horizons31.returnsPct));
+  check("horizons: +21d measured from EOD close (=+21%)", horizons31.returnsPct["+21d"] != null && approx(horizons31.returnsPct["+21d"]!, 21, 0.01), JSON.stringify(horizons31.returnsPct));
+  const young31 = measureReaction(intraday31, daily31.slice(0, 10), rel31, 15);
+  check("horizons: young event has no +21d (honest blank, not zero)", young31.returnsPct["+21d"] == null && young31.returnsPct["+1d"] != null);
+  const noIntra31 = measureReaction([], daily31, rel31, 15);
+  check("horizons: no intraday bars -> no +1h but +1d/+21d still measured", noIntra31.returnsPct["+1h"] == null && noIntra31.returnsPct["+1d"] != null && noIntra31.returnsPct["+21d"] != null);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

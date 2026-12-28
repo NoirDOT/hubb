@@ -24,6 +24,11 @@ export interface AllReactionGroup {
     whipsawRangePct: number | null;
     confidence: string;
     measuredAt: string;
+    drift1hPct: number | null;
+    n1h: number | null;
+    drift21dPct: number | null;
+    n21d: number | null;
+    signConsistency21d: number | null;
   }>;
 }
 
@@ -45,6 +50,11 @@ export async function GET() {
         whipsawRangePct: true,
         confidence: true,
         measuredAt: true,
+        drift1hPct: true,
+        n1h: true,
+        drift21dPct: true,
+        n21d: true,
+        signConsistency21d: true,
       },
     });
 
@@ -73,6 +83,11 @@ export async function GET() {
         whipsawRangePct: r.whipsawRangePct,
         confidence: r.confidence,
         measuredAt: r.measuredAt.toISOString(),
+        drift1hPct: r.drift1hPct,
+        n1h: r.n1h,
+        drift21dPct: r.drift21dPct,
+        n21d: r.n21d,
+        signConsistency21d: r.signConsistency21d,
       });
     }
 

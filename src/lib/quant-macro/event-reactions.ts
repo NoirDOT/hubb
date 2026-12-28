@@ -175,8 +175,10 @@ export async function computeEventReactions(
     pair: string;
     family: string;
     whipsaw: number[];
+    h1: number[];
     d1: number[];
     d5: number[];
+    d21: number[];
   };
   const acc = new Map<string, Acc>();
 
@@ -221,12 +223,16 @@ export async function computeEventReactions(
       const key = `${code}|${p.pair}`;
       let row = acc.get(key);
       if (!row) {
-        row = { eventCode: code, pair: p.pair, family, whipsaw: [], d1: [], d5: [] };
+        row = { eventCode: code, pair: p.pair, family, whipsaw: [], h1: [], d1: [], d5: [], d21: [] };
         acc.set(key, row);
       }
       if (r.whipsawRangePct != null) row.whipsaw.push(r.whipsawRangePct);
+      const h1 = r.returnsPct["+1h"] ?? null;
+      if (h1 != null) row.h1.push(h1);
       if (d1 != null) row.d1.push(d1);
       if (d5 != null) row.d5.push(d5);
+      const d21 = r.returnsPct["+21d"] ?? null;
+      if (d21 != null) row.d21.push(d21);
     }
   }
 
@@ -250,19 +256,32 @@ export async function computeEventReactions(
   }
 
   const ranked = rankEventImportance(inputs);
-  const rows: EventReactionRow[] = ranked.map((r) => ({
-    pair: r.pair,
-    eventCode: r.eventCode,
-    surpriseKind,
-    family: r.family,
-    tier: r.classification,
-    n: r.n,
-    drift1dPct: round3(r.shrunkDriftPct ?? r.digestedDriftPct),
-    drift5dPct: round3(r.shrunkPersistencePct ?? r.persistencePct),
-    signConsistency: r.signConsistency,
-    whipsawRangePct: r.whipsawRangePct,
-    confidence: r.confidence,
-  }));
+  const rows: EventReactionRow[] = ranked.map((r) => {
+    const a = acc.get(`${r.eventCode}|${r.pair}`);
+    const mean21 = a ? mean(a.d21) : null;
+    const same21 =
+      a && mean21 != null && a.d21.length > 0
+        ? Math.round((a.d21.filter((x) => Math.sign(x) === Math.sign(mean21)).length / a.d21.length) * 100) / 100
+        : null;
+    return {
+      pair: r.pair,
+      eventCode: r.eventCode,
+      surpriseKind,
+      family: r.family,
+      tier: r.classification,
+      n: r.n,
+      drift1dPct: round3(r.shrunkDriftPct ?? r.digestedDriftPct),
+      drift5dPct: round3(r.shrunkPersistencePct ?? r.persistencePct),
+      signConsistency: r.signConsistency,
+      whipsawRangePct: r.whipsawRangePct,
+      confidence: r.confidence,
+      drift1hPct: a ? round3(mean(a.h1)) : null,
+      n1h: a && a.h1.length > 0 ? a.h1.length : null,
+      drift21dPct: round3(mean21),
+      n21d: a && a.d21.length > 0 ? a.d21.length : null,
+      signConsistency21d: same21,
+    };
+  });
   counts.rows = rows.length;
   return { rows, counts };
 }
@@ -291,6 +310,11 @@ export async function saveEventReactions(rows: EventReactionRow[]): Promise<numb
           signConsistency: r.signConsistency,
           whipsawRangePct: r.whipsawRangePct,
           confidence: r.confidence,
+          drift1hPct: r.drift1hPct ?? null,
+          n1h: r.n1h ?? null,
+          drift21dPct: r.drift21dPct ?? null,
+          n21d: r.n21d ?? null,
+          signConsistency21d: r.signConsistency21d ?? null,
           measuredAt: new Date(),
         },
         update: {
@@ -302,6 +326,11 @@ export async function saveEventReactions(rows: EventReactionRow[]): Promise<numb
           signConsistency: r.signConsistency,
           whipsawRangePct: r.whipsawRangePct,
           confidence: r.confidence,
+          drift1hPct: r.drift1hPct ?? null,
+          n1h: r.n1h ?? null,
+          drift21dPct: r.drift21dPct ?? null,
+          n21d: r.n21d ?? null,
+          signConsistency21d: r.signConsistency21d ?? null,
           measuredAt: new Date(),
         },
       });
@@ -349,6 +378,11 @@ export async function getEventReactionMap(
         signConsistency: true,
         whipsawRangePct: true,
         confidence: true,
+        drift1hPct: true,
+        n1h: true,
+        drift21dPct: true,
+        n21d: true,
+        signConsistency21d: true,
       },
     });
     for (const r of rows) {
@@ -369,6 +403,11 @@ export async function getEventReactionMap(
         signConsistency: r.signConsistency,
         whipsawRangePct: r.whipsawRangePct,
         confidence: r.confidence as EventReactionRow["confidence"],
+        drift1hPct: r.drift1hPct,
+        n1h: r.n1h,
+        drift21dPct: r.drift21dPct,
+        n21d: r.n21d,
+        signConsistency21d: r.signConsistency21d,
       });
       map[r.eventCode] = list;
     }
