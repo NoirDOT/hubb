@@ -3,17 +3,19 @@ name: Macro layer
 # Free scheduler for the sub-daily macro jobs (Vercel Hobby cron is daily-only).
 # GitHub Actions cron is best effort: runs can start late or be skipped. Each
 # job stores the real fetched_at on its rows and logs gaps to Discord.
-#
+# 
 # Required repo secrets: CRON_SECRET (must match the Vercel env var)
 # Optional repo variable: APP_URL (defaults to the production URL below)
 
 on:
   schedule:
     - cron: "*/30 * * * *"        # headlines, reactions, triggers, situations
-    - cron: "*/15 9-22 * * 1-5"   # event-day calendar + notes + call log
+    - cron: "*/15 * * * *"        # event-day calendar + notes + call log — 24h so Asia-Pacific
+                                 # releases (Tokyo CPI ~23:30 UTC, AU data ~00:30 UTC) are covered;
+                                 # off-window ticks are cheap no-ops thanks to the T-3h..T+6h gate
     - cron: "10 6 * * *"          # daily: rate path, bars, measured reactions (both kinds), direction-state backfill
     - cron: "10 20 * * 6"         # Saturday evening: daily again — calendar sweep + FRED proxy sync before the feed rolls over (idempotent)
-    - cron: "20 6 * * 1"          # weekly: regime v2 snapshot
+    - cron: "20 6 * * 1"          # weekly: regime v2 snapshot + Fed commentary ingest
   workflow_dispatch:
     inputs:
       job:
@@ -37,7 +39,7 @@ jobs:
           else
             case "${{ github.event.schedule }}" in
               "*/30 * * * *") JOB="30m" ;;
-              "*/15 9-22 * * 1-5") JOB="15m" ;;
+              "*/15 * * * *") JOB="15m" ;;
               "10 6 * * *") JOB="daily" ;;
               "10 20 * * 6") JOB="daily" ;;
               "20 6 * * 1") JOB="weekly" ;;
