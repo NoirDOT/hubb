@@ -129,7 +129,9 @@ regime, reflexivity check (20d-vs-60d correlation flips on stored bars), and
 a typical-path classifier on the horizons table, and curve-regime
 classification for all tenor combinations with 10Y nominal = real +
 breakeven attribution and a Fed-funds-minus-CPI restraint gauge
-(`curve-regimes.ts`). Still missing: options
+(`curve-regimes.ts`), UK real gilt yields from the BoE real curve with a
+GBP−US real differential, carry-to-vol in relative value, and a heuristic
+demand/supply inflation split (oil 3m vs unemployment 6m). Still missing: options
 vol/skew/Greeks expression — no free FX vol feed (Yahoo options needs a
 crumb; see 05 doc). The *Bondistan* PDF is linked from the primer for the
 user to read directly; we do not copy its text into the repo.

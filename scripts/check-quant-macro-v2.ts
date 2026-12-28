@@ -91,6 +91,10 @@ import { inflationPace, frontEndRegime } from "../src/lib/quant-macro/rates-regi
 import { correlationShiftRead } from "../src/lib/quant-macro/reflexivity";
 import { classifyReactionPath } from "../src/lib/quant-macro/reaction-scores";
 import { classifyCurveRegime, curveRegimeRow } from "../src/lib/quant-macro/curve-regimes";
+import { splitYieldChange } from "../src/lib/quant-macro/term-premium";
+import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split";
+import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
+import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -864,6 +868,28 @@ async function main() {
   // long +0.03/day = +60bp/20d (bear), slope +0.02/day = +40bp/20d (steepening)
   check("curve: aligned row finds bear steepening", row36.regime === "bear steepening" && row36.slopeChg20dBp != null && approx(row36.slopeChg20dBp, 40, 1) && approx(row36.slopeBp ?? -1, 78, 1), JSON.stringify(row36));
   check("curve: short history -> unclear, no invented numbers", curveRegimeRow("2Y-10Y", mkSeries(4, 0, 5), mkSeries(4, 0, 5)).regime === "flat / unclear");
+
+  // 37. Built-all batch: TP move split, inflation split, UK real parser, carry/vol.
+  const split37 = splitYieldChange(5.0, 4.8, 0.9, 0.5);
+  check("tp-split: yield +20 = TP +40 + expected -20 -> term-premium-led", split37.yieldChgBp === 20 && split37.tpChgBp === 40 && split37.expectedChgBp === -20 && split37.driver === "term-premium-led", JSON.stringify(split37));
+  check("tp-split: expected-led when path reprices more", splitYieldChange(5.0, 4.5, 0.9, 0.8).driver === "expected-path-led");
+  check("tp-split: missing leg -> all null", splitYieldChange(null, 4.5, 0.9, 0.8).yieldChgBp === null);
+  check("inflation-split: oil spike only -> supply-led", classifyInflationDriver(25, 0.0) === "supply-led (energy shock)");
+  check("inflation-split: unemployment falling only -> demand-led", classifyInflationDriver(2, -0.5) === "demand-led (labour tightening)");
+  check("inflation-split: both/neither -> mixed; missing -> unreadable", classifyInflationDriver(25, -0.5) === "mixed" && classifyInflationDriver(0, 0) === "mixed" && classifyInflationDriver(null, 0) === "unreadable");
+  const ukRows37: unknown[][] = [
+    [null, "UK implied real spot curve"],
+    ["years:", 2.5, 5, 10],
+    [new Date("2026-11-27T00:00:00Z"), 1.19, 1.62, 2.1],
+    [new Date("2026-11-30T00:00:00Z"), 1.19, 1.62, 2.2],
+  ];
+  const ukParsed37 = parseBoeRealSpot(ukRows37);
+  check("uk-real: parser takes last row, years->months", ukParsed37?.asof === "2026-11-30" && ukParsed37?.points[1]?.months === 60 && ukParsed37?.points[2]?.pct === 2.2, JSON.stringify(ukParsed37));
+  check("carry/vol: diff/vol arithmetic + nulls", carryToVol(1.5, 7.5) === 0.2 && carryToVol(null, 7.5) === null && carryToVol(1.5, 0) === null);
+  const flatCloses = Array.from({ length: 30 }, (_, i) => 100 + i);
+  const vol37 = realizedVolPct(flatCloses);
+  check("carry/vol: steady +1/day closes -> small positive vol", vol37 != null && vol37 > 0 && vol37 < 3, String(vol37));
+  check("carry/vol: too-few closes -> null vol", realizedVolPct([100, 101]) === null);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

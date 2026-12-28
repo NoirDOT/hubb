@@ -14,6 +14,33 @@ export interface TermPremiumRow {
   /** Yield minus term premium: the expectations component. */
   expectedPct: number | null;
   asof: string | null;
+  /** 20-observation change split (bp): Δyield = Δexpected + Δterm premium. */
+  yieldChg20dBp: number | null;
+  termPremiumChg20dBp: number | null;
+  expectedChg20dBp: number | null;
+  /** Which component drove the 20d move (descriptive, not causal). */
+  driver20d: "term-premium-led" | "expected-path-led" | "unreadable" | null;
+}
+
+/** Pure 20-observation move attribution for one tenor. */
+export function splitYieldChange(
+  yieldNow: number | null,
+  yieldPast: number | null,
+  tpNow: number | null,
+  tpPast: number | null,
+): { yieldChgBp: number | null; tpChgBp: number | null; expectedChgBp: number | null; driver: TermPremiumRow["driver20d"] } {
+  if (yieldNow == null || yieldPast == null || tpNow == null || tpPast == null) {
+    return { yieldChgBp: null, tpChgBp: null, expectedChgBp: null, driver: null };
+  }
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const yieldChgBp = r2((yieldNow - yieldPast) * 100);
+  const tpChgBp = r2((tpNow - tpPast) * 100);
+  return {
+    yieldChgBp,
+    tpChgBp,
+    expectedChgBp: r2(yieldChgBp - tpChgBp),
+    driver: Math.abs(tpChgBp) >= Math.abs(yieldChgBp - tpChgBp) ? "term-premium-led" : "expected-path-led",
+  };
 }
 
 /** Pure decomposition for one tenor. */
@@ -44,12 +71,18 @@ export async function getTermPremiumDecomposition(): Promise<TermPremiumRow[]> {
       const lt = latest(tp);
       const yieldPct = ly?.value ?? null;
       const termPremiumPct = lt?.value ?? null;
+      const past = (s: Array<{ value: number }>) => (s.length > 20 ? s[s.length - 1 - 20].value : null);
+      const split = splitYieldChange(yieldPct, past(y), termPremiumPct, past(tp));
       return {
         tenorYears,
         yieldPct,
         termPremiumPct,
         expectedPct: decomposeYield(yieldPct, termPremiumPct).expectedPct,
         asof: lt?.date ?? ly?.date ?? null,
+        yieldChg20dBp: split.yieldChgBp,
+        termPremiumChg20dBp: split.tpChgBp,
+        expectedChg20dBp: split.expectedChgBp,
+        driver20d: split.driver,
       };
     }),
   );

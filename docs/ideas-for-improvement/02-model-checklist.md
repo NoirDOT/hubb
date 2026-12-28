@@ -18,7 +18,7 @@ Sources:
 | 4 | Yield factors (PCA) | The level, slope and curve moves that explain most of the change | Yes (`yield-pca.ts`) |
 | 5 | Positioning (COT) | How crowded a currency trade is | Yes (`cot.ts`, `cot-zscore.ts`) |
 | 6 | Surprise index | One number per currency: are the prints beating forecast? | **Built** (`surprise-index.ts`) |
-| 7 | Real rate differential | The rate gap after inflation, per pair | **Built** (`relative-value.ts` — ex-post policy-rate minus CPI YoY, shown as “Real diff (pp)” on the Advisor. The branch's `real-yield-differential.ts` is not on main and is not needed) |
+| 7 | Real rate differential | The rate gap after inflation, per pair | **Built** (`relative-value.ts` - ex-post policy-rate minus CPI YoY, shown as "Real diff (pp)" on the Advisor; plus true market GBP real yields from the BoE real curve with a GBP-US 10Y real differential, `uk-real.ts`. The branch's `real-yield-differential.ts` is not on main and is not needed) |
 | 8 | Regime model | Which state we are in: growth up or down, inflation up or down | **Built** (`regime-suite.ts` — regime v2 stance/trends + smile leg + surprise momentum + curve slope + VIX, composite label with conflicts named; shown in the explainer's Cycle & liquidity note) |
 
 ## What the checklist is good for

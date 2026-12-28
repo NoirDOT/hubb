@@ -17,6 +17,26 @@
 import { CURRENCIES, FRED_SERIES, MAJOR_PAIRS } from "./constants";
 import { fetchFredSeries } from "./fred";
 import { getSurpriseMomentumIndex, type CurrencySurpriseIndex } from "./surprise-index";
+import { getPriceBars } from "./price-bars";
+import { FX_PAIRS } from "./fx-universe";
+
+/** Pure: carry-to-vol = annualised yield differential / annualised realised vol. */
+export function carryToVol(diffPp: number | null, annVolPct: number | null): number | null {
+  if (diffPp == null || annVolPct == null || !(annVolPct > 0) || !Number.isFinite(diffPp)) return null;
+  return Math.round((diffPp / annVolPct) * 100) / 100;
+}
+
+/** Pure: annualised realised vol (%) from daily closes. */
+export function realizedVolPct(closes: number[]): number | null {
+  const rets: number[] = [];
+  for (let i = 1; i < closes.length; i++) {
+    if (closes[i - 1] > 0 && Number.isFinite(closes[i])) rets.push((closes[i] / closes[i - 1] - 1) * 100);
+  }
+  if (rets.length < 20) return null;
+  const m = rets.reduce((s, x) => s + x, 0) / rets.length;
+  const sd = Math.sqrt(rets.reduce((s, x) => s + (x - m) ** 2, 0) / (rets.length - 1));
+  return Math.round(sd * Math.sqrt(252) * 100) / 100;
+}
 
 export interface RelativeValueRow {
   pair: string;
@@ -28,6 +48,9 @@ export interface RelativeValueRow {
   realDiff: number | null;
   /** Relative surprise momentum difference (base − quote), each in [-1,1]. */
   surpriseSpread: number | null;
+  /** Carry-to-vol: nominal 2Y diff / annualised realised vol (signed). */
+  carryToVol: number | null;
+  realizedVolPct: number | null;
   /** Range note: +, -, or — (direction only, no invented percentile). */
   lean: "base" | "quote" | "mixed";
   notes: string[];
@@ -72,6 +95,8 @@ export interface RelativeValueInputs {
   surprise: CurrencySurpriseIndex[];
   vix: number | null;
   hyOas: number | null;
+  /** Annualised realised vol (%) per pair code, from stored daily bars. */
+  volByPair?: Record<string, number | null>;
 }
 
 /** Pure builder. Differentials are base − quote; nulls propagate honestly. */
@@ -103,6 +128,7 @@ export function buildRelativeValue(inputs: RelativeValueInputs): RelativeValueRe
     if (realDiff == null) notes.push("real-rate leg unavailable");
     if (surpriseSpread == null) notes.push("surprise leg unavailable");
 
+    const vol = inputs.volByPair?.[`${base}${quote}`] ?? null;
     rows.push({
       pair: `${base}${quote}`,
       base,
@@ -110,6 +136,8 @@ export function buildRelativeValue(inputs: RelativeValueInputs): RelativeValueRe
       nominal2yDiff,
       realDiff,
       surpriseSpread,
+      carryToVol: carryToVol(nominal2yDiff, vol),
+      realizedVolPct: vol,
       lean,
       notes,
     });
@@ -157,10 +185,26 @@ export async function getRelativeValueReport(opts?: {
   }
 
   const surprise = await getSurpriseMomentumIndex().catch(() => [] as CurrencySurpriseIndex[]);
+
+  const symbolByPair = new Map(FX_PAIRS.map((p) => [p.pair, p.symbol]));
+  const volByPair: Record<string, number | null> = {};
+  const volFrom = new Date(Date.now() - 120 * 86400000);
+  await Promise.all(
+    MAJOR_PAIRS.map(async ([base, quote]) => {
+      const code = `${base}${quote}`;
+      const symbol = symbolByPair.get(code);
+      if (!symbol) return;
+      const bars = await getPriceBars(symbol, "1d", volFrom, new Date(), 120).catch(() => []);
+      const closes = [...bars].sort((a, b) => a.tsUtc - b.tsUtc).map((b) => b.close);
+      volByPair[code] = realizedVolPct(closes);
+    }),
+  );
+
   return buildRelativeValue({
     perCurrency,
     surprise,
     vix: opts?.vix ?? null,
     hyOas: opts?.hyOas ?? null,
+    volByPair,
   });
 }

@@ -128,6 +128,8 @@ interface RelativeValueRow {
   nominal2yDiff: number | null;
   realDiff: number | null;
   surpriseSpread: number | null;
+  carryToVol?: number | null;
+  realizedVolPct?: number | null;
   lean: string;
   notes: string[];
 }
@@ -321,6 +323,10 @@ export function AdvisorPage() {
     termPremiumPct: number | null;
     expectedPct: number | null;
     asof: string | null;
+    yieldChg20dBp?: number | null;
+    termPremiumChg20dBp?: number | null;
+    expectedChg20dBp?: number | null;
+    driver20d?: string | null;
   }> | null>(null);
   const [ratesRegime, setRatesRegime] = useState<{
     gap3m2yBp: number | null;
@@ -340,6 +346,18 @@ export function AdvisorPage() {
     attribution10y: { nominalPct: number | null; realPct: number | null; breakevenPct: number | null; residualPct: number | null; asof: string | null };
     breakevens: { y5: number | null; y10: number | null; fwd5y5y: number | null };
     restraint: { fedFundsPct: number | null; cpiYoyPct: number | null; realRestraintPp: number | null; gdpNowPct: number | null };
+  } | null>(null);
+  const [ukReal, setUkReal] = useState<{
+    asof: string;
+    realPct: { y2_5: number | null; y5: number | null; y10: number | null };
+    gbUsReal10yDiffBp: number | null;
+    source: string;
+  } | null>(null);
+  const [inflationSplit, setInflationSplit] = useState<{
+    label: string;
+    oil3mPct: number | null;
+    unempChg6mPp: number | null;
+    asof: string | null;
   } | null>(null);
   const [wbRows, setWbRows] = useState<Array<{
     currency: string;
@@ -469,6 +487,10 @@ export function AdvisorPage() {
               termPremiumPct: number | null;
               expectedPct: number | null;
               asof: string | null;
+              yieldChg20dBp?: number | null;
+              termPremiumChg20dBp?: number | null;
+              expectedChg20dBp?: number | null;
+              driver20d?: string | null;
             }>;
           };
           setTermPremium(tjson.rows);
@@ -519,6 +541,33 @@ export function AdvisorPage() {
         }
       } catch {
         setCurveRegimes(null);
+      }
+      try {
+        const kres = await fetch("/api/quant-macro/uk-real", { cache: "no-store" });
+        if (kres.ok) {
+          const kjson = (await kres.json()) as {
+            ukReal: {
+              asof: string;
+              realPct: { y2_5: number | null; y5: number | null; y10: number | null };
+              gbUsReal10yDiffBp: number | null;
+              source: string;
+            } | null;
+          };
+          setUkReal(kjson.ukReal);
+        }
+      } catch {
+        setUkReal(null);
+      }
+      try {
+        const ires = await fetch("/api/quant-macro/inflation-split", { cache: "no-store" });
+        if (ires.ok) {
+          const ijson = (await ires.json()) as {
+            inflationSplit: { label: string; oil3mPct: number | null; unempChg6mPp: number | null; asof: string | null } | null;
+          };
+          setInflationSplit(ijson.inflationSplit);
+        }
+      } catch {
+        setInflationSplit(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -1018,6 +1067,15 @@ export function AdvisorPage() {
             ? `BoE SONIA OIS-implied Bank Rate change (curve ${boeOis.asof}): ${boeOis.changeBp.m3 != null ? `${boeOis.changeBp.m3 > 0 ? "+" : ""}${boeOis.changeBp.m3}bp by +3m` : "+3m —"} · ${boeOis.changeBp.m6 != null ? `${boeOis.changeBp.m6 > 0 ? "+" : ""}${boeOis.changeBp.m6}bp by +6m` : "+6m —"} · ${boeOis.changeBp.m12 != null ? `${boeOis.changeBp.m12 > 0 ? "+" : ""}${boeOis.changeBp.m12}bp by +12m` : "+12m —"} (official BoE curve, vs 1-month spot).`
             : "BoE SONIA OIS-implied path: not available right now."}
         </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {ukReal
+            ? `UK real gilt yields (BoE curve ${ukReal.asof}): 2.5Y ${ukReal.realPct.y2_5 ?? "—"}% · 5Y ${ukReal.realPct.y5 ?? "—"}% · 10Y ${ukReal.realPct.y10 ?? "—"}%${
+                ukReal.gbUsReal10yDiffBp != null
+                  ? ` — GBP−US 10Y real differential ${ukReal.gbUsReal10yDiffBp > 0 ? "+" : ""}${ukReal.gbUsReal10yDiffBp}bp`
+                  : ""
+              }.`
+            : "UK real gilt curve: not available right now."}
+        </p>
         {!surpriseIndex || surpriseIndex.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
             No scored surprises in the last 30 days yet. Fills in as releases are captured.
@@ -1152,6 +1210,7 @@ export function AdvisorPage() {
                   <th className="py-1 pr-3">2Y diff (pp)</th>
                   <th className="py-1 pr-3">Real diff (pp)</th>
                   <th className="py-1 pr-3">Surprise spread</th>
+                  <th className="py-1 pr-3">Carry/vol</th>
                   <th className="py-1">Lean</th>
                 </tr>
               </thead>
@@ -1163,6 +1222,11 @@ export function AdvisorPage() {
                     <td className="py-1.5 pr-3 tabular-nums">{r.realDiff ?? "—"}</td>
                     <td className="py-1.5 pr-3 tabular-nums">
                       {r.surpriseSpread != null ? `${r.surpriseSpread > 0 ? "+" : ""}${r.surpriseSpread.toFixed(2)}` : "—"}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.carryToVol != null
+                        ? `${r.carryToVol > 0 ? "+" : ""}${r.carryToVol.toFixed(2)}${r.realizedVolPct != null ? ` (vol ${r.realizedVolPct}%)` : ""}`
+                        : "—"}
                     </td>
                     <td className="py-1.5 capitalize">
                       {r.lean === "base" ? `${r.base} favoured` : r.lean === "quote" ? `${r.quote} favoured` : "mixed"}
@@ -1239,6 +1303,11 @@ export function AdvisorPage() {
             ? `Front-end regime: ${ratesRegime.regime} (3m2y ${ratesRegime.gap3m2yBp != null ? `${ratesRegime.gap3m2yBp > 0 ? "+" : ""}${ratesRegime.gap3m2yBp}bp` : "—"}; CPI YoY ${ratesRegime.yoyPct ?? "—"}%, 3m pace ${ratesRegime.pace3mAnnPct ?? "—"}% annualised${ratesRegime.asof ? `; yields ${ratesRegime.asof}` : ""}).`
             : "Front-end regime: not available right now."}
         </p>
+        <p className="mt-1 text-sm">
+          {inflationSplit
+            ? `Inflation split (heuristic): ${inflationSplit.label} (WTI 3m ${inflationSplit.oil3mPct ?? "—"}%, unemployment 6m change ${inflationSplit.unempChg6mPp ?? "—"}pp${inflationSplit.asof ? `, ${inflationSplit.asof}` : ""}).`
+            : "Inflation split: not available right now."}
+        </p>
         {!termPremium || termPremium.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Yield decomposition unavailable right now.</p>
         ) : (
@@ -1249,7 +1318,8 @@ export function AdvisorPage() {
                   <th className="py-1 pr-3">Tenor</th>
                   <th className="py-1 pr-3">Yield (%)</th>
                   <th className="py-1 pr-3">Term premium (%)</th>
-                  <th className="py-1">Expected component (%)</th>
+                  <th className="py-1 pr-3">Expected component (%)</th>
+                  <th className="py-1">Δ20d: yield / term premium / expected (bp)</th>
                 </tr>
               </thead>
               <tbody>
@@ -1258,7 +1328,12 @@ export function AdvisorPage() {
                     <td className="py-1.5 pr-3 font-medium">{r.tenorYears}Y</td>
                     <td className="py-1.5 pr-3 tabular-nums">{r.yieldPct ?? "—"}</td>
                     <td className="py-1.5 pr-3 tabular-nums">{r.termPremiumPct ?? "—"}</td>
-                    <td className="py-1.5 tabular-nums">{r.expectedPct ?? "—"}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.expectedPct ?? "—"}</td>
+                    <td className="py-1.5 tabular-nums">
+                      {r.yieldChg20dBp != null
+                        ? `${r.yieldChg20dBp > 0 ? "+" : ""}${r.yieldChg20dBp} / ${r.termPremiumChg20dBp ?? "—"} / ${r.expectedChg20dBp ?? "—"}${r.driver20d ? ` (${r.driver20d})` : ""}`
+                        : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
