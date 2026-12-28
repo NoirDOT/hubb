@@ -95,6 +95,7 @@ import { splitYieldChange } from "../src/lib/quant-macro/term-premium";
 import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split";
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
+import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -890,6 +891,38 @@ async function main() {
   const vol37 = realizedVolPct(flatCloses);
   check("carry/vol: steady +1/day closes -> small positive vol", vol37 != null && vol37 > 0 && vol37 < 3, String(vol37));
   check("carry/vol: too-few closes -> null vol", realizedVolPct([100, 101]) === null);
+
+  // 38. Genius prototype: ridge recovery, walk-forward honesty, row builder.
+  const synX: number[][] = [];
+  const synY: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    const a = (i % 7) - 3, b = ((i * 3) % 11) - 5, c = ((i * 5) % 9) - 4;
+    synX.push([a, b, c]);
+    synY.push(5 + 2 * a - 3 * b + 0.5 * c);
+  }
+  const synBeta = ridgeFit(synX, synY, 0.001);
+  check("genius ridge: recovers true coefficients on noiseless data", approx(synBeta[0]!, 5, 0.05) && approx(synBeta[1]!, 2, 0.05) && approx(synBeta[2]!, -3, 0.05) && approx(synBeta[3]!, 0.5, 0.05), JSON.stringify(synBeta));
+  check("genius ridge: predicts training points", approx(ridgePredict(synBeta, synX[10]), synY[10]!, 0.1));
+  const synRows: MonthlyRow[] = synX.map((x, i) => ({
+    month: `202${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,
+    x: [...x, 0, 0, 0],
+    yNextChgBp: synY[i],
+  }));
+  const synWf = walkForward(synRows, 20, 0.001);
+  check("genius walk-forward: linear truth scores high OOS R² vs zero", synWf.oosR2vsZero != null && synWf.oosR2vsZero > 0.9 && synWf.oosN === 20, JSON.stringify(synWf));
+  const mkMonthly = (start: number, step: number, n: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const d = new Date(Date.UTC(2020 + Math.floor(i / 12), i % 12, 15));
+      return { date: d.toISOString().slice(0, 10), value: start + step * i };
+    });
+  const builtRows = buildMonthlyRows({
+    tp10: mkMonthly(0.5, 0.01, 24),
+    y10: mkMonthly(4.0, 0.02, 24),
+    gap: mkMonthly(0.4, 0.01, 24),
+    cpi: mkMonthly(260, 0.8, 24),
+    oil: mkMonthly(70, 0.5, 24),
+  });
+  check("genius rows: 24 months -> 10 aligned rows, target = next-month yield change (+2bp)", builtRows.length === 10 && builtRows[0].yNextChgBp === 2, JSON.stringify(builtRows[0]));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

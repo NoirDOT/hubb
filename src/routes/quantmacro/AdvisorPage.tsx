@@ -347,6 +347,15 @@ export function AdvisorPage() {
     breakevens: { y5: number | null; y10: number | null; fwd5y5y: number | null };
     restraint: { fedFundsPct: number | null; cpiYoyPct: number | null; realRestraintPp: number | null; gdpNowPct: number | null };
   } | null>(null);
+  const [genius, setGenius] = useState<{
+    label: string;
+    asofMonth: string | null;
+    predictedNextMonthChgBp: number | null;
+    contributions: Array<{ feature: string; value: number; contributionBp: number }>;
+    oosR2vsZero: number | null;
+    oosN: number;
+    trainN: number;
+  } | null>(null);
   const [ukReal, setUkReal] = useState<{
     asof: string;
     realPct: { y2_5: number | null; y5: number | null; y10: number | null };
@@ -568,6 +577,25 @@ export function AdvisorPage() {
         }
       } catch {
         setInflationSplit(null);
+      }
+      try {
+        const gres = await fetch("/api/quant-macro/genius-model", { cache: "no-store" });
+        if (gres.ok) {
+          const gjson = (await gres.json()) as {
+            genius: {
+              label: string;
+              asofMonth: string | null;
+              predictedNextMonthChgBp: number | null;
+              contributions: Array<{ feature: string; value: number; contributionBp: number }>;
+              oosR2vsZero: number | null;
+              oosN: number;
+              trainN: number;
+            } | null;
+          };
+          setGenius(gjson.genius);
+        }
+      } catch {
+        setGenius(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -1408,6 +1436,56 @@ export function AdvisorPage() {
                 ? `Real restraint: Fed funds ${curveRegimes.restraint.fedFundsPct ?? "—"}% − CPI ${curveRegimes.restraint.cpiYoyPct ?? "—"}% = ${curveRegimes.restraint.realRestraintPp > 0 ? "+" : ""}${curveRegimes.restraint.realRestraintPp}pp, with GDPNow ${curveRegimes.restraint.gdpNowPct != null ? `${curveRegimes.restraint.gdpNowPct.toFixed(1)}% annualised` : "unavailable"}.`
                 : ""}
             </p>
+          </>
+        )}
+      </section>
+
+      {/* Genius-analyst prototype (experimental) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Genius analyst prototype (experimental)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          A walk-forward ridge model (in the spirit of Bianchi et al.’s machine-learning bond
+          premia work) predicting next month’s 10Y yield change from term premium, curve gap,
+          CPI pace and oil. Educational prototype only — judge it by its out-of-sample score,
+          not its in-sample fit.
+        </p>
+        {!genius || genius.predictedNextMonthChgBp == null ? (
+          <p className="mt-2 text-sm text-muted-foreground">Prototype unavailable (not enough aligned monthly history yet).</p>
+        ) : (
+          <>
+            <p className="mt-2 text-sm">
+              Next-month 10Y change forecast:{" "}
+              <span className="font-medium">
+                {genius.predictedNextMonthChgBp > 0 ? "+" : ""}
+                {genius.predictedNextMonthChgBp}bp
+              </span>{" "}
+              (features as of {genius.asofMonth}). Out-of-sample R² vs predicting no change:{" "}
+              {genius.oosR2vsZero ?? "—"} over {genius.oosN} walk-forward months (trained on{" "}
+              {genius.trainN} months). R² ≤ 0 means it does not beat “nothing changes”.
+            </p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3">Feature</th>
+                    <th className="py-1 pr-3">Value</th>
+                    <th className="py-1">Contribution (bp)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {genius.contributions.map((c) => (
+                    <tr key={c.feature} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{c.feature}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{c.value}</td>
+                      <td className="py-1.5 tabular-nums">
+                        {c.contributionBp > 0 ? "+" : ""}
+                        {c.contributionBp}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </section>
