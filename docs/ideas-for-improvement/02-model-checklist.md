@@ -12,7 +12,7 @@ Sources:
 
 | # | Model | Plain meaning | We have it? |
 | --- | --- | --- | --- |
-| 1 | Nowcast of growth | A live guess of this quarter's growth, before the official number | **Built on main** (`nowcast-growth.ts`, US via FRED GDPNow; `/api/quant-macro/nowcast` + Advisor line) |
+| 1 | Nowcast of growth | A live guess of this quarter's growth, before the official number | **Built on main** (`nowcast-growth.ts`, US via FRED GDPNow; `/api/quant-macro/nowcast` + Advisor line. UK added via UCL MacroMonitor's free weekly nowcast JSON, `uk-nowcast.ts`) |
 | 2 | Policy path from futures | What the market prices for the next meetings | Partly. USD via SOFR (`implied-path.ts`) and GBP via the official BoE SONIA OIS curve (`boe-ois.ts`, `/api/quant-macro/boe-ois`). ECB and BoJ: no confirmed free machine-readable OIS endpoint found (researched Dec 2026) — still blocked on a source |
 | 3 | Yield curve and term premium | The shape of the curve, and the part that is not rate expectations | Yes (`yield-curve.ts`) |
 | 4 | Yield factors (PCA) | The level, slope and curve moves that explain most of the change | Yes (`yield-pca.ts`) |

@@ -303,6 +303,12 @@ export function AdvisorPage() {
   const [explainer, setExplainer] = useState<ExplainerPayload | null>(null);
   const [surpriseIndex, setSurpriseIndex] = useState<SurpriseIndexRow[] | null>(null);
   const [nowcast, setNowcast] = useState<{ value: number; quarterStart: string } | null>(null);
+  const [ukNowcast, setUkNowcast] = useState<{
+    quarter: string;
+    estimatePct: number;
+    band90: [number, number] | null;
+    vintageDate: string | null;
+  } | null>(null);
   const [boeOis, setBoeOis] = useState<{
     asof: string;
     changeBp: { m3: number | null; m6: number | null; m12: number | null };
@@ -392,6 +398,22 @@ export function AdvisorPage() {
         }
       } catch {
         setBoeOis(null);
+      }
+      try {
+        const ures = await fetch("/api/quant-macro/uk-nowcast", { cache: "no-store" });
+        if (ures.ok) {
+          const ujson = (await ures.json()) as {
+            ukNowcast: {
+              quarter: string;
+              estimatePct: number;
+              band90: [number, number] | null;
+              vintageDate: string | null;
+            } | null;
+          };
+          setUkNowcast(ujson.ukNowcast);
+        }
+      } catch {
+        setUkNowcast(null);
       }
       try {
         const wres = await fetch("/api/quant-macro/world-bank", { cache: "no-store" });
@@ -893,6 +915,15 @@ export function AdvisorPage() {
           {nowcast
             ? `US GDPNow nowcast: ${nowcast.value > 0 ? "+" : ""}${nowcast.value.toFixed(1)}% annualised, quarter starting ${nowcast.quarterStart}.`
             : "US GDPNow nowcast: not available."}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {ukNowcast
+            ? `UK GDP nowcast (UCL MacroMonitor): ${ukNowcast.estimatePct > 0 ? "+" : ""}${ukNowcast.estimatePct.toFixed(1)}% q/q for ${ukNowcast.quarter}${
+                ukNowcast.band90
+                  ? ` (90% band ${ukNowcast.band90[0].toFixed(1)} to ${ukNowcast.band90[1].toFixed(1)})`
+                  : ""
+              }${ukNowcast.vintageDate ? `, vintage ${ukNowcast.vintageDate}` : ""}.`
+            : "UK GDP nowcast (UCL MacroMonitor): not available right now."}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {boeOis

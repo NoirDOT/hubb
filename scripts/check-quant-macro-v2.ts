@@ -85,6 +85,7 @@ import { parseWorldBankResponses, WB_INDICATORS } from "../src/lib/quant-macro/w
 import { classifyRegimeSuite } from "../src/lib/quant-macro/regime-suite";
 import { parseBoeSpotShortEnd, spotAtTenor, impliedChangesBp } from "../src/lib/quant-macro/boe-ois";
 import { shouldArchiveForecast } from "../src/lib/quant-macro/event-store";
+import { parseUkNowcast } from "../src/lib/quant-macro/uk-nowcast";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -817,6 +818,14 @@ async function main() {
   check("archive: pre-release forecast archived", shouldArchiveForecast(1000, 2000, "3.1%") === true);
   check("archive: post-release sighting rejected", shouldArchiveForecast(2000, 2000, "3.1%") === false && shouldArchiveForecast(3000, 2000, "3.1%") === false);
   check("archive: empty forecast rejected", shouldArchiveForecast(1000, 2000, "  ") === false && shouldArchiveForecast(1000, 2000, null) === false);
+
+  // 34. UK nowcast parser (UCL MacroMonitor string-number payloads).
+  const ukParsed = parseUkNowcast({
+    nowcast: { quarter: "Q4 2026", estimate: "0.49", confidence: { level90: ["-0.16", "1.13"] } },
+    vintageDate: "2026-12-25",
+  });
+  check("uk-nowcast: string estimate + band parsed", ukParsed?.estimatePct === 0.49 && ukParsed?.band90?.[0] === -0.16 && ukParsed?.band90?.[1] === 1.13 && ukParsed?.vintageDate === "2026-12-25", JSON.stringify(ukParsed));
+  check("uk-nowcast: junk payloads are null", parseUkNowcast(null) === null && parseUkNowcast({ nowcast: { quarter: "Q4 2026" } }) === null && parseUkNowcast("x") === null);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
