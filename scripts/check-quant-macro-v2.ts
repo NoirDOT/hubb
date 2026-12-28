@@ -86,6 +86,10 @@ import { classifyRegimeSuite } from "../src/lib/quant-macro/regime-suite";
 import { parseBoeSpotShortEnd, spotAtTenor, impliedChangesBp } from "../src/lib/quant-macro/boe-ois";
 import { shouldArchiveForecast } from "../src/lib/quant-macro/event-store";
 import { parseUkNowcast } from "../src/lib/quant-macro/uk-nowcast";
+import { decomposeYield } from "../src/lib/quant-macro/term-premium";
+import { inflationPace, frontEndRegime } from "../src/lib/quant-macro/rates-regime";
+import { correlationShiftRead } from "../src/lib/quant-macro/reflexivity";
+import { classifyReactionPath } from "../src/lib/quant-macro/reaction-scores";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -826,6 +830,26 @@ async function main() {
   });
   check("uk-nowcast: string estimate + band parsed", ukParsed?.estimatePct === 0.49 && ukParsed?.band90?.[0] === -0.16 && ukParsed?.band90?.[1] === 1.13 && ukParsed?.vintageDate === "2026-12-25", JSON.stringify(ukParsed));
   check("uk-nowcast: junk payloads are null", parseUkNowcast(null) === null && parseUkNowcast({ nowcast: { quarter: "Q4 2026" } }) === null && parseUkNowcast("x") === null);
+
+  // 35. Rates models: term premium, front-end regime, reflexivity, path shape.
+  check("term-premium: expected = yield - premium", decomposeYield(5.0, 0.88).expectedPct === 4.12);
+  check("term-premium: missing leg -> null expected", decomposeYield(null, 0.88).expectedPct === null && decomposeYield(5.0, null).expectedPct === null);
+  const cpiFlat = Array.from({ length: 16 }, (_, i) => ({ date: `2026-${String(i + 1).padStart(2, "0")}-01`, value: 100 * Math.pow(1.003, i) }));
+  const paceFlat = inflationPace(cpiFlat);
+  check("rates-regime: steady 0.3%/mo CPI -> YoY ~3.7%, pace ~3.7%", paceFlat.yoyPct != null && approx(paceFlat.yoyPct, 3.66, 0.05) && paceFlat.pace3mAnnPct != null && approx(paceFlat.pace3mAnnPct, 3.66, 0.05), JSON.stringify(paceFlat));
+  check("rates-regime: too-short CPI series -> nulls", inflationPace(cpiFlat.slice(0, 5)).yoyPct === null);
+  check("rates-regime: gap>0 + accelerating -> agrees tightening", frontEndRegime(40, { yoyPct: 3, pace3mAnnPct: 4 }) === "pricing agrees: tightening pressure");
+  check("rates-regime: gap>0 + cooling -> hawkish vs pace", frontEndRegime(40, { yoyPct: 3, pace3mAnnPct: 2 }) === "pricing hawkish vs cooling pace");
+  check("rates-regime: gap<0 + cooling -> agrees easing", frontEndRegime(-30, { yoyPct: 3, pace3mAnnPct: 2 }) === "pricing agrees: easing pressure");
+  check("rates-regime: gap<0 + rising -> fights pace", frontEndRegime(-30, { yoyPct: 3, pace3mAnnPct: 4 }) === "pricing fights rising pace");
+  check("rates-regime: missing gap -> unreadable", frontEndRegime(null, { yoyPct: 3, pace3mAnnPct: 4 }) === "unreadable");
+  check("reflexivity: sign flip flagged", correlationShiftRead(0.6, -0.5) === "FLIPPED sign between 60d and 20d");
+  check("reflexivity: stable + weak reads", correlationShiftRead(0.5, 0.45) === "stable" && correlationShiftRead(0.1, -0.1) === "weak in both windows" && correlationShiftRead(null, 0.4) === "not enough stored bars");
+  check("path: first-hour fade", classifyReactionPath(0.4, -0.1, null, null) === "first-hour move fades by next day");
+  check("path: builds over time", classifyReactionPath(0.1, 0.2, 0.3, 0.5) === "builds over time");
+  check("path: front-loaded holds", classifyReactionPath(null, 0.5, 0.3, 0.2) === "front-loaded, then holds");
+  check("path: week reverses over month", classifyReactionPath(null, 0.2, 0.3, -0.4) === "week move reverses over the month");
+  check("path: nothing measured", classifyReactionPath(null, null, null, null) === "not measured");
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

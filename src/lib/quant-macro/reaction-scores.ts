@@ -32,6 +32,33 @@ export interface EventReactionRow {
   signConsistency21d?: number | null;
 }
 
+/**
+ * Typical path shape across horizons (primer's catalyst classification):
+ * does the first-hour move hold, fade, or build? Descriptive, from measured
+ * horizon means only. Nulls shrink the read honestly.
+ */
+export function classifyReactionPath(
+  h1: number | null | undefined,
+  d1: number | null | undefined,
+  d5: number | null | undefined,
+  d21: number | null | undefined,
+): string {
+  const s = (x: number | null | undefined) => (x == null || x === 0 ? 0 : Math.sign(x));
+  const sh = s(h1), s1 = s(d1), s5 = s(d5), s21 = s(d21);
+  if (!sh && !s1 && !s5 && !s21) return "not measured";
+  if (sh && s1 && sh !== s1) return "first-hour move fades by next day";
+  if (s1 && s5 && s1 !== s5) return "next-day move reverses within the week";
+  if (s5 && s21 && s5 !== s21) return "week move reverses over the month";
+  const seq = [s1, s5, s21].filter(Boolean);
+  if (seq.length >= 2 && seq.every((x) => x === seq[0])) {
+    const mags = [d1, d5, d21].filter((x): x is number => x != null && x !== 0).map(Math.abs);
+    if (mags.length >= 2 && mags.every((m, i) => i === 0 || m >= mags[i - 1])) return "builds over time";
+    return "front-loaded, then holds";
+  }
+  if (s1) return "next-day move only";
+  return "late move only";
+}
+
 /** eventCode -> measured rows for that event (one row per pair). */
 export type EventReactionMap = Record<string, EventReactionRow[]>;
 

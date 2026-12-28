@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
+import { classifyReactionPath } from "@/lib/quant-macro/reaction-scores";
 
 interface GateWindow {
   currency: string;
@@ -314,6 +315,26 @@ export function AdvisorPage() {
     changeBp: { m3: number | null; m6: number | null; m12: number | null };
     source: string;
   } | null>(null);
+  const [termPremium, setTermPremium] = useState<Array<{
+    tenorYears: number;
+    yieldPct: number | null;
+    termPremiumPct: number | null;
+    expectedPct: number | null;
+    asof: string | null;
+  }> | null>(null);
+  const [ratesRegime, setRatesRegime] = useState<{
+    gap3m2yBp: number | null;
+    yoyPct: number | null;
+    pace3mAnnPct: number | null;
+    regime: string;
+    asof: string | null;
+  } | null>(null);
+  const [reflexivity, setReflexivity] = useState<Array<{
+    relationship: string;
+    r20: number | null;
+    r60: number | null;
+    read: string;
+  }> | null>(null);
   const [wbRows, setWbRows] = useState<Array<{
     currency: string;
     currentAccountPctGdp: { value: number; year: number } | null;
@@ -431,6 +452,51 @@ export function AdvisorPage() {
         }
       } catch {
         setWbRows(null);
+      }
+      try {
+        const tres = await fetch("/api/quant-macro/term-premium", { cache: "no-store" });
+        if (tres.ok) {
+          const tjson = (await tres.json()) as {
+            rows: Array<{
+              tenorYears: number;
+              yieldPct: number | null;
+              termPremiumPct: number | null;
+              expectedPct: number | null;
+              asof: string | null;
+            }>;
+          };
+          setTermPremium(tjson.rows);
+        }
+      } catch {
+        setTermPremium(null);
+      }
+      try {
+        const rres2 = await fetch("/api/quant-macro/rates-regime", { cache: "no-store" });
+        if (rres2.ok) {
+          const rjson2 = (await rres2.json()) as {
+            ratesRegime: {
+              gap3m2yBp: number | null;
+              yoyPct: number | null;
+              pace3mAnnPct: number | null;
+              regime: string;
+              asof: string | null;
+            } | null;
+          };
+          setRatesRegime(rjson2.ratesRegime);
+        }
+      } catch {
+        setRatesRegime(null);
+      }
+      try {
+        const fres = await fetch("/api/quant-macro/reflexivity", { cache: "no-store" });
+        if (fres.ok) {
+          const fjson = (await fres.json()) as {
+            rows: Array<{ relationship: string; r20: number | null; r60: number | null; read: string }>;
+          };
+          setReflexivity(fjson.rows);
+        }
+      } catch {
+        setReflexivity(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -1137,6 +1203,74 @@ export function AdvisorPage() {
         )}
       </section>
 
+      {/* Rates decomposition + front-end regime + reflexivity */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Rates decomposition &amp; reflexivity</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          A long yield = expected short-rate component + term premium (NY Fed ACM estimates via
+          FRED). The front-end regime compares 3m2y pricing with the inflation pace (YoY vs
+          3-month annualised). Reflexivity flags linked markets whose correlations flipped or
+          shifted between the 60-day and 20-day windows (stored daily bars).
+        </p>
+        <p className="mt-2 text-sm">
+          {ratesRegime
+            ? `Front-end regime: ${ratesRegime.regime} (3m2y ${ratesRegime.gap3m2yBp != null ? `${ratesRegime.gap3m2yBp > 0 ? "+" : ""}${ratesRegime.gap3m2yBp}bp` : "—"}; CPI YoY ${ratesRegime.yoyPct ?? "—"}%, 3m pace ${ratesRegime.pace3mAnnPct ?? "—"}% annualised${ratesRegime.asof ? `; yields ${ratesRegime.asof}` : ""}).`
+            : "Front-end regime: not available right now."}
+        </p>
+        {!termPremium || termPremium.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">Yield decomposition unavailable right now.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Tenor</th>
+                  <th className="py-1 pr-3">Yield (%)</th>
+                  <th className="py-1 pr-3">Term premium (%)</th>
+                  <th className="py-1">Expected component (%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {termPremium.map((r) => (
+                  <tr key={r.tenorYears} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{r.tenorYears}Y</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.yieldPct ?? "—"}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.termPremiumPct ?? "—"}</td>
+                    <td className="py-1.5 tabular-nums">{r.expectedPct ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!reflexivity || reflexivity.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">Reflexivity check unavailable (not enough stored bars yet).</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Relationship</th>
+                  <th className="py-1 pr-3">r (20d)</th>
+                  <th className="py-1 pr-3">r (60d)</th>
+                  <th className="py-1">Read</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reflexivity.map((r) => (
+                  <tr key={r.relationship} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{r.relationship}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.r20 != null ? r.r20.toFixed(2) : "—"}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{r.r60 != null ? r.r60.toFixed(2) : "—"}</td>
+                    <td className="py-1.5">{r.read}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       {/* Analogues: similar past setups */}
       <section className="rounded-lg border p-4">
         <h3 className="text-sm font-semibold">Similar past setups</h3>
@@ -1393,6 +1527,7 @@ export function AdvisorPage() {
                         <th className="py-1 pr-3">Next day</th>
                         <th className="py-1 pr-3">After a week</th>
                         <th className="py-1 pr-3">After ~a month</th>
+                        <th className="py-1 pr-3">Typical path</th>
                         <th className="py-1 pr-3">Moved same way</th>
                         <th className="py-1">Past releases · confidence</th>
                       </tr>
@@ -1415,6 +1550,9 @@ export function AdvisorPage() {
                             {r.drift21dPct != null && r.n21d != null ? (
                               <span className="text-muted-foreground"> (n={r.n21d})</span>
                             ) : null}
+                          </td>
+                          <td className="py-1.5 pr-3 text-muted-foreground">
+                            {classifyReactionPath(r.drift1hPct, r.drift1dPct, r.drift5dPct, r.drift21dPct)}
                           </td>
                           <td className="py-1.5 pr-3 tabular-nums">
                             {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}% of the time` : "—"}

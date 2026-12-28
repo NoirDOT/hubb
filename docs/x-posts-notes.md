@@ -122,12 +122,13 @@ regime models on TradingView/Yahoo/CME data. The primer itself (21 May
 terms — catalyst scenario prep (guided brief), priced-in vs surprise
 (SOFR path + BoE SONIA OIS), measured reactions at +1h/+1d/+5d/+21d with
 whipsaw (the primer's response-size/mean-reversion classification),
-regime suite, and driver attribution. Genuinely missing: (1) term-premium
-decomposition — we show curve slope but do not split expected path from
-term premium (NY Fed ACM estimates exist as free downloads if we build a
-fetcher); (2) options vol/skew/Greeks expression — no free FX vol feed
-(see post 05 doc); (3) reflexivity measures — driver-change flags are the
-closest analogue. The *Bondistan* PDF is linked from the primer for the
+regime suite, and driver attribution. Built later from this primer:
+term-premium decomposition (NY Fed ACM via FRED THREEFYTP series, Advisor
+“Rates decomposition & reflexivity” section), front-end 3m2y-vs-inflation-pace
+regime, reflexivity check (20d-vs-60d correlation flips on stored bars), and
+a typical-path classifier on the horizons table. Still missing: options
+vol/skew/Greeks expression — no free FX vol feed (Yahoo options needs a
+crumb; see 05 doc). The *Bondistan* PDF is linked from the primer for the
 user to read directly; we do not copy its text into the repo.
 
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
