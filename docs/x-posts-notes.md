@@ -72,6 +72,23 @@ pricing-vs-guidance table is the piece we only have for the USD (SOFR
 implied-path proxy) — SNB/RBA divergences have no free-data equivalent
 yet, so treat those two rows as context, not signals.
 
+## 12. @CognitoMacro — https://x.com/CognitoMacro/status/2137555833143832676 (28 Dec 2026)
+
+*"Three websites I use for macro FX: Macro research: substack.com · Live
+news feed: financialjuice.com · Macro models & analysis:
+cognitomacro.com · Any others I'm missing?"*
+
+**Use in HUBB:** this is his whole stack in one post. (1) Substack is his
+research feed (`cognitoupdates.substack.com` — the weekly breakdowns behind
+his model posts; free posts are readable without paying). (2) FinancialJuice
+is his live headline feed — the same service whose free-tier API key we
+could not obtain; HUBB currently covers this job with free calendar and
+headline sources, so nothing changes unless API access is granted. (3)
+cognitomacro.com is the terminal whose 16 models are counted in
+`docs/macro-tweets-ideas.md` — we already have equivalents or proxies for
+11 of them; the gaps remain commentary tracking, inflation swaps, 25-delta
+risk reversals and BEER fair value.
+
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
 Actual text — *"Sunday macro preparation: reassess central bank expectations ·
