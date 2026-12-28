@@ -89,6 +89,47 @@ cognitomacro.com is the terminal whose 16 models are counted in
 11 of them; the gaps remain commentary tracking, inflation swaps, 25-delta
 risk reversals and BEER fair value.
 
+## 13. @Globalflows (Capital Flows) — interest-rates primer (28 Dec 2026)
+
+Tweet (28 Dec): steps to become an interest-rate trader — get
+@EffMktHype's book *Bondistan* (gumroad; the primer links a PDF copy at
+docdroid), feed it to your AI, then work through the free-paper list at
+https://www.capitalflowsresearch.com/p/interest-rates-primer and build
+regime models on TradingView/Yahoo/CME data. The primer itself (21 May
+2024) is a structured curriculum:
+
+- **Variables:** catalyst releases classified three ways — print vs
+  expectations, initial price response size/direction, and whether price
+  mean-reverts into the next high-volume window; plus positioning, curve
+  segments (3m2y front end vs long end), and options-implied vol/skew.
+- **Decomposition:** a long yield = realised short rate + expected short
+  rate path + term premium. Front-end pricing is judged against the level
+  *and* rate of change of inflation: that combination decides momentum vs
+  mean-reversion regimes, and the higher-timeframe regime frames any
+  shorter-term trade.
+- **Trade selection:** don't take a view on a single catalyst unless the
+  market's pricing of it is demonstrably offside (asymmetry from a larger
+  mispricing, not a coin flip on one print); isolate which risk you are
+  actually expressing (direction/speed/vol/timing — the options Greeks);
+  flows clear mainly at CPI/NFP/FOMC, and backtested catalyst edges decay
+  across regimes.
+- **Free paper list:** ~20 SSRN links (abstract ids incl. 3232721, 1709636,
+  2136820, 637481, 2055346, 1851854, 38460, 982) plus the NY Fed yield-curve
+  FAQ. Book list overlaps our own library (Gliner; Willer et al.; Murphy —
+  all already in the Downloads folder reviewed 27 Dec).
+
+**Use in HUBB:** most of the framework is already implemented in our own
+terms — catalyst scenario prep (guided brief), priced-in vs surprise
+(SOFR path + BoE SONIA OIS), measured reactions at +1h/+1d/+5d/+21d with
+whipsaw (the primer's response-size/mean-reversion classification),
+regime suite, and driver attribution. Genuinely missing: (1) term-premium
+decomposition — we show curve slope but do not split expected path from
+term premium (NY Fed ACM estimates exist as free downloads if we build a
+fetcher); (2) options vol/skew/Greeks expression — no free FX vol feed
+(see post 05 doc); (3) reflexivity measures — driver-change flags are the
+closest analogue. The *Bondistan* PDF is linked from the primer for the
+user to read directly; we do not copy its text into the repo.
+
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
 Actual text — *"Sunday macro preparation: reassess central bank expectations ·
