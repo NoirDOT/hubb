@@ -683,26 +683,26 @@ model QmDirectionState {
 // measured +1d drift, +5d persistence and sign consistency — never from the
 // event name. The gate and the advisor read these rows.
 model QmEventReaction {
-  id              String   @id @default(cuid())
-  pair            String // EURUSD | GBPUSD | AUDCHF | JP225
-  eventCode       String // USD_CPI, USD_NFP, ...
-  family          String // rates | inflation | labour | activity | geopolitics | other
-  tier            String // direction_setter | day_shifter | noise
-  n               Int // events measured for this pair x event
-  drift1dPct      Float?
-  drift5dPct      Float?
-  signConsistency Float?
+  id                 String   @id @default(cuid())
+  pair               String // any of the 28 G8 crosses | JP225
+  eventCode          String // USD_CPI, USD_NFP, ...
+  family             String // rates | inflation | labour | activity | geopolitics | other
+  tier               String // direction_setter | day_shifter | noise
+  n                  Int // events measured for this pair x event
+  drift1dPct         Float?
+  drift5dPct         Float?
+  signConsistency    Float?
   // Horizons table (Advisor): +1h from blackout-end base (intraday bars only)
   // and +21d (~one trading month) drift from EOD of the release day.
-  drift1hPct      Float?
-  n1h             Int?
-  drift21dPct     Float?
-  n21d            Int?
+  drift1hPct         Float?
+  n1h                Int?
+  drift21dPct        Float?
+  n21d               Int?
   signConsistency21d Float?
-  whipsawRangePct Float?
-  confidence      String   @default("low") // low | medium | high
-  surpriseKind    String   @default("consensus") // consensus | proxy
-  measuredAt      DateTime @default(now())
+  whipsawRangePct    Float?
+  confidence         String   @default("low") // low | medium | high
+  surpriseKind       String   @default("consensus") // consensus | proxy
+  measuredAt         DateTime @default(now())
 
   @@unique([pair, eventCode, surpriseKind])
   @@index([eventCode])

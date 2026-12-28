@@ -31,7 +31,7 @@ layer 3.
 - Layer 2 (bank credit) needs loan data. Free, but monthly and slow.
 - Layer 4 (global dollar) needs a cross-border flow or a dollar funding series.
   Free series exist but are weak.
-- **Test added**: `scripts/liquidity-edge-test.ts` compares weekly force with next 5-day DXY/SPX move.
+- The weekly edge check exists only on the other branch (`scripts/liquidity-edge-test.ts` is not on `main`). It reportedly found no edge (correlation ≈ 0 with next-5-day DXY/SPX moves); not re-run here. Treat the force as context only.
 
 ## Next step
 

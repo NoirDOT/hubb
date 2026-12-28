@@ -80,6 +80,7 @@ import { MAJOR_PAIRS } from "../src/lib/quant-macro/constants";
 import { REACTION_PAIRS } from "../src/lib/quant-macro/event-reactions";
 import { getPairDrivers } from "../src/lib/quant-macro/pair-drivers";
 import { measureReaction, type Bar as ReactionBar } from "../src/lib/quant-macro/reaction-study-v2";
+import { latestNowcast } from "../src/lib/quant-macro/nowcast-growth";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -759,6 +760,16 @@ async function main() {
   check("horizons: young event has no +21d (honest blank, not zero)", young31.returnsPct["+21d"] == null && young31.returnsPct["+1d"] != null);
   const noIntra31 = measureReaction([], daily31, rel31, 15);
   check("horizons: no intraday bars -> no +1h but +1d/+21d still measured", noIntra31.returnsPct["+1h"] == null && noIntra31.returnsPct["+1d"] != null && noIntra31.returnsPct["+21d"] != null);
+
+  // 32. US growth nowcast (pure latest-observation pick).
+  check("nowcast: empty series is null", latestNowcast([]) === null);
+  check(
+    "nowcast: takes the last observation",
+    latestNowcast([
+      { date: "2026-07-01", value: 1 },
+      { date: "2026-10-01", value: 2 },
+    ])?.value === 2,
+  );
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

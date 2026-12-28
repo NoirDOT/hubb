@@ -302,6 +302,7 @@ export function AdvisorPage() {
   const [analogues, setAnalogues] = useState<AnaloguesPayload | null>(null);
   const [explainer, setExplainer] = useState<ExplainerPayload | null>(null);
   const [surpriseIndex, setSurpriseIndex] = useState<SurpriseIndexRow[] | null>(null);
+  const [nowcast, setNowcast] = useState<{ value: number; quarterStart: string } | null>(null);
   const [driver20, setDriver20] = useState<DriverAttributionRow[] | null>(null);
   const [relativeValue, setRelativeValue] = useState<RelativeValueRow[] | null>(null);
   const [relConditions, setRelConditions] = useState<{ vix: number | null; hyOas: number | null } | null>(null);
@@ -353,6 +354,17 @@ export function AdvisorPage() {
         }
       } catch {
         setSurpriseIndex(null);
+      }
+      try {
+        const nres = await fetch("/api/quant-macro/nowcast", { cache: "no-store" });
+        if (nres.ok) {
+          const njson = (await nres.json()) as {
+            nowcast: { value: number; quarterStart: string } | null;
+          };
+          setNowcast(njson.nowcast);
+        }
+      } catch {
+        setNowcast(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -832,6 +844,11 @@ export function AdvisorPage() {
           forecasts, +1 = persistently above. “Real forecast” uses logged consensus; “Proxy
           estimate” uses the rolling-mean expectation — never mixed. Certain series are sign-only
           where units are unsure.
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {nowcast
+            ? `US GDPNow nowcast: ${nowcast.value > 0 ? "+" : ""}${nowcast.value.toFixed(1)}% annualised, quarter starting ${nowcast.quarterStart}.`
+            : "US GDPNow nowcast: not available."}
         </p>
         {!surpriseIndex || surpriseIndex.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
