@@ -2,13 +2,18 @@
 
 Every outbound link on https://www.capitalflowsresearch.com/p/interest-rates-primer
 was fetched on 28 Dec 2026 (title/status recorded). Honest limits:
-- **SSRN (35 links) and IMF (109 links) bot-block their pages** to curl — titles
-  unavailable for SSRN (IDs only); IMF titles below come from the URL slugs, which
-  carry the paper titles verbatim.
+- **SSRN (33 links) bot-blocks even a real browser** (Cloudflare “security
+  verification” page never clears — tested live 28 Dec, waited + reloaded).
+  Titles unavailable; abstract IDs recorded below.
+- **IMF (109 links) blocks curl but reads fine in a real browser** (tested
+  live: full page + abstract render). Titles below come from the URL slugs,
+  which carry the paper titles verbatim (verified identical on the sample).
 - **BIS links (55) fetched fine** — real titles shown.
 - **Dead/blocked specific links:** DocDroid *Bondistan* PDF (404), AQR bond-yields
-  page (gone), swap-market guide PDF (Cloudflare), OUP article (bot wall),
-  Atlantic House seminar (Cloudflare), Concoda primers (empty).
+  page (gone), swap-market guide PDF (Cloudflare “blocked” page in browser too),
+  OUP article (Cloudflare verification in browser too), Atlantic House seminar
+  (redirects to a generic WisdomTree page — original content gone),
+  Concoda primers (domain does not resolve, in browser too).
 - Books marked ★ are already in your Downloads library (reviewed 27 Dec).
 
 Total unique links fetched: **296**
