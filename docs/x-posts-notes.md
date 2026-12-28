@@ -126,7 +126,10 @@ regime suite, and driver attribution. Built later from this primer:
 term-premium decomposition (NY Fed ACM via FRED THREEFYTP series, Advisor
 “Rates decomposition & reflexivity” section), front-end 3m2y-vs-inflation-pace
 regime, reflexivity check (20d-vs-60d correlation flips on stored bars), and
-a typical-path classifier on the horizons table. Still missing: options
+a typical-path classifier on the horizons table, and curve-regime
+classification for all tenor combinations with 10Y nominal = real +
+breakeven attribution and a Fed-funds-minus-CPI restraint gauge
+(`curve-regimes.ts`). Still missing: options
 vol/skew/Greeks expression — no free FX vol feed (Yahoo options needs a
 crumb; see 05 doc). The *Bondistan* PDF is linked from the primer for the
 user to read directly; we do not copy its text into the repo.

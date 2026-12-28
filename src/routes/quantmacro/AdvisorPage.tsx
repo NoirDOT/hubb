@@ -335,6 +335,12 @@ export function AdvisorPage() {
     r60: number | null;
     read: string;
   }> | null>(null);
+  const [curveRegimes, setCurveRegimes] = useState<{
+    curves: Array<{ pair: string; slopeBp: number | null; slopeChg20dBp: number | null; longChg20dBp: number | null; regime: string }>;
+    attribution10y: { nominalPct: number | null; realPct: number | null; breakevenPct: number | null; residualPct: number | null; asof: string | null };
+    breakevens: { y5: number | null; y10: number | null; fwd5y5y: number | null };
+    restraint: { fedFundsPct: number | null; cpiYoyPct: number | null; realRestraintPp: number | null; gdpNowPct: number | null };
+  } | null>(null);
   const [wbRows, setWbRows] = useState<Array<{
     currency: string;
     currentAccountPctGdp: { value: number; year: number } | null;
@@ -497,6 +503,22 @@ export function AdvisorPage() {
         }
       } catch {
         setReflexivity(null);
+      }
+      try {
+        const cres = await fetch("/api/quant-macro/curve-regimes", { cache: "no-store" });
+        if (cres.ok) {
+          const cjson = (await cres.json()) as {
+            curveRegimes: {
+              curves: Array<{ pair: string; slopeBp: number | null; slopeChg20dBp: number | null; longChg20dBp: number | null; regime: string }>;
+              attribution10y: { nominalPct: number | null; realPct: number | null; breakevenPct: number | null; residualPct: number | null; asof: string | null };
+              breakevens: { y5: number | null; y10: number | null; fwd5y5y: number | null };
+              restraint: { fedFundsPct: number | null; cpiYoyPct: number | null; realRestraintPp: number | null; gdpNowPct: number | null };
+            } | null;
+          };
+          setCurveRegimes(cjson.curveRegimes);
+        }
+      } catch {
+        setCurveRegimes(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -1268,6 +1290,50 @@ export function AdvisorPage() {
               </tbody>
             </table>
           </div>
+        )}
+        <h4 className="mt-5 text-sm font-semibold">Curve regimes &amp; 10Y attribution</h4>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Each curve pair classified by its 20-trading-day moves: bull = long yield falling,
+          steepening = slope rising. 10Y nominal ≈ real + breakeven. Restraint = Fed funds
+          minus CPI YoY, shown against the GDPNow growth nowcast.
+        </p>
+        {!curveRegimes ? (
+          <p className="mt-2 text-sm text-muted-foreground">Curve regimes unavailable right now.</p>
+        ) : (
+          <>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3">Curve</th>
+                    <th className="py-1 pr-3">Slope (bp)</th>
+                    <th className="py-1 pr-3">Slope Δ 20d (bp)</th>
+                    <th className="py-1 pr-3">Long-yield Δ 20d (bp)</th>
+                    <th className="py-1">Regime</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {curveRegimes.curves.map((r) => (
+                    <tr key={r.pair} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{r.slopeBp ?? "—"}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{r.slopeChg20dBp ?? "—"}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{r.longChg20dBp ?? "—"}</td>
+                      <td className="py-1.5 capitalize">{r.regime}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-sm">
+              {curveRegimes.attribution10y.nominalPct != null
+                ? `10Y attribution (${curveRegimes.attribution10y.asof ?? "latest"}): nominal ${curveRegimes.attribution10y.nominalPct.toFixed(2)}% = real ${curveRegimes.attribution10y.realPct ?? "—"}% + breakeven ${curveRegimes.attribution10y.breakevenPct ?? "—"}% (residual ${curveRegimes.attribution10y.residualPct ?? "—"}). Breakevens: 5Y ${curveRegimes.breakevens.y5 ?? "—"}% · 10Y ${curveRegimes.breakevens.y10 ?? "—"}% · 5y5y fwd ${curveRegimes.breakevens.fwd5y5y ?? "—"}%. `
+                : "10Y attribution unavailable right now. "}
+              {curveRegimes.restraint.realRestraintPp != null
+                ? `Real restraint: Fed funds ${curveRegimes.restraint.fedFundsPct ?? "—"}% − CPI ${curveRegimes.restraint.cpiYoyPct ?? "—"}% = ${curveRegimes.restraint.realRestraintPp > 0 ? "+" : ""}${curveRegimes.restraint.realRestraintPp}pp, with GDPNow ${curveRegimes.restraint.gdpNowPct != null ? `${curveRegimes.restraint.gdpNowPct.toFixed(1)}% annualised` : "unavailable"}.`
+                : ""}
+            </p>
+          </>
         )}
       </section>
 

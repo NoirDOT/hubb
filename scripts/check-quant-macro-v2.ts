@@ -90,6 +90,7 @@ import { decomposeYield } from "../src/lib/quant-macro/term-premium";
 import { inflationPace, frontEndRegime } from "../src/lib/quant-macro/rates-regime";
 import { correlationShiftRead } from "../src/lib/quant-macro/reflexivity";
 import { classifyReactionPath } from "../src/lib/quant-macro/reaction-scores";
+import { classifyCurveRegime, curveRegimeRow } from "../src/lib/quant-macro/curve-regimes";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -850,6 +851,19 @@ async function main() {
   check("path: front-loaded holds", classifyReactionPath(null, 0.5, 0.3, 0.2) === "front-loaded, then holds");
   check("path: week reverses over month", classifyReactionPath(null, 0.2, 0.3, -0.4) === "week move reverses over the month");
   check("path: nothing measured", classifyReactionPath(null, null, null, null) === "not measured");
+
+  // 36. Curve regimes: quadrant classifier + aligned row builder (pure).
+  check("curve: bull steepening", classifyCurveRegime(-30, 20) === "bull steepening");
+  check("curve: bear steepening", classifyCurveRegime(25, 15) === "bear steepening");
+  check("curve: bull flattening", classifyCurveRegime(-20, -25) === "bull flattening");
+  check("curve: bear flattening", classifyCurveRegime(30, -10) === "bear flattening");
+  check("curve: flat slope change -> unclear", classifyCurveRegime(30, 0) === "flat / unclear" && classifyCurveRegime(null, 5) === "flat / unclear");
+  const mkSeries = (start: number, step: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ date: `2026-01-${String(i + 1).padStart(2, "0")}`, value: start + step * i }));
+  const row36 = curveRegimeRow("2Y-10Y", mkSeries(4.0, 0.01, 30), mkSeries(4.2, 0.03, 30));
+  // long +0.03/day = +60bp/20d (bear), slope +0.02/day = +40bp/20d (steepening)
+  check("curve: aligned row finds bear steepening", row36.regime === "bear steepening" && row36.slopeChg20dBp != null && approx(row36.slopeChg20dBp, 40, 1) && approx(row36.slopeBp ?? -1, 78, 1), JSON.stringify(row36));
+  check("curve: short history -> unclear, no invented numbers", curveRegimeRow("2Y-10Y", mkSeries(4, 0, 5), mkSeries(4, 0, 5)).regime === "flat / unclear");
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
