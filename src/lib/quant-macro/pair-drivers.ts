@@ -1,3 +1,5 @@
+import { getFxPair } from "./fx-universe";
+
 // ─── Pair-specific driver map ────────────────────────────────────────────────
 //
 // Each pair gets a driver map: which macro forces move it and which symbols to
@@ -64,7 +66,58 @@ export const PAIR_DRIVERS: PairDriverMap[] = [
   },
 ];
 
+/**
+ * Generated driver map for G8 crosses without a handcrafted entry. Built
+ * from the legs: a USD leg means the shared dollar/rate drivers apply; AUD/
+ * NZD legs bring the commodity/China link; JPY/CHF legs bring haven demand.
+ */
+function generatedPairDrivers(pair: string, base: string, quote: string): PairDriverMap {
+  const drivers: PairDriverEntry[] = [];
+  if (base === "USD" || quote === "USD") {
+    drivers.push({
+      kind: "usd",
+      description: "Shared USD leg: US data and Fed repricing move this pair directly.",
+      watch: ["DX-Y.NYB", "US 2Y"],
+    });
+  }
+  drivers.push({
+    kind: "rate_differential",
+    description: `${base}-${quote} 2Y spread sets the carry and the policy-divergence repricing.`,
+    watch: [`${base} 2Y`, `${quote} 2Y`],
+  });
+  if (base === "AUD" || quote === "AUD" || base === "NZD" || quote === "NZD") {
+    drivers.push({
+      kind: "commodity_link",
+      description: "AUD/NZD leg: China growth, copper and oil transmit through commodity demand.",
+      watch: ["CL=F", "GC=F"],
+    });
+    drivers.push({
+      kind: "risk_sentiment",
+      description: "AUD/NZD are risk-sensitive: broad selloffs hit them first.",
+      watch: ["^VIX", "ES=F"],
+    });
+  }
+  if (base === "JPY" || quote === "JPY" || base === "CHF" || quote === "CHF") {
+    drivers.push({
+      kind: "risk_sentiment",
+      description: "JPY/CHF leg: haven demand bids it in risk-off, unwinds carry in calm tape.",
+      watch: ["^VIX", "ES=F"],
+    });
+  }
+  if (drivers.length === 1) {
+    drivers.push({
+      kind: "risk_sentiment",
+      description: "Broad risk sentiment moves both legs against the dollar bloc.",
+      watch: ["^VIX", "ES=F"],
+    });
+  }
+  return { pair, yahooSymbol: `${pair}=X`, drivers };
+}
+
 export function getPairDrivers(pair: string): PairDriverMap | null {
   const key = pair.toUpperCase().replace("/", "").replace("_", "");
-  return PAIR_DRIVERS.find((p) => p.pair === key) ?? null;
+  const exact = PAIR_DRIVERS.find((p) => p.pair === key);
+  if (exact) return exact;
+  const def = getFxPair(key);
+  return def ? generatedPairDrivers(def.pair, def.base, def.quote) : null;
 }

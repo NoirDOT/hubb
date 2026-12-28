@@ -18,12 +18,15 @@ import {
 import { isThinRelease } from "./liquidity-calendar";
 import { classifyEvent } from "./direction-state";
 import type { EventReactionMap, EventReactionRow } from "./reaction-scores";
+import { FX_PAIRS } from "./fx-universe";
 
-/** Pairs the study measures. CHF and JPY are reached through a proxy. */
+/**
+ * Pairs the study measures: all 28 G8 crosses plus JP225 (index). Daily bars
+ * (synced for the whole universe by the daily job) give +1d/+5d drift for
+ * every pair; 1h whipsaw exists only where 1h bars are synced (core pairs).
+ */
 export const REACTION_PAIRS: Array<{ pair: string; symbol: string }> = [
-  { pair: "EURUSD", symbol: "EURUSD=X" },
-  { pair: "GBPUSD", symbol: "GBPUSD=X" },
-  { pair: "AUDCHF", symbol: "AUDCHF=X" },
+  ...FX_PAIRS.map((p) => ({ pair: p.pair, symbol: p.symbol })),
   { pair: "JP225", symbol: "^N225" },
 ];
 

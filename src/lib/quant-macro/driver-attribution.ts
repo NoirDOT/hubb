@@ -1,6 +1,7 @@
-// ─── Dominant-driver attribution for the four tracked pairs ───────────────────
+// ─── Dominant-driver attribution for the 28 G8 crosses (+ JP225) ─────────────
 //
-// For EURUSD, GBPUSD, AUDCHF and JP225: over rolling 20d and 60d windows,
+// For every major/minor cross (fx-universe.ts) plus JP225: over rolling 20d
+// and 60d windows,
 // which force best explains daily closes?
 //   rates   — change in the pair's 2Y yield differential (bp)
 //   risk    — S&P 500 daily return (equities up = risk-on)
@@ -16,14 +17,14 @@
 // plus the stored USD rate path. Non-USD 2Y differentials are NOT available
 // daily in the stored tables, so the generic "rates" driver uses the USD 2Y
 // change only where a US leg exists, and is omitted otherwise rather than
-// fabricated. The local proxies below use stored series only:
-//   EURUSD: ^TNX (US 10Y) change as the US-rates leg (labelled as such)
-//   GBPUSD: ^TNX change (US leg)
-//   AUDCHF: CL=F (AUD oil beta) — labelled oil/rates mix handled as oil
+// fabricated. The proxies below use stored series only:
+//   most pairs: ^TNX (US 10Y) change as the global-rates leg (labelled)
+//   AUDCHF: oil + risk only (AUD oil beta vs CHF haven)
 //   JP225 : ^TNX change vs Nikkei (US rates spillover) labelled rates
 
 import { db } from "@/lib/db";
 import { getPriceBars, type Bar } from "./price-bars";
+import { FX_PAIRS } from "./fx-universe";
 
 export type DriverKey = "rates" | "risk" | "oil" | "local";
 
@@ -58,9 +59,7 @@ export interface DriverAttributionReport {
 }
 
 export const TRACKED_PAIRS: Array<{ pair: string; symbol: string }> = [
-  { pair: "EURUSD", symbol: "EURUSD=X" },
-  { pair: "GBPUSD", symbol: "GBPUSD=X" },
-  { pair: "AUDCHF", symbol: "AUDCHF=X" },
+  ...FX_PAIRS.map((p) => ({ pair: p.pair, symbol: p.symbol })),
   { pair: "JP225", symbol: "^N225" },
 ];
 
@@ -78,15 +77,14 @@ function driversForPair(pair: string): DriverDef[] {
     { key: "risk", label: "Risk sentiment (S&P 500)", symbol: "ES=F", isYield: false },
     { key: "oil", label: "Oil (WTI)", symbol: "CL=F", isYield: false },
   ];
-  if (pair === "EURUSD" || pair === "GBPUSD") {
-    return [{ key: "rates", label: "US rates (10Y yield)", symbol: "^TNX", isYield: true }, ...base];
-  }
   if (pair === "AUDCHF") {
     // AUD is the oil/risk leg; CHF is the haven quote. Oil + risk dominate.
     return base;
   }
-  // JP225: Nikkei vs US rates/risk.
-  return [{ key: "rates", label: "US rates spillover (10Y yield)", symbol: "^TNX", isYield: true }, ...base];
+  // All other crosses and JP225: US rates spillover + risk + oil. The rates
+  // leg is the USD 10Y change — a global rates factor, labelled as such;
+  // pair-specific 2Y differentials are handled by relative-value, not here.
+  return [{ key: "rates", label: "US rates (10Y yield)", symbol: "^TNX", isYield: true }, ...base];
 }
 
 /** Align two daily series on UTC date (YYYY-MM-DD), returns paired values. */

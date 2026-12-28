@@ -2,16 +2,16 @@
 //
 // Strength = average signed move against the other G8 currencies over 1d and
 // 1w, from stored QmPriceBar daily closes only (no paid screen). Pairs are the
-// 28 G8 crosses in the FinancialJuice-style sense; in practice HUBB stores
-// the four traded symbols (EURUSD=X, GBPUSD=X, AUDCHF=X) plus let the builder
-// accept any pair map the caller provides. Missing pairs are simply absent
-// from the average and reported via coverage — never invented.
+// 28 G8 crosses (fx-universe.ts). The daily job syncs all 28, so each
+// currency's basket is the other 7 G8 currencies. Missing pairs are simply
+// absent from the average and reported via coverage — never invented.
 //
 // Sign convention: + means the currency strengthened versus the basket.
 // For a pair BASE/QUOTE with return r (%), base strength contribution = +r,
 // quote contribution = −r.
 
 import { getPriceBars, type Bar } from "./price-bars";
+import { FX_PAIRS } from "./fx-universe";
 
 export interface CurrencyStrengthRow {
   currency: string;
@@ -69,17 +69,14 @@ export function computeCurrencyStrengthFromMoves(
   return rows.sort((a, b) => (b.change1wPct ?? -Infinity) - (a.change1wPct ?? -Infinity));
 }
 
-const STRENGTH_PAIRS: Array<{ base: string; quote: string; symbol: string }> = [
-  { base: "EUR", quote: "USD", symbol: "EURUSD=X" },
-  { base: "GBP", quote: "USD", symbol: "GBPUSD=X" },
-  { base: "AUD", quote: "CHF", symbol: "AUDCHF=X" },
-];
+const STRENGTH_PAIRS: Array<{ base: string; quote: string; symbol: string }> =
+  FX_PAIRS.map((p) => ({ base: p.base, quote: p.quote, symbol: p.symbol }));
 
 /**
- * Strength from stored bars. Coverage is honest: with only the three stored
- * FX symbols, AUD/CHF/EUR/GBP/USD get partial baskets and JPY/NZD/CAD have
- * no stored pair. The daily job syncs only the reaction pairs; extending the
- * symbol list is a deliberate, separate change (see price-bars PRICE_SYMBOLS).
+ * Strength from stored bars over all 28 G8 crosses. Coverage is honest per
+ * currency: each row reports how many of its 7 crosses actually had bars;
+ * until the first full daily sync lands, coverage steps up from the old
+ * 3-symbol baskets automatically.
  */
 export async function getCurrencyStrengthFromBars(
   now: Date = new Date()

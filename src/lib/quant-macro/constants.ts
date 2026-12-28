@@ -204,6 +204,17 @@ export const MAJOR_PAIRS: [string, string][] = [
   ["GBP", "AUD"],
   ["GBP", "CHF"],
   ["CHF", "JPY"],
+  // Completed to the full 28-cross G8 universe (majors + minors, no exotics).
+  // Consumers: relative value, best-pair pool (guided candidates), signal
+  // studies. Canonical list lives in fx-universe.ts (FX_PAIRS).
+  ["EUR", "AUD"],
+  ["EUR", "CAD"],
+  ["EUR", "NZD"],
+  ["EUR", "CHF"],
+  ["GBP", "NZD"],
+  ["AUD", "CHF"],
+  ["NZD", "CHF"],
+  ["CAD", "CHF"],
 ];
 
 // ─── Intermarket relationships ─────────────────────────────────────────────

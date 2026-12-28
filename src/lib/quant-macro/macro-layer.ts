@@ -22,7 +22,8 @@ import { scoreRecentHeadlines } from "./headline-reaction";
 import { runTriggerCheck } from "./triggers";
 import { runSituationTracker } from "./situation-tracker";
 import { syncRatePath } from "./rate-path-store";
-import { syncPriceBars } from "./price-bars";
+import { syncPriceBars, PRICE_SYMBOLS } from "./price-bars";
+import { FX_SYMBOLS } from "./fx-universe";
 import { computeRegimeV2, saveRegimeV2 } from "./regime-v2";
 import { checkLargeRevisions } from "./revisions";
 import { runWeeklyRhythm } from "./weekly-rhythm";
@@ -30,7 +31,7 @@ import { recordEventCalls, scoreEventCalls, gradeAlerts } from "./grading";
 import { classifyEvent, applyReleasesToDirectionStates } from "./direction-state";
 import { sendAlert, alertAlreadySent } from "./alert-delivery";
 import { getMacroSnapshot } from "./persist";
-import { refreshEventReactions, REACTION_PAIRS } from "./event-reactions";
+import { refreshEventReactions } from "./event-reactions";
 import { syncFredProxyEvents } from "./fred-proxy-backfill";
 import { fetchSecondaryCalendar, compareCalendars } from "./calendar-secondary";
 import { backfillDirectionStates } from "./direction-state-backfill";
@@ -216,12 +217,21 @@ export async function runMacroLayerJob(
 
   if (job === "daily") {
     const ratePath = await syncRatePath();
-    const bars = await syncPriceBars({ intervals: ["1d"] });
-    // 1h bars for the four reaction pairs only: they feed the whipsaw
-    // measure. The full 1h/15m sync stays out of the daily job (the 15m
-    // job and manual runs cover it) to keep this job inside its timeout.
+    // Daily bars for the full 28-cross G8 universe plus the core context
+    // symbols (JP225, VIX, DXY, gold, oil, S&P, TNX). Daily-only keeps this
+    // inside the job timeout; intraday bars stay core-only (below).
+    const bars = await syncPriceBars({
+      symbols: [...new Set([...PRICE_SYMBOLS, ...FX_SYMBOLS])],
+      intervals: ["1d"],
+    });
+    // 1h bars for the reaction pairs only: they feed the whipsaw measure.
+    // The full 1h/15m sync stays out of the daily job (the 15m job and
+    // manual runs cover it) to keep this job inside its timeout. Pairs
+    // without 1h bars still get measured +1d/+5d drift from daily bars.
     const bars1h = await syncPriceBars({
-      symbols: REACTION_PAIRS.map((p) => p.symbol),
+      // 1h whipsaw bars for the traded core only; the other 24 crosses are
+      // measured on daily drift (see event-reactions.ts).
+      symbols: ["EURUSD=X", "GBPUSD=X", "AUDCHF=X", "^N225"],
       intervals: ["1h"],
     });
     const revisions = await checkLargeRevisions();

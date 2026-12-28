@@ -966,7 +966,7 @@ export function AdvisorPage() {
                 </tr>
               </thead>
               <tbody>
-                {relativeValue.slice(0, 12).map((r) => (
+                {relativeValue.map((r) => (
                   <tr key={r.pair} className="border-t align-top">
                     <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
                     <td className="py-1.5 pr-3 tabular-nums">{r.nominal2yDiff ?? "—"}</td>

@@ -74,7 +74,11 @@ import { computeKindSeparatedSurprises } from "../src/lib/quant-macro/direction-
 import { computeSurpriseIndices, chunkText, renderExplainer, classifyDollarSmile, leadingEdgeAgreement } from "../src/lib/quant-macro/macro-explainer";
 import { computeSurpriseMomentumIndex, scoreSurpriseEvent, type SurpriseIndexEvent } from "../src/lib/quant-macro/surprise-index";
 import { detectUnitMismatch } from "../src/lib/quant-macro/unit-mismatch";
-import { pearson, alignDailySeries } from "../src/lib/quant-macro/driver-attribution";
+import { pearson, alignDailySeries, TRACKED_PAIRS } from "../src/lib/quant-macro/driver-attribution";
+import { FX_PAIRS, G8_CURRENCIES, isFxPair, splitPair as splitFxPair } from "../src/lib/quant-macro/fx-universe";
+import { MAJOR_PAIRS } from "../src/lib/quant-macro/constants";
+import { REACTION_PAIRS } from "../src/lib/quant-macro/event-reactions";
+import { getPairDrivers } from "../src/lib/quant-macro/pair-drivers";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -718,6 +722,21 @@ async function main() {
   check("leading: momentum + vs dovish state -> disagree (state lagging)", leadingEdgeAgreement(0.42, "dovish") === "disagree");
   check("leading: momentum - vs hawkish state -> disagree", leadingEdgeAgreement(-0.3, "hawkish") === "disagree");
   check("leading: missing momentum or state -> unavailable", leadingEdgeAgreement(null, "hawkish") === "unavailable" && leadingEdgeAgreement(0.3, null) === "unavailable" && leadingEdgeAgreement(0, "hawkish") === "unavailable");
+
+  // 30. FX universe: 28 G8 crosses everywhere measurement happens.
+  check("universe: exactly 28 unique crosses", FX_PAIRS.length === 28 && new Set(FX_PAIRS.map((p) => p.pair)).size === 28);
+  check("universe: every currency appears in exactly 7 crosses", G8_CURRENCIES.every((c) => FX_PAIRS.filter((p) => p.base === c || p.quote === c).length === 7));
+  check("universe: no exotics (G8 legs only)", FX_PAIRS.every((p) => (G8_CURRENCIES as readonly string[]).includes(p.base) && (G8_CURRENCIES as readonly string[]).includes(p.quote)));
+  check("universe: yahoo symbol pattern BASEQUOTE=X", FX_PAIRS.every((p) => p.symbol === `${p.pair}=X`));
+  check("universe: includes traded core EURUSD/GBPUSD/AUDCHF", ["EURUSD", "GBPUSD", "AUDCHF"].every((c) => isFxPair(c)));
+  check("universe: splitPair USDJPY + rejects exotic USDTRY", splitFxPair("USDJPY")?.base === "USD" && splitFxPair("USDJPY")?.quote === "JPY" && splitFxPair("USDTRY") === null && !isFxPair("USDTRY"));
+  check("universe: MAJOR_PAIRS completed to the same 28 set", MAJOR_PAIRS.length === 28 && MAJOR_PAIRS.every(([b, q]) => isFxPair(`${b}${q}`)) && FX_PAIRS.every((p) => MAJOR_PAIRS.some(([b, q]) => b === p.base && q === p.quote)));
+  check("universe: driver tracking covers 28 crosses + JP225", TRACKED_PAIRS.length === 29 && TRACKED_PAIRS.some((p) => p.pair === "JP225") && FX_PAIRS.every((p) => TRACKED_PAIRS.some((t) => t.pair === p.pair && t.symbol === p.symbol)));
+  check("universe: reactions measure 28 crosses + JP225", REACTION_PAIRS.length === 29 && FX_PAIRS.every((p) => REACTION_PAIRS.some((t) => t.pair === p.pair)));
+  const fullMoves = FX_PAIRS.map((p) => ({ base: p.base, quote: p.quote, pct: 1 }));
+  const fullStrength = computeCurrencyStrengthFromMoves(fullMoves, fullMoves);
+  check("universe: strength coverage 7 per currency on full universe", fullStrength.length === 8 && fullStrength.every((s) => s.coverage === 7), JSON.stringify(fullStrength.map((s) => s.coverage)));
+  check("universe: pair-drivers handcrafted + generated fallback", getPairDrivers("EURUSD")?.drivers[0]?.kind === "usd" && getPairDrivers("GBPAUD") != null && getPairDrivers("GBPAUD")!.drivers.some((d) => d.kind === "commodity_link") && getPairDrivers("EURJPY")!.drivers.some((d) => d.kind === "risk_sentiment") && getPairDrivers("USDTRY") === null);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

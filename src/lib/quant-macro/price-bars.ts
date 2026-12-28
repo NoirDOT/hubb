@@ -1,8 +1,10 @@
 // ─── Price bars: fetch (Yahoo) + store (QmPriceBar) + read ──────────────────
 //
 // Instruments and proxies from the plan:
-//   EURUSD=X, GBPUSD=X, AUDCHF=X, ^N225 (traded pairs)
+//   EURUSD=X, GBPUSD=X, AUDCHF=X, ^N225 (traded core, intraday sync)
 //   ^VIX, DX-Y.NYB, GC=F, CL=F, ES=F, ^TNX (context)
+// The daily job additionally syncs 1d bars for all 28 G8 crosses
+// (fx-universe.ts FX_SYMBOLS) so drivers/strength/reactions cover minors too.
 //
 // Yahoo limits: 15m history is about 60 days, 60m about 730 days. We fetch
 // 15m for 20 days and 1h for 400 days each run, and 1d for 2 years. Stored
