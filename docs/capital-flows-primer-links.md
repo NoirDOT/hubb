@@ -2,9 +2,10 @@
 
 Every outbound link on https://www.capitalflowsresearch.com/p/interest-rates-primer
 was fetched on 28 Dec 2026 (title/status recorded). Honest limits:
-- **SSRN (33 links) bot-blocks even a real browser** (Cloudflare “security
-  verification” page never clears — tested live 28 Dec, waited + reloaded).
-  Titles unavailable; abstract IDs recorded below.
+- **SSRN (33 links) blocks curl** (Cloudflare “Content Blocked”), but the
+  real in-app browser clears the check — all 33 titles/authors below were
+  harvested through the browser on 28 Dec 2026. One abstract (3035453)
+  returned only the generic library shell.
 - **IMF (109 links) blocks curl but reads fine in a real browser** (tested
   live: full page + abstract render). Titles below come from the URL slugs,
   which carry the paper titles verbatim (verified identical on the sample).
@@ -124,39 +125,39 @@ Total unique links fetched: **296**
 
 ## SSRN papers (bot-blocked) (33)
 
-- SSRN abstract 3232721 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3232721
-- SSRN abstract 1709636 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1709636
-- SSRN abstract 2136820 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2136820
-- SSRN abstract 637481 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=637481
-- SSRN abstract 1458006 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1458006
-- SSRN abstract 292979 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=292979
-- SSRN abstract 966227 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=966227
-- SSRN abstract 92568 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=92568
-- SSRN abstract 809346 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=809346
-- SSRN abstract 3385579 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3385579
-- SSRN abstract 2055346 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2055346
-- SSRN abstract 1851854 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1851854
-- SSRN abstract 1738401 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1738401
-- SSRN abstract 2242280 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2242280
-- SSRN abstract 2281808 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2281808
-- SSRN abstract 2838667 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2838667
-- SSRN abstract 2005178 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2005178
-- SSRN abstract 38460 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=38460
-- SSRN abstract 1340854 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1340854
-- SSRN abstract 982 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=982
-- SSRN abstract 3813202 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3813202
-- SSRN abstract 3325720 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3325720
-- SSRN abstract 2695101 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2695101
-- SSRN abstract 2357894 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2357894
-- SSRN abstract 2766850 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2766850
-- SSRN abstract 2968677 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2968677
-- SSRN abstract 2227387 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2227387
-- SSRN abstract 2632697 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2632697
-- SSRN abstract 2623794 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2623794
-- SSRN abstract 3035453 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3035453
-- SSRN abstract 2399282 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2399282
-- SSRN abstract 2311574 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2311574
-- SSRN abstract 2298565 (page bot-blocked; open in your browser) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2298565
+- Bond Risk Premia with Machine Learning — Bianchi, Büchner, Tamoni (SSRN 3232721)
+- Expected Returns in Treasury Bonds — Cieslak, Povala (SSRN 1709636)
+- The Term Structure of Variance Swaps and Risk Premia — Ait-Sahalia, Karaman, Mancini (SSRN 2136820)
+- Macro Factors in the Term Structure of Credit Spreads — Amato, Luisi (SSRN 637481)
+- Information in the Term Structure of Yield Curve Volatility — Cieslak, Povala (SSRN 1458006)
+- Implied Volatilities as Forecasts of Future Volatility, Time-Varying Risk Premia, and Returns Variability — Chernov (SSRN 292979)
+- Bond Liquidity Premia — Fontaine, Garcia (SSRN 966227)
+- A Hidden Markov Chain Model for the Term Structure of Bond Credit Risk Spreads — Thomas, Allen, Morkel-Kingsbury (SSRN 92568)
+- Inflation, Fisher Equation, and the Term Structure of Inflation Risk Premia: Theory and Evidence from TIPS — Chen, Liu, Cheng (SSRN 809346)
+- The Short Duration Premium — Gonçalves (SSRN 3385579)
+- Sovereign Credit Default Swap Premia — Augustin (SSRN 2055346)
+- Short-Run Bond Risk Premia — Mueller, Vedolin, Zhou (SSRN 1851854)
+- The Term Structure of Implied Costs of Equity Capital — Callen, Lyle (SSRN 1738401)
+- Risk Premia and Volatilities in a Nonlinear Term Structure Model — Feldhütter, Heyerdahl-Larsen, Illeditsch (SSRN 2242280)
+- Eurozone Sovereign Yield Spreads and Diverging Economic Fundamentals — Beber, Brandt, Luisi (SSRN 2281808)
+- Fiscal Policy Driven Bond Risk Premia — Bretscher, Hsu, Tamoni (SSRN 2838667)
+- The Economic Value of Predicting Bond Risk Premia — Sarno, Schneider, Wagner (SSRN 2005178)
+- The Term Structure of Interest Rates as a Random Field — Goldstein (SSRN 38460)
+- Liquidity Risk Premia in Unsecured Interbank Money Markets — Eisenschmidt, Tapking (SSRN 1340854)
+- Index-Linked Debt and the Real Term Structure: New Estimates and Implications from the U.K. — Evans (SSRN 982)
+- The Best Strategies for Inflationary Times — Neville, Draaisma, Funnell, Harvey, Van Hemert (SSRN 3813202)
+- Global Factor Premiums — Baltussen, Swinkels, van Vliet (SSRN 3325720)
+- Dissecting Investment Strategies in the Cross Section and Time Series — Baz, Granger, Harvey, Le Roux, Rattray (SSRN 2695101)
+- Dynamic Risk Allocation with Carry, Value and Momentum — Gnedenko, Yelnik (SSRN 2357894)
+- A Primer on Alternative Risk Premia — Hamdan, Pavlowsky, Roncalli, Zheng (SSRN 2766850)
+- Optimising Cross-Asset Carry — Baltas (SSRN 2968677)
+- The Returns to Carry and Momentum Strategies — Ahmerkamp, Grant (SSRN 2227387)
+- Carry — Koijen, Moskowitz, Pedersen, Vrugt (SSRN 2632697)
+- Carry Trade Dynamics Under Capital Controls: The Case of China — Zhang, Balding (SSRN 2623794)
+- SSRN abstract 3035453 — page returned only the generic library shell (abstract unavailable/redirected when harvested 28 Dec 2026) — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3035453
+- Cross-Asset Return Predictability: Carry Trades, Stocks and Commodities — Lu, Jacobsen (SSRN 2399282)
+- Carry — Koijen, Moskowitz, Pedersen, Vrugt (duplicate listing in primer) (SSRN 2311574)
+- Carry — Koijen, Moskowitz, Pedersen, Vrugt (duplicate listing in primer) (SSRN 2298565)
 
 ## NY Fed (2)
 
