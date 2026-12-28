@@ -97,11 +97,12 @@ export function parseBoeSpotShortEnd(rows: unknown[][]): { asof: string; points:
   return points.length ? { asof, points } : null;
 }
 
-let cache: { at: number; value: BoeOiSPath | null } | null = null;
+let cache: { at: number; value: { asof: string; points: BoeCurvePoint[] } | null } | null = null;
 
-export async function getBoeOisPath(): Promise<BoeOiSPath | null> {
+/** Latest parsed spot curve (raw monthly-tenor points), 24h in-memory cache. */
+export async function getBoeOisSpotCurve(): Promise<{ asof: string; points: BoeCurvePoint[] } | null> {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.value;
-  let value: BoeOiSPath | null = null;
+  let value: { asof: string; points: BoeCurvePoint[] } | null = null;
   try {
     const res = await fetch(BOE_OIS_ZIP, { signal: AbortSignal.timeout(60000), cache: "no-store" });
     if (!res.ok) throw new Error(`BoE OIS zip HTTP ${res.status}`);
@@ -113,17 +114,20 @@ export async function getBoeOisPath(): Promise<BoeOiSPath | null> {
     const sheet = wb.Sheets["3. spot, short end"] ?? wb.Sheets[wb.SheetNames.find((s) => /spot, short/i.test(s)) ?? ""];
     if (!sheet) throw new Error("BoE OIS spot sheet not found");
     const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: null });
-    const parsed = parseBoeSpotShortEnd(rows);
-    if (parsed) {
-      value = {
-        asof: parsed.asof,
-        changeBp: impliedChangesBp(parsed.points),
-        source: "Bank of England SONIA OIS curve (official, daily)",
-      };
-    }
+    value = parseBoeSpotShortEnd(rows);
   } catch (e: unknown) {
     console.warn(`  [BOE] OIS path failed: ${e instanceof Error ? e.message : String(e)}`);
   }
   cache = { at: Date.now(), value };
   return value;
+}
+
+export async function getBoeOisPath(): Promise<BoeOiSPath | null> {
+  const parsed = await getBoeOisSpotCurve();
+  if (!parsed) return null;
+  return {
+    asof: parsed.asof,
+    changeBp: impliedChangesBp(parsed.points),
+    source: "Bank of England SONIA OIS curve (official, daily)",
+  };
 }
