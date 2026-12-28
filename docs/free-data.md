@@ -11,6 +11,7 @@ running when one source fails; it tags the field and logs a warning.
 | FRED release calendar | `FRED_API_KEY` | Exact release dates and the printed number per release | Holds revised values, so the print can differ. |
 | Yahoo Finance chart | none | Intraday and daily candles for ETFs, futures, index symbols | Rate-limits (HTTP 429) and blocks many servers. Free backup added. |
 | RSS news feeds | none | Headlines from 12 sites for the news block | No real-time feed. Headline sentiment is keyword-based. |
+| Stooq (checked 28 Dec 2026) | none | Free bulk historical daily/hourly/5-min quotes in zips (stooq.com/db/h/) | **Not used:** the site announces free data ends 1 Jan 2027, is personal-use only, and sits behind a JavaScript proof-of-work wall that blocks server fetches. Yahoo/FRED cover our needs. |
 
 ## What changed on 2026-12-10
 

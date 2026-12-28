@@ -134,6 +134,22 @@ vol/skew/Greeks expression — no free FX vol feed (Yahoo options needs a
 crumb; see 05 doc). The *Bondistan* PDF is linked from the primer for the
 user to read directly; we do not copy its text into the repo.
 
+## 14. @VivekVRao1 — Stooq free historical quotes (24 Aug 2025)
+
+https://x.com/VivekVRao1/status/1959651390017389014 — Stooq (Polish) offers
+free historical intraday and daily quotes in big zip files: 5-minute back
+~5 months, hourly ~16 months, daily since inception (stooq.com/db/h/).
+
+**Checked live 28 Dec 2026 — do not build on it:** (1) the site banner
+announces free historical data ends **1 Jan 2027** with no paid successor
+planned; (2) data is personal-use only, commercial use prohibited;
+(3) server-side fetches hit a JavaScript proof-of-work challenge (a real
+browser passes it; Vercel/serverless requests do not get CSVs). Yahoo
+already matches or beats the retention we use (1h ~24 months there vs
+Stooq ~16), and FRED covers daily closes. A manual one-off download of
+the daily zip before shutdown remains possible for a personal deep-history
+archive, but nothing in HUBB depends on it. See docs/free-data.md.
+
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
 Actual text — *"Sunday macro preparation: reassess central bank expectations ·
