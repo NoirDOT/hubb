@@ -426,6 +426,10 @@ export function AdvisorPage() {
     score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
     obsN: number;
     asof: string;
+    longHistory?: {
+      score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+      obsN: number;
+    };
   } | null>(null);
   const [ukReal, setUkReal] = useState<{
     asof: string;
@@ -733,6 +737,10 @@ export function AdvisorPage() {
               score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
               obsN: number;
               asof: string;
+              longHistory?: {
+                score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+                obsN: number;
+              };
             } | null;
           };
           setReactionModel(mjson.reactionModel);
@@ -2070,6 +2078,16 @@ export function AdvisorPage() {
               always-follow {reactionModel.score.followHitPct ?? "—"}% vs unconditional{" "}
               {reactionModel.score.unconditionalHitPct ?? "—"}% (observed {reactionModel.obsN}).
             </p>
+            {reactionModel.longHistory && reactionModel.longHistory.obsN > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Long-history proxy check (2010+, FRED prints vs trailing-mean expectation, Yahoo
+                daily closes; approximate scheduled release times): model{" "}
+                {reactionModel.longHistory.score.modelHitPct ?? "—"}% vs always-follow{" "}
+                {reactionModel.longHistory.score.followHitPct ?? "—"}% vs unconditional{" "}
+                {reactionModel.longHistory.score.unconditionalHitPct ?? "—"}% over{" "}
+                {reactionModel.longHistory.obsN} observations.
+              </p>
+            ) : null}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="text-muted-foreground">

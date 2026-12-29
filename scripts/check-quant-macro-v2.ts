@@ -96,7 +96,7 @@ import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split"
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
 import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, trainTestSplit, tuneOnTrain, fitScaler, fitRidgeScaled, RIDGE_LAMBDA_GRID, PREDICTION_SHRINK_GRID, GENIUS_OBSERVATION_START, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
-import { surpriseSignOf, fitBuckets, walkForwardReaction, bucketKey, type ReactionObs } from "../src/lib/quant-macro/reaction-model";
+import { surpriseSignOf, fitBuckets, walkForwardReaction, bucketKey, surprisesFromPrints, forwardReturnPct, buildLongHistoryObs, type ReactionObs } from "../src/lib/quant-macro/reaction-model";
 import { wilsonInterval } from "../src/lib/quant-macro/reaction-scores";
 import { zonedTimeToUtc, nextScheduledReleases } from "../src/lib/quant-macro/release-times";
 import { buildImplicationsReport } from "../src/lib/quant-macro/implications-report";
@@ -1253,6 +1253,24 @@ async function main() {
     { currency: "EUR", eventCode: "EUR_CPI", direction: "up", outcomeUp: null },
   ]);
   check("implications: groups scored directional calls only, hits counted", impl40.length === 1 && impl40[0].n === 3 && impl40[0].hits === 2 && impl40[0].hitRatePct === 66.7 && impl40[0].ciLoPct != null, JSON.stringify(impl40));
+
+  // 42. Long-history builder (pure): surprises, forward returns, obs assembly.
+  const prints42 = Array.from({ length: 30 }, (_, i) => ({
+    family: "inflation",
+    ms: Date.UTC(2020 + Math.floor(i / 12), i % 12, 13, 13, 30),
+    value: i === 29 ? 0.9 : 0.2 + (i % 3) * 0.01,
+  }));
+  const surprises42 = surprisesFromPrints(prints42);
+  check("long-history: surprises only after 12-print window + 5 surprise priors", surprises42.length === 13, `got ${surprises42.length}`);
+  check("long-history: final hot print gets large positive z", (surprises42.at(-1)?.z ?? 0) > 2, JSON.stringify(surprises42.at(-1)));
+  const bars42 = Array.from({ length: 10 }, (_, i) => ({ ms: Date.UTC(2026, 0, 5 + i), close: 100 + i }));
+  const fwd42 = forwardReturnPct(bars42, Date.UTC(2026, 0, 7, 13, 30));
+  check("long-history: forward return is EOD->next bar (+1% on +1/day closes ≈ +0.98%)", fwd42 != null && approx(fwd42, 0.9804, 0.01), String(fwd42));
+  const lhObs42 = buildLongHistoryObs(
+    [{ family: "inflation", ms: Date.UTC(2026, 0, 7, 13, 30), z: 1.5 }],
+    { EURUSD: bars42, GBPUSD: bars42 },
+  );
+  check("long-history: one hot event -> two pair obs, unknown stance", lhObs42.length === 2 && lhObs42.every((o) => o.stance === "unknown" && o.fwd1dPct > 0));
 
   // 41. Alignment check: tick scoring, verdicts, weakest link (pure).
   const alAll = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: 0.4, gapChg20dBp: 25, pairLean: "base" });

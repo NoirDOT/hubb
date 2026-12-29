@@ -15,6 +15,8 @@ import { db } from "@/lib/db";
 import { measureReaction, type Bar } from "./reaction-study-v2";
 import { classifyEvent } from "./direction-state";
 import { linkedPairs, wilsonInterval } from "./reaction-scores";
+import { fetchFredSeries } from "./fred";
+import { fetchYahooCandles } from "./yahoo-fetch";
 
 export interface ReactionObs {
   ms: number;
@@ -123,6 +125,148 @@ export function walkForwardReaction(obs: ReactionObs[], minTrain = 30): Reaction
   return { n, modelHitPct: pct(mHits), followHitPct: pct(fHits), unconditionalHitPct: pct(uHits) };
 }
 
+// ─── Long-history proxy backfill (2010+, approximate release instants) ───────
+//
+// The live consensus archive only starts Dec 2026. For a quick long-run read
+// we score FRED prints (revised latest vintage — labelled proxy, mild
+// revision look-ahead) against a trailing-mean expectation, at *scheduled*
+// release times (CPI ~13th 13:30Z, PCE month-end 13:30Z, NFP first Friday
+// 13:30Z, GDP advance ~30th 12:30Z), with forward returns from Yahoo daily
+// closes. Approximate instants smear timing by days — this is a base-rate
+// sanity check on 15 years, not measurement-grade, and stays quarantined
+// from the live buckets above.
+
+export interface LongPrint {
+  family: string;
+  ms: number;
+  value: number;
+}
+
+/** Pure: trailing-mean surprises + z-scores from a print series. */
+export function surprisesFromPrints(prints: LongPrint[]): Array<{ family: string; ms: number; z: number }> {
+  const sorted = [...prints].sort((a, b) => a.ms - b.ms);
+  const surprises: number[] = [];
+  const out: Array<{ family: string; ms: number; z: number }> = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i >= 12) {
+      const expected = sorted.slice(i - 12, i).reduce((s, p) => s + p.value, 0) / 12;
+      const surprise = sorted[i].value - expected;
+      if (surprises.length >= 5) {
+        const sd = stdev(surprises);
+        if (sd > 0) out.push({ family: sorted[i].family, ms: sorted[i].ms, z: surprise / sd });
+      }
+      surprises.push(surprise);
+    }
+  }
+  return out;
+}
+
+/** Pure: +1 trading-day return from the EOD close of the release UTC date. */
+export function forwardReturnPct(bars: Array<{ ms: number; close: number }>, releaseMs: number): number | null {
+  const sorted = [...bars].sort((a, b) => a.ms - b.ms);
+  const relDate = new Date(releaseMs).toISOString().slice(0, 10);
+  let eodIdx = -1;
+  for (let i = 0; i < sorted.length; i++) {
+    if (new Date(sorted[i].ms).toISOString().slice(0, 10) === relDate) eodIdx = i;
+    else if (sorted[i].ms > releaseMs && eodIdx >= 0) break;
+  }
+  if (eodIdx < 0 || eodIdx + 1 >= sorted.length) return null;
+  const base = sorted[eodIdx].close;
+  if (!(base > 0)) return null;
+  return Math.round(((sorted[eodIdx + 1].close / base - 1) * 100) * 100) / 100;
+}
+
+/** Pure assembly: long-history observations for EURUSD/GBPUSD (USD events). */
+export function buildLongHistoryObs(
+  events: Array<{ family: string; ms: number; z: number }>,
+  barsByPair: Record<string, Array<{ ms: number; close: number }>>,
+): ReactionObs[] {
+  const obs: ReactionObs[] = [];
+  for (const ev of events) {
+    if (!surpriseSignOf(ev.z)) continue;
+    for (const pair of ["EURUSD", "GBPUSD"]) {
+      const bars = barsByPair[pair];
+      if (!bars) continue;
+      const fwd = forwardReturnPct(bars, ev.ms);
+      if (fwd == null || fwd === 0) continue;
+      obs.push({ ms: ev.ms, pair, family: ev.family, surpriseZ: ev.z, stance: "unknown", fwd1dPct: fwd });
+    }
+  }
+  return obs.sort((a, b) => a.ms - b.ms);
+}
+
+function firstFridayUtc(year: number, monthIdx: number): number {
+  const d = new Date(Date.UTC(year, monthIdx, 1));
+  const add = (5 - d.getUTCDay() + 7) % 7;
+  return Date.UTC(year, monthIdx, 1 + add, 13, 30);
+}
+
+async function longHistoryPrints(): Promise<LongPrint[]> {
+  const since = { observationStart: "2010-01-01" };
+  const [cpi, pce, payems, gdp] = await Promise.all([
+    fetchFredSeries("CPIAUCSL", since).catch(() => []),
+    fetchFredSeries("PCEPILFE", since).catch(() => []),
+    fetchFredSeries("PAYEMS", since).catch(() => []),
+    fetchFredSeries("A191RL1Q225SBEA", since).catch(() => []),
+  ]);
+  const momPct = (s: Array<{ date: string; value: number }>) =>
+    s.flatMap((p, i) => (i === 0 || !(p.value > 0) || !(s[i - 1].value > 0) ? [] : [{ date: p.date, value: (p.value / s[i - 1].value - 1) * 100 }]));
+  const out: LongPrint[] = [];
+  for (const p of momPct(cpi as Array<{ date: string; value: number }>)) {
+    const [y, m] = p.date.split("-").map(Number);
+    out.push({ family: "inflation", ms: Date.UTC(y, m, 13, 13, 30), value: p.value });
+  }
+  for (const p of momPct(pce as Array<{ date: string; value: number }>)) {
+    const [y, m] = p.date.split("-").map(Number);
+    out.push({ family: "inflation", ms: Date.UTC(y, m + 1, 0, 13, 30), value: p.value });
+  }
+  const pay = payems as Array<{ date: string; value: number }>;
+  for (let i = 1; i < pay.length; i++) {
+    const [y, m] = pay[i].date.split("-").map(Number);
+    out.push({ family: "labour", ms: firstFridayUtc(y, m), value: pay[i].value - pay[i - 1].value });
+  }
+  for (const p of gdp as Array<{ date: string; value: number }>) {
+    const [y, m] = p.date.split("-").map(Number);
+    out.push({ family: "activity", ms: Date.UTC(y, m + 3, 0, 12, 30), value: p.value });
+  }
+  return out;
+}
+
+export interface LongHistoryRead {
+  score: ReactionModelScore;
+  obsN: number;
+}
+
+export async function getLongHistoryScore(now: Date = new Date()): Promise<LongHistoryRead> {
+  const empty: LongHistoryRead = { score: { n: 0, modelHitPct: null, followHitPct: null, unconditionalHitPct: null }, obsN: 0 };
+  try {
+    const prints = await longHistoryPrints();
+    if (prints.length < 40) return empty;
+    const byFamily = new Map<string, LongPrint[]>();
+    for (const p of prints) {
+      const arr = byFamily.get(p.family) ?? [];
+      arr.push(p);
+      byFamily.set(p.family, arr);
+    }
+    const events = [...byFamily.entries()].flatMap(([fam, ps]) =>
+      surprisesFromPrints(ps).map((e) => ({ ...e, family: fam })),
+    );
+    const period1 = new Date("2010-01-01");
+    const [eur, gbp] = await Promise.all([
+      fetchYahooCandles("EURUSD=X", { period1, period2: now, interval: "1d" }),
+      fetchYahooCandles("GBPUSD=X", { period1, period2: now, interval: "1d" }),
+    ]);
+    const barsByPair: Record<string, Array<{ ms: number; close: number }>> = {
+      EURUSD: eur.map((c) => ({ ms: c.timestamp * 1000, close: c.close })),
+      GBPUSD: gbp.map((c) => ({ ms: c.timestamp * 1000, close: c.close })),
+    };
+    const obs = buildLongHistoryObs(events, barsByPair);
+    return { score: walkForwardReaction(obs, 60), obsN: obs.length };
+  } catch {
+    return empty;
+  }
+}
+
 // ─── DB gatherer ─────────────────────────────────────────────────────────────
 
 function parseNum(s: string | null | undefined): number | null {
@@ -165,6 +309,7 @@ export interface ReactionModelRead {
   score: ReactionModelScore;
   obsN: number;
   asof: string;
+  longHistory?: LongHistoryRead;
 }
 
 export async function getReactionModel(now: Date = new Date()): Promise<ReactionModelRead> {
@@ -232,11 +377,13 @@ export async function getReactionModel(now: Date = new Date()): Promise<Reaction
       }
     }
 
+    const longHistory = await getLongHistoryScore(now).catch(() => undefined);
     return {
       buckets: [...fitBuckets(obs).values()].sort((x, y) => y.n - x.n),
       score: walkForwardReaction(obs),
       obsN: obs.length,
       asof: now.toISOString().slice(0, 10),
+      longHistory,
     };
   } catch {
     return empty;
