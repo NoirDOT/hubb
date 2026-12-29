@@ -731,6 +731,24 @@ model QmForecastSnapshot {
   @@map("qm_forecast_snapshots")
 }
 
+// Genius-prototype training snapshots: frozen ridge coefficients + forecast
+// captured by the daily job. One row per feature month; the Advisor reads the
+// latest frozen model instead of refitting on request.
+model QmGeniusModelSnapshot {
+  id            String   @id @default(cuid())
+  asofMonth     String   @unique // feature month the forecast is conditioned on
+  coefficients  String // JSON: [intercept, ...feature coefficients]
+  contributions String   @default("[]") // JSON: per-feature contributions at training time
+  predictionBp  Float
+  oosR2         Float?
+  oosN          Int
+  trainN        Int
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("qm_genius_snapshots")
+}
+
 // Regime v2 weekly snapshot: policy stance + trends + forward-filtered HMM
 // bear probability. Written by the weekly macro-layer job. The gate and the
 // advisor use it while the row is fresh (14 days).
