@@ -95,8 +95,17 @@ import { splitYieldChange } from "../src/lib/quant-macro/term-premium";
 import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split";
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
-import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, parseGeniusCoefficients, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
+import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, parseGeniusCoefficients, trainTestSplit, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
+import {
+  MIN_REGRESSION_N,
+  buildUsdFactor,
+  buildUsdFactorSeries,
+  dailyReturnsPct,
+  regressOnUsd,
+  usdLegReturn,
+  type PairSeries,
+} from "../src/lib/quant-macro/usd-factor";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
 import { eventResultsDue } from "../src/lib/quant-macro/weekly-rhythm";
@@ -932,6 +941,70 @@ async function main() {
   });
   check("genius rows: 24 months -> 10 aligned rows, target = next-month yield change (+2bp)", builtRows.length === 10 && builtRows[0].yNextChgBp === 2, JSON.stringify(builtRows[0]));
   check("genius snapshot: coefficient round-trip + junk rejection", parseGeniusCoefficients("[1,2.5,-3]")?.join(",") === "1,2.5,-3" && parseGeniusCoefficients("not json") === null && parseGeniusCoefficients("[1,\"x\"]") === null && parseGeniusCoefficients("[]") === null);
+
+  // 39. USD factor: leg sign, regression maths, aligned report, stacked basket.
+  check("usd-factor: leg sign by quote and base", usdLegReturn("EUR", "USD", 1.2) === 1.2 && usdLegReturn("USD", "JPY", 1.2) === -1.2 && usdLegReturn("EUR", "GBP", 1.2) === null);
+  const xs39 = [-1, -0.5, 0, 0.5, 1, -0.8, 0.3, 0.7, -0.2, 0.4, 0.9, -0.6, 0.1, 0.8, -0.3, 0.6, -0.9, 0.2, 0.5, -0.4, 0.7, -0.1, 0.3, -0.7];
+  const ys39 = xs39.map((x) => 2 * x + 0.01);
+  const reg39 = regressOnUsd(xs39, ys39);
+  check("usd-factor: beta 2, r2 1 on a pure dollar pair", reg39?.beta === 2 && reg39?.r2 === 1 && reg39?.n === 24, JSON.stringify(reg39));
+  check("usd-factor: short history -> null", regressOnUsd(xs39.slice(0, MIN_REGRESSION_N - 1), ys39.slice(0, MIN_REGRESSION_N - 1)) === null);
+  check("usd-factor: no dollar variation -> null", regressOnUsd(new Array(24).fill(0.1), ys39) === null);
+  const mkPair39 = (pair: string, base: string, quote: string, rets: number[]): PairSeries => {
+    const m = new Map<string, number>();
+    rets.forEach((r, i) => m.set(new Date(Date.UTC(2026, 0, 2 + i)).toISOString().slice(0, 10), r));
+    return { pair, base, quote, returns: m };
+  };
+  const eur39 = mkPair39("EURUSD", "EUR", "USD", xs39);
+  const jpy39 = mkPair39("USDJPY", "USD", "JPY", xs39.map((x) => -x));
+  const eg39 = mkPair39("EURGBP", "EUR", "GBP", xs39.map((x) => 0.3 * x));
+  const factor39 = buildUsdFactorSeries([eur39, jpy39, eg39]);
+  check("usd-factor: factor is the average of the two USD legs", factor39.size === 24 && approx(factor39.get([...factor39.keys()][0]!)!, xs39[0]!, 1e-9));
+  const rep39 = buildUsdFactor({ series: [eur39, jpy39, eg39], windowDays: 60, stackedPairs: ["EURUSD", "EURGBP"] });
+  const eurRow = rep39.rows.find((r) => r.pair === "EURUSD")!;
+  const jpyRow = rep39.rows.find((r) => r.pair === "USDJPY")!;
+  const egRow = rep39.rows.find((r) => r.pair === "EURGBP")!;
+  check("usd-factor: EURUSD loads +1 and USDJPY -1 on the factor", eurRow.beta === 1 && jpyRow.beta === -1 && eurRow.usdSharePct === 100, JSON.stringify([eurRow, jpyRow]));
+  check("usd-factor: a cross with no USD leg still loads its true beta", egRow.crossWithoutUsd === true && egRow.beta === 0.3 && egRow.usdSharePct === 100, JSON.stringify(egRow));
+  check("usd-factor: stacked basket beta is the mean leg beta, full share", rep39.stacked?.beta === 0.65 && rep39.stacked?.usdSharePct === 100 && rep39.stacked?.n === 24, JSON.stringify(rep39.stacked));
+  check("usd-factor: own vol is below total vol", eurRow.pairVolPct != null && eurRow.ownVolPct != null && eurRow.ownVolPct <= eurRow.pairVolPct);
+  const bars39 = Array.from({ length: 4 }, (_, i) => ({ tsUtc: Date.UTC(2026, 0, 2 + i), open: 100, high: 100, low: 100, close: 100 + i }));
+  const rets39 = dailyReturnsPct(bars39);
+  check("usd-factor: daily returns keyed by UTC date", rets39.size === 3 && rets39.has("2026-01-05"));
+
+  // 40. Fixed train/test split: weights stop at 2022-12, every month after is a test.
+  const mkHoldRows = (startYear: number, n: number, f: (x: number) => number): MonthlyRow[] =>
+    Array.from({ length: n }, (_, i) => {
+      const d = new Date(Date.UTC(startYear + Math.floor(i / 12), i % 12, 15));
+      const x = (i % 7) - 3;
+      return { month: d.toISOString().slice(0, 7), x: [x, ((i * 3) % 5) - 2], yNextChgBp: f(x) };
+    });
+  check("holdout: split month is 2022-12", HOLDOUT_TRAIN_END === "2022-12");
+  const pre40 = mkHoldRows(2019, 48, (x) => 2 * x);
+  const post40 = mkHoldRows(2023, 12, (x) => 2 * x);
+  const split40 = trainTestSplit([...pre40, ...post40], { lambda: 1e-6 });
+  check(
+    "holdout: 48 pre months trained, 12 post months tested",
+    split40.trainN === 48 && split40.testN === 12 && split40.testStart === "2023-01" && split40.testEnd === "2023-12",
+    JSON.stringify(split40)
+  );
+  check(
+    "holdout: same rule after the split -> R2 1, no miss, direction always right",
+    split40.oosR2vsZero === 1 && split40.maeModelBp === 0 && split40.signHitPct === 100,
+    JSON.stringify(split40)
+  );
+  const flipped40 = trainTestSplit([...pre40, ...mkHoldRows(2023, 12, (x) => -2 * x)], { lambda: 1e-6 });
+  check(
+    "holdout: a rule that flips after 2022 still uses pre-2023 weights only",
+    flipped40.oosR2vsZero != null && flipped40.oosR2vsZero < 0 && flipped40.signHitPct === 0,
+    JSON.stringify(flipped40)
+  );
+  const short40 = trainTestSplit(mkHoldRows(2023, 12, (x) => x));
+  check(
+    "holdout: no pre-2023 history -> nulls, counts kept",
+    short40.trainN === 0 && short40.testN === 12 && short40.oosR2vsZero === null && short40.maeModelBp === null,
+    JSON.stringify(short40)
+  );
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

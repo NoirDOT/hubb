@@ -139,6 +139,81 @@ export function walkForward(rows: MonthlyRow[], minTrain = 60, lambda = 10): Wal
   return { oosR2vsZero: sst > 0 ? Math.round((1 - sse / sst) * 1000) / 1000 : null, oosN: n };
 }
 
+/** Last training month of the fixed split. Test months start the month after. */
+export const HOLDOUT_TRAIN_END = "2022-12";
+
+export interface HoldoutResult {
+  trainEnd: string;
+  testStart: string | null;
+  testEnd: string | null;
+  trainN: number;
+  testN: number;
+  /** R² against predicting zero change, on the test months only. */
+  oosR2vsZero: number | null;
+  maeModelBp: number | null;
+  maeZeroBp: number | null;
+  /** Share of test months where the predicted sign was right (%). */
+  signHitPct: number | null;
+  signN: number;
+}
+
+/**
+ * One fixed split, no walk-forward: weights come from months up to `trainEnd`
+ * only, and every month after that is a test month. Nothing from the test
+ * window touches the fit, so the score is a true out-of-sample read.
+ */
+export function trainTestSplit(
+  rows: MonthlyRow[],
+  opts?: { trainEnd?: string; lambda?: number; minTrain?: number }
+): HoldoutResult {
+  const trainEnd = opts?.trainEnd ?? HOLDOUT_TRAIN_END;
+  const lambda = opts?.lambda ?? 10;
+  const minTrain = opts?.minTrain ?? 24;
+  const train = rows.filter((r) => r.month <= trainEnd);
+  const test = rows.filter((r) => r.month > trainEnd);
+  const base: HoldoutResult = {
+    trainEnd,
+    testStart: test[0]?.month ?? null,
+    testEnd: test[test.length - 1]?.month ?? null,
+    trainN: train.length,
+    testN: test.length,
+    oosR2vsZero: null,
+    maeModelBp: null,
+    maeZeroBp: null,
+    signHitPct: null,
+    signN: 0,
+  };
+  if (train.length < minTrain || test.length === 0) return base;
+  const beta = ridgeFit(train.map((r) => r.x), train.map((r) => r.yNextChgBp), lambda);
+  let sse = 0;
+  let sst = 0;
+  let aeModel = 0;
+  let aeZero = 0;
+  let hits = 0;
+  let signN = 0;
+  for (const r of test) {
+    const pred = ridgePredict(beta, r.x);
+    const err = r.yNextChgBp - pred;
+    sse += err * err;
+    sst += r.yNextChgBp * r.yNextChgBp;
+    aeModel += Math.abs(err);
+    aeZero += Math.abs(r.yNextChgBp);
+    if (r.yNextChgBp !== 0) {
+      signN += 1;
+      if (Math.sign(pred) === Math.sign(r.yNextChgBp)) hits += 1;
+    }
+  }
+  const r2 = sst > 0 ? 1 - sse / sst : null;
+  return {
+    ...base,
+    oosR2vsZero: r2 != null ? Math.round(r2 * 1000) / 1000 : null,
+    maeModelBp: Math.round((aeModel / test.length) * 100) / 100,
+    maeZeroBp: Math.round((aeZero / test.length) * 100) / 100,
+    signHitPct: signN > 0 ? Math.round((hits / signN) * 1000) / 10 : null,
+    signN,
+  };
+}
+
 export interface GeniusModelRead {
   label: string;
   asofMonth: string | null;
@@ -221,7 +296,8 @@ export async function getLatestGeniusSnapshot(): Promise<(GeniusModelRead & { tr
   }
 }
 
-export async function getGeniusModel(): Promise<GeniusModelRead> {
+/** Fetch the free FRED inputs and build the monthly rows once. */
+async function loadGeniusRows(): Promise<MonthlyRow[]> {
   const [tp, y10, dgs2, dgs3mo, cpi, oil] = await Promise.all([
     fetchFredSeries("THREEFYTP10").catch(() => []),
     fetchFredSeries("DGS10").catch(() => []),
@@ -236,8 +312,22 @@ export async function getGeniusModel(): Promise<GeniusModelRead> {
     .filter(([m]) => shortByMonth.has(m))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([m, v]) => ({ date: `${m}-15`, value: Math.round((v - shortByMonth.get(m)!) * 10000) / 100 }));
+  return buildMonthlyRows({
+    tp10: tp as Pt[],
+    y10: y10 as Pt[],
+    gap: gapSeries,
+    cpi: cpi as Pt[],
+    oil: oil as Pt[],
+  });
+}
 
-  const rows = buildMonthlyRows({ tp10: tp as Pt[], y10: y10 as Pt[], gap: gapSeries, cpi: cpi as Pt[], oil: oil as Pt[] });
+/** Fixed-split score: train to 2022-12, test every month after. */
+export async function getGeniusHoldout(): Promise<HoldoutResult> {
+  return trainTestSplit(await loadGeniusRows());
+}
+
+export async function getGeniusModel(): Promise<GeniusModelRead> {
+  const rows = await loadGeniusRows();
   const wf = walkForward(rows);
   const empty: GeniusModelRead = {
     label: "EXPERIMENTAL prototype — not a trading signal",

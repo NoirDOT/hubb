@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { classifyReactionPath, horizonSampleTrust } from "@/lib/quant-macro/reaction-scores";
 
+const HOLDOUT_LABEL = "2022-12";
+
 interface GateWindow {
   currency: string;
   event: string;
@@ -132,6 +134,46 @@ interface RelativeValueRow {
   realizedVolPct?: number | null;
   lean: string;
   notes: string[];
+}
+
+interface GeniusHoldout {
+  trainEnd: string;
+  testStart: string | null;
+  testEnd: string | null;
+  trainN: number;
+  testN: number;
+  oosR2vsZero: number | null;
+  maeModelBp: number | null;
+  maeZeroBp: number | null;
+  signHitPct: number | null;
+  signN: number;
+}
+
+interface UsdFactorRow {
+  pair: string;
+  base: string;
+  quote: string;
+  beta: number | null;
+  r2: number | null;
+  usdSharePct: number | null;
+  pairVolPct: number | null;
+  ownVolPct: number | null;
+  crossWithoutUsd: boolean;
+  n: number;
+}
+
+interface UsdFactorPayload {
+  asof: string;
+  windowDays: number;
+  usdMove1dPct: number | null;
+  rows: UsdFactorRow[];
+  stacked: {
+    pairs: string[];
+    beta: number | null;
+    r2: number | null;
+    usdSharePct: number | null;
+    n: number;
+  } | null;
 }
 
 interface CurrencyStrengthRow {
@@ -357,6 +399,7 @@ export function AdvisorPage() {
     trainN: number;
     trained?: boolean;
     trainedAt?: string | null;
+    holdout?: GeniusHoldout | null;
   } | null>(null);
   const [ukReal, setUkReal] = useState<{
     asof: string;
@@ -380,6 +423,7 @@ export function AdvisorPage() {
   const [driver20, setDriver20] = useState<DriverAttributionRow[] | null>(null);
   const [relativeValue, setRelativeValue] = useState<RelativeValueRow[] | null>(null);
   const [relConditions, setRelConditions] = useState<{ vix: number | null; hyOas: number | null } | null>(null);
+  const [usdFactor, setUsdFactor] = useState<UsdFactorPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stateCcy, setStateCcy] = useState("USD");
@@ -595,10 +639,16 @@ export function AdvisorPage() {
             } | null;
             trained?: boolean;
             trainedAt?: string | null;
+            holdout?: GeniusHoldout | null;
           };
           setGenius(
             gjson.genius
-              ? { ...gjson.genius, trained: gjson.trained ?? false, trainedAt: gjson.trainedAt ?? null }
+              ? {
+                  ...gjson.genius,
+                  trained: gjson.trained ?? false,
+                  trainedAt: gjson.trainedAt ?? null,
+                  holdout: gjson.holdout ?? null,
+                }
               : null,
           );
         }
@@ -626,6 +676,14 @@ export function AdvisorPage() {
         }
       } catch {
         setRelativeValue(null);
+      }
+      try {
+        const ures = await fetch("/api/quant-macro/usd-factor", { cache: "no-store" });
+        if (ures.ok) {
+          setUsdFactor((await ures.json()) as UsdFactorPayload);
+        }
+      } catch {
+        setUsdFactor(null);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load advisor data");
@@ -1275,6 +1333,68 @@ export function AdvisorPage() {
         )}
       </section>
 
+      {/* One dollar bet: how much of each pair is the USD factor */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">One dollar bet</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          One dollar factor is measured from the seven majors on stored daily closes. Beta is the
+          pair move for a +1% dollar move. Share is the part of the pair&apos;s daily moves that
+          this one dollar factor explains; the rest is the other currency&apos;s own news. A cross
+          with no USD leg in it can still show a dollar share — that is the dollar pulling the
+          whole block.
+          {usdFactor?.stacked?.usdSharePct != null
+            ? ` A basket of ${usdFactor.stacked.pairs.join(", ")} stacks into one dollar bet for ${usdFactor.stacked.usdSharePct}% of its joint daily moves (beta ${usdFactor.stacked.beta ?? "—"}, ${usdFactor.stacked.n} days).`
+            : ""}
+        </p>
+        {!usdFactor || usdFactor.rows.filter((r) => r.r2 != null).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Not enough stored daily closes yet to measure the dollar factor.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">Dollar beta</th>
+                  <th className="py-1 pr-3">Dollar share</th>
+                  <th className="py-1 pr-3">Own vol (ann.)</th>
+                  <th className="py-1">Days</th>
+                </tr>
+              </thead>
+              <tbody>
+                {usdFactor.rows
+                  .filter((r) => r.r2 != null)
+                  .map((r) => (
+                    <tr key={r.pair} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">
+                        {r.pair}
+                        {r.crossWithoutUsd ? (
+                          <span className="ml-1 text-[10px] text-muted-foreground">no USD leg</span>
+                        ) : null}
+                      </td>
+                      <td className="py-1.5 pr-3 tabular-nums">
+                        {r.beta != null ? `${r.beta > 0 ? "+" : ""}${r.beta.toFixed(2)}` : "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 tabular-nums">
+                        {r.usdSharePct != null ? `${r.usdSharePct.toFixed(0)}%` : "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 tabular-nums">
+                        {r.ownVolPct != null ? `${r.ownVolPct.toFixed(1)}%` : "—"}
+                      </td>
+                      <td className="py-1.5 tabular-nums">{r.n}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          Window: last {usdFactor?.windowDays ?? 60} daily closes per pair, measured to {usdFactor?.asof ?? "—"}. Last dollar factor
+          move: {usdFactor?.usdMove1dPct != null ? `${usdFactor.usdMove1dPct > 0 ? "+" : ""}${usdFactor.usdMove1dPct}%` : "—"}.
+        </p>
+      </section>
+
       {/* World Bank external balance (annual, free API) */}
       <section className="rounded-lg border p-4">
         <h3 className="text-sm font-semibold">External balance (World Bank)</h3>
@@ -1475,6 +1595,22 @@ export function AdvisorPage() {
               {genius.oosR2vsZero ?? "—"} over {genius.oosN} walk-forward months (trained on{" "}
               {genius.trainN} months). R² ≤ 0 means it does not beat “nothing changes”.
             </p>
+            {genius.holdout && genius.holdout.testN > 0 ? (
+              <p className="mt-2 text-sm">
+                Fixed split: weights fitted on months to {genius.holdout.trainEnd} only
+                ({genius.holdout.trainN} months), then every month from{" "}
+                {genius.holdout.testStart} to {genius.holdout.testEnd} is a test month
+                ({genius.holdout.testN} in all). On those test months the R² vs “nothing
+                changes” is {genius.holdout.oosR2vsZero ?? "—"}, the mean miss is{" "}
+                {genius.holdout.maeModelBp ?? "—"}bp against {genius.holdout.maeZeroBp ?? "—"}bp for
+                the no-change guess, and the move direction was right in{" "}
+                {genius.holdout.signHitPct ?? "—"}% of {genius.holdout.signN} months.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Fixed split not scored yet: not enough months on both sides of {HOLDOUT_LABEL}.
+              </p>
+            )}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="text-muted-foreground">
