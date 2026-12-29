@@ -20,6 +20,7 @@ Two rules hold for every item here:
 | [04-currency-strength.md](04-currency-strength.md) | @financialjuice | Low | Built |
 | [05-option-implied-paths.md](05-option-implied-paths.md) | @donnelly_brent | Low for now | Research done. No free API for EUR/GBP/JPY. |
 | [06-rejected.md](06-rejected.md) | @Xeunbadejo and others | None | Do not build |
+| [07-tweet-derived-models.md](07-tweet-derived-models.md) | @CognitionMacro model lists + "2027 relationships" | High | Built: spread percentiles, meeting asymmetry, market real yields, relationship monitor, financial-conditions impulse, Fed commentary tracker v0. 2Y non-US and ECB/BoJ per-meeting pricing stay gated. |
 
 ## Order of work
 
@@ -29,10 +30,15 @@ Two rules hold for every item here:
    paid screen. **Built.**
 4. Fix the Change unit gap. **Built.**
 5. Meeting pricing for EUR, GBP and JPY. It needs a new free source first.
+   (GBP per-meeting now computes from the BoE curve once a meeting hint is
+   filled; EUR/JPY still blocked — see 07.)
 6. Test the liquidity force. One check before adding more layers.
-7. Real yield differential per pair. We have the pieces.
-8. Commentary tracker. Needs a text pipeline.
-9. Nowcast of growth. Needs a free nowcasting series.
+7. Real yield differential per pair. We have the pieces. **Market-implied for
+   USD/GBP built in 07; EUR/JPY keep the ex-post proxy.**
+8. Commentary tracker. Needs a text pipeline. **Fed v0 built in 07 (RSS +
+   LLM scoring, weekly job).**
+9. Nowcast of growth. Needs a free nowcasting series. **US GDPNow + UK
+   MacroMonitor wired.**
 
 ## What we must not do
 

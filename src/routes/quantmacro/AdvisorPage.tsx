@@ -427,6 +427,59 @@ export function AdvisorPage() {
   const [relativeValue, setRelativeValue] = useState<RelativeValueRow[] | null>(null);
   const [relConditions, setRelConditions] = useState<{ vix: number | null; hyOas: number | null } | null>(null);
   const [usdFactor, setUsdFactor] = useState<UsdFactorPayload | null>(null);
+  // ── Tweet-derived macro models (07) ─────────────────────────────────────
+  const [spreadPcts, setSpreadPcts] = useState<{
+    us: { y2: { pct: number; z: number; n: number } | null; y10: { pct: number; z: number; n: number } | null };
+    pairs: Array<{ pair: string; diff: number | null; pct: number | null; z: number | null; n: number | null }>;
+  } | null>(null);
+  const [meetAsym, setMeetAsym] = useState<Array<{
+    ccy: string;
+    bank: string;
+    nextMeetingUtc: string | null;
+    meetingNote: string;
+    pricedBp: number | null;
+    pricedThrough: string | null;
+    stepBp: number;
+    scenarios: Array<{ label: string; moveBp: number; surpriseBp: number }> | null;
+    verdict: string | null;
+    sentence: string | null;
+    source: string;
+  }> | null>(null);
+  const [realYields, setRealYields] = useState<{
+    us: {
+      real10: { level: number | null; chg20dBp: number | null; chg60dBp: number | null; asof: string | null };
+      breakeven10: { level: number | null; chg20dBp: number | null };
+      real10Percentile: { pct: number; z: number; n: number } | null;
+    };
+    uk: { real10: number | null; gbUsReal10yDiffBp: number | null; asof: string | null };
+  } | null>(null);
+  const [relationships, setRelationships] = useState<Array<{
+    id: string;
+    name: string;
+    dir: 1 | -1;
+    asset: { level: number | null; z: number | null; pct: number | null; n: number | null; asof: string | null };
+    driver: { level: number | null; z: number | null; pct: number | null; n: number | null; asof: string | null };
+    divergence: number | null;
+    state: string;
+    note: string;
+  }> | null>(null);
+  const [fci, setFci] = useState<Array<{
+    ccy: string;
+    policyImpulse: { chg3m: number | null; z: number | null; frequency: string };
+    yieldImpulse: { chg3m: number | null; z: number | null; frequency: string };
+    index: number | null;
+    legsUsed: number;
+    basketVolPct: number | null;
+    note: string;
+  }> | null>(null);
+  const [cbSummary, setCbSummary] = useState<{
+    windowDays?: number;
+    bankNet: number | null;
+    scoredCount: number;
+    pendingCount: number;
+    bySpeaker: Array<{ speaker: string; n: number; netScore: number | null; avgConfidence: number | null }>;
+    items: Array<{ publishedAt: string; kind: string; speaker: string | null; title: string; score: number | null }>;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stateCcy, setStateCcy] = useState("USD");
@@ -687,6 +740,52 @@ export function AdvisorPage() {
         }
       } catch {
         setUsdFactor(null);
+      }
+      // ── Tweet-derived macro models (07) ─────────────────────────────────
+      try {
+        const pres = await fetch("/api/quant-macro/spread-percentiles", { cache: "no-store" });
+        if (pres.ok) setSpreadPcts(await pres.json());
+      } catch {
+        setSpreadPcts(null);
+      }
+      try {
+        const ares2 = await fetch("/api/quant-macro/meeting-asymmetry", { cache: "no-store" });
+        if (ares2.ok) {
+          const ajson = (await ares2.json()) as { rows: typeof meetAsym };
+          setMeetAsym(ajson.rows);
+        }
+      } catch {
+        setMeetAsym(null);
+      }
+      try {
+        const ryres = await fetch("/api/quant-macro/real-yields", { cache: "no-store" });
+        if (ryres.ok) setRealYields(await ryres.json());
+      } catch {
+        setRealYields(null);
+      }
+      try {
+        const rmres = await fetch("/api/quant-macro/relationship-monitor", { cache: "no-store" });
+        if (rmres.ok) {
+          const rmjson = (await rmres.json()) as { rows: typeof relationships };
+          setRelationships(rmjson.rows);
+        }
+      } catch {
+        setRelationships(null);
+      }
+      try {
+        const fcres = await fetch("/api/quant-macro/financial-conditions", { cache: "no-store" });
+        if (fcres.ok) {
+          const fcjson = (await fcres.json()) as { rows: typeof fci };
+          setFci(fcjson.rows);
+        }
+      } catch {
+        setFci(null);
+      }
+      try {
+        const cbres = await fetch("/api/quant-macro/cb-commentary", { cache: "no-store" });
+        if (cbres.ok) setCbSummary(await cbres.json());
+      } catch {
+        setCbSummary(null);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load advisor data");
@@ -1283,6 +1382,248 @@ export function AdvisorPage() {
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      {/* Tweet-derived macro models (07): asymmetry, percentiles, real yields,
+          relationship monitor, financial conditions, commentary */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Macro models (tweet-derived)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Six models distilled from the harvested macro-tweet ideas, each measured on free data
+          with its honesty label. Percentile position beats levels; scenario surprises beat vibes;
+          the relationship monitor measures deviation from the handwritten implications map.
+        </p>
+
+        {/* Meeting asymmetry */}
+        <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Meeting surprise asymmetry
+        </h4>
+        {!meetAsym || meetAsym.length === 0 ? (
+          <p className="mt-1 text-xs text-muted-foreground">Not available right now.</p>
+        ) : (
+          <div className="mt-1 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Bank</th>
+                  <th className="py-1 pr-3">Priced</th>
+                  <th className="py-1 pr-3">Through</th>
+                  <th className="py-1 pr-3">Hike / Hold / Cut surprise</th>
+                  <th className="py-1">Read</th>
+                </tr>
+              </thead>
+              <tbody>
+                {meetAsym.map((r) => (
+                  <tr key={r.ccy} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{r.bank}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.pricedBp == null ? "—" : `${r.pricedBp > 0 ? "+" : ""}${r.pricedBp}bp`}
+                    </td>
+                    <td className="py-1.5 pr-3 text-muted-foreground">{r.pricedThrough ?? "not priced on free data"}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.scenarios == null
+                        ? "—"
+                        : r.scenarios.map((s) => `${s.label} ${s.surpriseBp > 0 ? "+" : ""}${s.surpriseBp}bp`).join(" · ")}
+                    </td>
+                    <td className="py-1.5 text-muted-foreground">{r.sentence ?? r.source}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Spread percentiles */}
+        <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Yield &amp; differential percentiles
+        </h4>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {spreadPcts?.us.y2
+            ? `US 2Y ${spreadPcts.us.y2.pct.toFixed(0)}th pct of 1Y (z ${spreadPcts.us.y2.z > 0 ? "+" : ""}${spreadPcts.us.y2.z}, n ${spreadPcts.us.y2.n})`
+            : "US 2Y percentile —"}
+          {" · "}
+          {spreadPcts?.us.y10
+            ? `US 10Y ${spreadPcts.us.y10.pct.toFixed(0)}th pct of 1Y (z ${spreadPcts.us.y10.z > 0 ? "+" : ""}${spreadPcts.us.y10.z})`
+            : "US 10Y percentile —"}
+          . Pair differentials below are 10Y on OECD monthly legs (no free non-US 2Y).
+        </p>
+        {spreadPcts && spreadPcts.pairs.length > 0 ? (
+          <div className="mt-1 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">10Y diff (pp)</th>
+                  <th className="py-1 pr-3">3Y percentile</th>
+                  <th className="py-1 pr-3">z</th>
+                  <th className="py-1">n (months)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {spreadPcts.pairs
+                  .filter((p) => p.diff != null)
+                  .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))
+                  .slice(0, 8)
+                  .map((p) => (
+                    <tr key={p.pair} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{p.pair}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">
+                        {p.diff == null ? "—" : `${p.diff > 0 ? "+" : ""}${p.diff.toFixed(2)}`}
+                      </td>
+                      <td className="py-1.5 pr-3 tabular-nums">{p.pct == null ? "—" : `${p.pct.toFixed(0)}th`}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{p.z == null ? "—" : p.z.toFixed(2)}</td>
+                      <td className="py-1.5 tabular-nums text-muted-foreground">{p.n ?? "—"}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Top 8 by percentile shown; full table via /api/quant-macro/spread-percentiles.
+            </p>
+          </div>
+        ) : (
+          <p className="mt-1 text-xs text-muted-foreground">Differential percentiles unavailable.</p>
+        )}
+
+        {/* Market real yields */}
+        <p className="mt-3 text-xs text-muted-foreground">
+          {realYields?.us.real10.level != null
+            ? `US 10Y real ${realYields.us.real10.level.toFixed(2)}% (${realYields.us.real10.chg20dBp == null ? "—" : `${realYields.us.real10.chg20dBp > 0 ? "+" : ""}${realYields.us.real10.chg20dBp}bp 20d`}) · 10Y breakeven ${realYields.us.breakeven10.level?.toFixed(2) ?? "—"}%`
+            : "US real yields —"}
+          {realYields?.us.real10Percentile
+            ? ` · real 10Y at ${realYields.us.real10Percentile.pct.toFixed(0)}th pct of 3Y`
+            : ""}
+          {realYields?.uk.gbUsReal10yDiffBp != null
+            ? ` · GBP−US 10Y real ${realYields.uk.gbUsReal10yDiffBp > 0 ? "+" : ""}${realYields.uk.gbUsReal10yDiffBp}bp`
+            : ""}
+          . Market-implied for USD/GBP only; others use the ex-post proxy in relative value.
+        </p>
+
+        {/* Relationship monitor */}
+        <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Relationship monitor (implications map, measured)
+        </h4>
+        {!relationships || relationships.length === 0 ? (
+          <p className="mt-1 text-xs text-muted-foreground">Not available right now.</p>
+        ) : (
+          <div className="mt-1 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Relationship</th>
+                  <th className="py-1 pr-3">Asset z</th>
+                  <th className="py-1 pr-3">Driver z (dir-adj)</th>
+                  <th className="py-1 pr-3">Divergence</th>
+                  <th className="py-1">State</th>
+                </tr>
+              </thead>
+              <tbody>
+                {relationships.map((r) => (
+                  <tr key={r.id} className="border-t align-top">
+                    <td className="py-1.5 pr-3">{r.name}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.asset.z == null ? "—" : `${r.asset.z > 0 ? "+" : ""}${r.asset.z.toFixed(2)}`}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.driver.z == null ? "—" : `${(r.dir * r.driver.z) > 0 ? "+" : ""}${(r.dir * r.driver.z).toFixed(2)}`}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.divergence == null ? "—" : `${r.divergence > 0 ? "+" : ""}${r.divergence.toFixed(2)}`}
+                    </td>
+                    <td className="py-1.5">
+                      <span
+                        className={`rounded border px-1.5 py-px text-[10px] font-medium ${
+                          r.state === "stretched"
+                            ? "border-amber-500/60 text-amber-600 dark:text-amber-400"
+                            : r.state === "aligned"
+                              ? "border-emerald-500/60 text-emerald-700 dark:text-emerald-400"
+                              : "border-border text-muted-foreground"
+                        }`}
+                      >
+                        {r.state}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Financial conditions */}
+        <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Financial-conditions impulse (per currency)
+        </h4>
+        {!fci || fci.length === 0 ? (
+          <p className="mt-1 text-xs text-muted-foreground">Not available right now.</p>
+        ) : (
+          <div className="mt-1 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Ccy</th>
+                  <th className="py-1 pr-3">Policy 3m chg / z</th>
+                  <th className="py-1 pr-3">10Y 3m chg / z</th>
+                  <th className="py-1 pr-3">Impulse index</th>
+                  <th className="py-1">Basket vol</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fci.map((r) => (
+                  <tr key={r.ccy} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{r.ccy}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.policyImpulse.chg3m == null ? "—" : `${r.policyImpulse.chg3m > 0 ? "+" : ""}${r.policyImpulse.chg3m.toFixed(2)}pp`}
+                      {" / "}
+                      {r.policyImpulse.z == null ? "—" : r.policyImpulse.z.toFixed(2)}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums">
+                      {r.yieldImpulse.chg3m == null ? "—" : `${r.yieldImpulse.chg3m > 0 ? "+" : ""}${r.yieldImpulse.chg3m.toFixed(2)}pp`}
+                      {" / "}
+                      {r.yieldImpulse.z == null ? "—" : r.yieldImpulse.z.toFixed(2)}
+                    </td>
+                    <td className="py-1.5 pr-3 tabular-nums font-medium">
+                      {r.index == null ? "—" : `${r.index > 0 ? "+" : ""}${r.index.toFixed(2)} (${r.legsUsed} leg${r.legsUsed === 1 ? "" : "s"})`}
+                    </td>
+                    <td className="py-1.5 tabular-nums text-muted-foreground">
+                      {r.basketVolPct == null ? "—" : `${r.basketVolPct.toFixed(1)}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Positive = tightening. US legs daily; others monthly-stepped (OECD). Basket vol is
+              context from stored bars, not part of the index.
+            </p>
+          </div>
+        )}
+
+        {/* CB commentary */}
+        <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Fed commentary tracker (LLM-scored, point-in-time)
+        </h4>
+        {!cbSummary || (cbSummary.scoredCount === 0 && cbSummary.pendingCount === 0) ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            No stored commentary yet — fills in from the weekly job once ingested.
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {cbSummary.bankNet != null
+                ? `Bank net ${cbSummary.bankNet > 0 ? "+" : ""}${cbSummary.bankNet} (hawk/dove, −2..+2) over ${cbSummary.windowDays ?? 45}d.`
+                : "Bank net — no scored documents yet."}{" "}
+              {cbSummary.bySpeaker
+                .slice(0, 5)
+                .map((s) => `${s.speaker} ${s.netScore == null ? "—" : `${s.netScore > 0 ? "+" : ""}${s.netScore}`} (n=${s.n})`)
+                .join(" · ")}
+            </p>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              {cbSummary.scoredCount} scored · {cbSummary.pendingCount} pending. Measurement only —
+              the LLM labels text; it never advises.
+            </p>
+          </>
         )}
       </section>
 

@@ -111,6 +111,36 @@ import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
 import { eventResultsDue } from "../src/lib/quant-macro/weekly-rhythm";
 import { featureDistance, rankAnalogues, forwardReturns, median, type AnalogueFeatures } from "../src/lib/quant-macro/analogues";
 import { compareCalendars } from "../src/lib/quant-macro/calendar-secondary";
+import {
+  percentileOfLatest,
+  buildDifferentialPercentiles,
+  type Pt,
+} from "../src/lib/quant-macro/spread-percentiles";
+import {
+  scenarioRows,
+  asymmetryVerdict,
+  asymmetrySentence,
+  parseMeetingHint,
+  monthsUntil,
+} from "../src/lib/quant-macro/meeting-asymmetry";
+import { buildRealYieldMonitor } from "../src/lib/quant-macro/real-yields-market";
+import {
+  classifyRelationship,
+  buildRelationshipRow,
+  RELATIONSHIPS,
+} from "../src/lib/quant-macro/relationship-monitor";
+import {
+  rollingChangeSeries,
+  buildImpulseLeg,
+  impulseIndex,
+} from "../src/lib/quant-macro/financial-conditions";
+import {
+  parseSpeakerFromTitle,
+  classifyKindFromUrl,
+  extractTextFromHtml,
+  clampScore,
+  clampConfidence,
+} from "../src/lib/quant-macro/cb-commentary";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = "") {
@@ -1044,6 +1074,137 @@ async function main() {
     a41.lambda === b41.lambda && a41.shrink === b41.shrink && a41.cvR2Train === b41.cvR2Train,
     JSON.stringify([a41.lambda, a41.shrink, a41.cvR2Train, b41.lambda, b41.shrink, b41.cvR2Train])
   );
+
+  // ── Tweet-derived macro models (07) ──────────────────────────────────────
+  // Percentile machinery
+  const rising: Pt[] = Array.from({ length: 300 }, (_, i) => ({
+    date: new Date(Date.now() - (300 - i) * 86400000).toISOString().slice(0, 10),
+    value: 1 + i * 0.01,
+  }));
+  const risingStat = percentileOfLatest(rising, { windowDays: 365, minObs: 100 });
+  check("percentile: rising series ranks 100th pct, z > 1.5", risingStat != null && risingStat.pct === 100 && risingStat.z > 1.5, JSON.stringify(risingStat));
+  check("percentile: minObs gate nulls short history", percentileOfLatest(rising.slice(0, 50), { windowDays: 365, minObs: 100 }) == null);
+  const fallingRecent: Pt[] = [
+    ...Array.from({ length: 200 }, (_, i) => ({ date: new Date(Date.now() - (250 - i) * 86400000).toISOString().slice(0, 10), value: 5 })),
+    ...Array.from({ length: 50 }, (_, i) => ({ date: new Date(Date.now() - (50 - i) * 86400000).toISOString().slice(0, 10), value: 1 })),
+  ];
+  const lowStat = percentileOfLatest(fallingRecent, { windowDays: 365, minObs: 100 });
+  check("percentile: recent lows rank low", lowStat != null && lowStat.pct <= 30 && lowStat.z < -1, JSON.stringify(lowStat));
+
+  // 40 months: 2023-01..2026-04 (years driven by floor(i/12))
+  const longMonthly = (start: number, step: number): Pt[] =>
+    Array.from({ length: 40 }, (_, i) => ({
+      date: new Date(Date.UTC(2023 + Math.floor(i / 12), i % 12, 1)).toISOString().slice(0, 10),
+      value: start + step * i,
+    }));
+  const diffRows = buildDifferentialPercentiles({
+    EUR: longMonthly(2.5, 0.01),
+    USD: longMonthly(4.0, -0.005),
+    JPY: longMonthly(1.0, 0.002),
+  });
+  const eurUsd = diffRows.find((r) => r.pair === "EURUSD");
+  check(
+    "diff percentiles: EURUSD latest diff = EUR − USD, n = 36",
+    eurUsd != null && eurUsd.diff != null && approx(eurUsd.diff, 2.5 + 0.01 * 39 - (4.0 - 0.005 * 39), 0.01) && eurUsd.n === 36,
+    JSON.stringify(eurUsd)
+  );
+  check(
+    "diff percentiles: diverging trend ranks high (EUR up, USD down)",
+    eurUsd != null && eurUsd.pct != null && eurUsd.pct >= 90 && eurUsd.z != null && eurUsd.z > 1,
+    JSON.stringify(eurUsd)
+  );
+  const shortRows = buildDifferentialPercentiles({ EUR: mkMonthly(2.5, 0.01, 10), USD: mkMonthly(4.0, 0.0, 10) });
+  const shortEurUsd = shortRows.find((r) => r.pair === "EURUSD");
+  check("diff percentiles: short history nulls honestly", shortEurUsd != null && shortEurUsd.diff == null && shortEurUsd.n == null);
+
+  // Meeting asymmetry — the Dec-16 BoE example: 18bp priced, 25bp step
+  const boe = scenarioRows(18, 25);
+  check(
+    "asymmetry: 18bp priced -> hike +7, hold -18, cut -43",
+    boe.find((s) => s.label === "hike")!.surpriseBp === 7 &&
+      boe.find((s) => s.label === "hold")!.surpriseBp === -18 &&
+      boe.find((s) => s.label === "cut")!.surpriseBp === -43,
+    JSON.stringify(boe)
+  );
+  check("asymmetry: 18bp priced -> dovish risk dominates", asymmetryVerdict(boe) === "dovish_risk_dominates");
+  check("asymmetry: sentence carries both surprises + skew", asymmetrySentence(boe, asymmetryVerdict(boe)).includes("+7bp") && asymmetrySentence(boe, asymmetryVerdict(boe)).includes("-18bp") && asymmetrySentence(boe, asymmetryVerdict(boe)).includes("dovish"));
+  check("asymmetry: 0bp priced -> hawkish risk dominates (hike = +25 surprise)", asymmetryVerdict(scenarioRows(0, 25)) === "hawkish_risk_dominates");
+  check("asymmetry: -10bp priced -> hawkish risk dominates", asymmetryVerdict(scenarioRows(-10, 25)) === "hawkish_risk_dominates");
+  check("asymmetry: 12.5bp priced (midpoint) -> balanced", asymmetryVerdict(scenarioRows(12.5, 25)) === "balanced");
+  const now = new Date();
+  check("meeting hint: past date nulls (staleness guard)", parseMeetingHint("2020-01-01", now) == null);
+  check("meeting hint: invalid nulls", parseMeetingHint("not-a-date", now) == null);
+  check("meeting hint: future date parses", parseMeetingHint(new Date(now.getTime() + 40 * 86400000).toISOString(), now) != null);
+  check("meeting hint: monthsUntil ~13 for +400d", Math.abs(monthsUntil(new Date(now.getTime() + 400 * 86400000), now) - 13.1) < 0.5);
+
+  // Real-yield monitor
+  const mkDaily = (start: number, step: number, n: number): Pt[] =>
+    Array.from({ length: n }, (_, i) => ({
+      date: new Date(Date.now() - (n - i) * 86400000).toISOString().slice(0, 10),
+      value: start + step * i,
+    }));
+  const rym = buildRealYieldMonitor({
+    real5: mkDaily(1.5, 0.001, 800),
+    real10: mkDaily(2.0, 0.001, 800),
+    be5: mkDaily(2.3, 0.0, 800),
+    be10: mkDaily(2.4, 0.0, 800),
+    ukReal10: 2.3,
+    ukAsof: "2026-12-28",
+  });
+  check(
+    "real yields: level + positive 20d change + GB-US diff -50bp",
+    rym.us.real10.level != null && approx(rym.us.real10.level, 2.0 + 0.001 * 799, 0.01) &&
+      rym.us.real10.chg20dBp != null && rym.us.real10.chg20dBp > 0 &&
+      rym.uk.gbUsReal10yDiffBp === -50,
+    JSON.stringify({ l: rym.us.real10.level, c: rym.us.real10.chg20dBp, d: rym.uk.gbUsReal10yDiffBp })
+  );
+  check("real yields: 10Y real percentile ranks high on rising series", rym.us.real10Percentile != null && rym.us.real10Percentile.pct >= 95);
+
+  // Relationship monitor
+  check("relationships: 7 defined with unique ids", RELATIONSHIPS.length === 7 && new Set(RELATIONSHIPS.map((r) => r.id)).size === 7);
+  check("relationships: every def has a driverFreq", RELATIONSHIPS.every((r) => ["daily", "monthly", "quarterly"].includes(r.driverFreq)));
+  check("relationship: stretched when legs oppose the map", classifyRelationship(2, 2, -1) === "stretched");
+  check("relationship: aligned when legs follow the map", classifyRelationship(2, -2, -1) === "aligned");
+  check("relationship: quiet inside |z| < 1", classifyRelationship(0.5, 2, -1) === "quiet");
+  check("relationship: insufficient on nulls", classifyRelationship(null, 2, -1) === "insufficient");
+  const upSeries = mkDaily(100, 0.1, 800);
+  const relRow = buildRelationshipRow(
+    { id: "t", name: "T", assetLabel: "a", driverLabel: "d", dir: -1, asset: { source: "fred", id: "A" }, driver: { source: "fred", id: "D" }, driverFreq: "daily", note: "n" },
+    upSeries,
+    upSeries
+  );
+  check(
+    "relationship row: divergence = zAsset − dir*zDriver on synthetic legs",
+    relRow.asset.z != null && relRow.driver.z != null && relRow.divergence != null && approx(relRow.divergence, relRow.asset.z - -1 * relRow.driver.z, 0.01) && relRow.state === "stretched",
+    JSON.stringify(relRow)
+  );
+
+  // Financial conditions
+  const flatThenHike = [...mkDaily(3.0, 0, 300), ...mkDaily(3.0, 0.004, 120)];
+  const chgSeries = rollingChangeSeries(flatThenHike, 91);
+  check("impulse: rolling 91d change picks up the hike", chgSeries.length > 10 && chgSeries[chgSeries.length - 1]!.value > 0.3, JSON.stringify(chgSeries.at(-1)));
+  const leg = buildImpulseLeg(flatThenHike, "daily");
+  check("impulse: hike leg has positive chg3m and high z", leg.chg3m != null && leg.chg3m > 0.3 && leg.z != null && leg.z > 1.2, JSON.stringify(leg));
+  const idxBoth = impulseIndex(leg, leg);
+  const idxOne = impulseIndex(leg, { chg3m: null, asof: null, z: null, frequency: "monthly" });
+  const idxNone = impulseIndex({ chg3m: null, asof: null, z: null, frequency: "daily" }, { chg3m: null, asof: null, z: null, frequency: "daily" });
+  check("impulse index: mean of legs, drops missing, null when empty", idxBoth.legsUsed === 2 && approx(idxBoth.index!, leg.z!, 0.01) && idxOne.legsUsed === 1 && approx(idxOne.index!, leg.z!, 0.01) && idxNone.index == null);
+
+  // CB commentary
+  check("commentary: speech speaker parsed before comma", parseSpeakerFromTitle("Bowman, Opening Remarks", "speech") === "Bowman");
+  check("commentary: statement has no speaker", parseSpeakerFromTitle("Federal Reserve issues FOMC statement", "statement") == null);
+  check(
+    "commentary: url classification",
+    classifyKindFromUrl("https://www.federalreserve.gov/newsevents/speech/bowman20261218a.htm") === "speech" &&
+      classifyKindFromUrl("https://www.federalreserve.gov/newsevents/pressreleases/monetary-policy-20261216-a.htm") === "statement" &&
+      classifyKindFromUrl("https://www.federalreserve.gov/newsevents/pressreleases/monetary-policy-fomcminutes.htm") === "minutes" &&
+      classifyKindFromUrl("https://www.federalreserve.gov/newsevents/pressreleases/enforcement-2026.htm") == null
+  );
+  const stripped = extractTextFromHtml("<html><style>.x{}</style><body><p>Inflation&nbsp;remains &amp;elevated.</p></body></html>");
+  check("commentary: html stripped, entities decoded", stripped === "Inflation remains &elevated.", JSON.stringify(stripped));
+  check("commentary: long html capped at 8000", extractTextFromHtml(`<p>${"x".repeat(20000)}</p>`).length === 8000);
+  check("commentary: score clamped to [-2,2]", clampScore(2.5) === 2 && clampScore(-3) === -2 && clampScore(1.2) === 1.2);
+  check("commentary: confidence clamped to [0,100]", clampConfidence(150) === 100 && clampConfidence(-5) === 0);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
