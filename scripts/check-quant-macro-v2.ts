@@ -100,6 +100,7 @@ import { surpriseSignOf, fitBuckets, walkForwardReaction, bucketKey, type Reacti
 import { wilsonInterval } from "../src/lib/quant-macro/reaction-scores";
 import { zonedTimeToUtc, nextScheduledReleases } from "../src/lib/quant-macro/release-times";
 import { buildImplicationsReport } from "../src/lib/quant-macro/implications-report";
+import { buildAlignment } from "../src/lib/quant-macro/alignment";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import {
   MIN_REGRESSION_N,
@@ -1252,6 +1253,18 @@ async function main() {
     { currency: "EUR", eventCode: "EUR_CPI", direction: "up", outcomeUp: null },
   ]);
   check("implications: groups scored directional calls only, hits counted", impl40.length === 1 && impl40[0].n === 3 && impl40[0].hits === 2 && impl40[0].hitRatePct === 66.7 && impl40[0].ciLoPct != null, JSON.stringify(impl40));
+
+  // 41. Alignment check: tick scoring, verdicts, weakest link (pure).
+  const alAll = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: 0.4, gapChg20dBp: 25, pairLean: "base" });
+  check("alignment: 3/3 ticks -> clear", alAll.score === 3 && alAll.verdict === "clear" && alAll.ticks.every((t) => t.ok === true), JSON.stringify(alAll));
+  const alTwo = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: 0.4, gapChg20dBp: -10, pairLean: "base" });
+  check("alignment: 2/3 -> reduced, weakest link names yields", alTwo.verdict === "reduced" && alTwo.weakestLink.startsWith("yields"), JSON.stringify(alTwo));
+  const alNone = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: null, gapChg20dBp: null, pairLean: null });
+  check("alignment: all evidence missing -> stand aside, ticks null not ok", alNone.verdict === "stand aside" && alNone.score === 0 && alNone.ticks.every((t) => t.ok === null));
+  const alMixed = buildAlignment({ pair: "GBPUSD", base: "GBP", quote: "USD", lean: "mixed", surpriseSpread: 0.9, gapChg20dBp: 40, pairLean: "base" });
+  check("alignment: no proposed direction -> stand aside regardless of ticks", alMixed.verdict === "stand aside" && alMixed.direction === "none");
+  const alQuote = buildAlignment({ pair: "USDJPY", base: "USD", quote: "JPY", lean: "quote", surpriseSpread: -0.3, gapChg20dBp: -15, pairLean: "quote" });
+  check("alignment: quote-lean sign flips all ticks consistently", alQuote.score === 3 && alQuote.verdict === "clear" && alQuote.direction === "long quote");
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

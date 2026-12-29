@@ -402,6 +402,16 @@ export function AdvisorPage() {
     trainN: number;
     holdout?: GeniusHoldout | null;
   } | null>(null);
+  const [alignment, setAlignment] = useState<Array<{
+    pair: string;
+    base: string;
+    quote: string;
+    direction: string;
+    ticks: Array<{ name: string; ok: boolean | null; detail: string }>;
+    score: number;
+    verdict: string;
+    weakestLink: string;
+  }> | null>(null);
   const [implications, setImplications] = useState<Array<{
     currency: string;
     eventCode: string;
@@ -748,6 +758,26 @@ export function AdvisorPage() {
         }
       } catch {
         setImplications(null);
+      }
+      try {
+        const alres = await fetch("/api/quant-macro/alignment", { cache: "no-store" });
+        if (alres.ok) {
+          const aljson = (await alres.json()) as {
+            rows: Array<{
+              pair: string;
+              base: string;
+              quote: string;
+              direction: string;
+              ticks: Array<{ name: string; ok: boolean | null; detail: string }>;
+              score: number;
+              verdict: string;
+              weakestLink: string;
+            }>;
+          };
+          setAlignment(aljson.rows);
+        }
+      } catch {
+        setAlignment(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -2110,6 +2140,57 @@ export function AdvisorPage() {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Alignment check: do data / yields / price agree? */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Alignment check</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          The relative-value lean proposed per pair, scored against three independent ticks:
+          surprise spread (data), 20-day change in the 2Y gap (yields), and direction-state lean
+          (price). 3/3 = clear, 2/3 = reduced, otherwise stand aside. Missing evidence never
+          counts as agreement, and the weakest link is named on every row.
+        </p>
+        {!alignment || alignment.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">Alignment check unavailable right now.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">Proposed</th>
+                  <th className="py-1 pr-3">Data</th>
+                  <th className="py-1 pr-3">Yields</th>
+                  <th className="py-1 pr-3">Price</th>
+                  <th className="py-1 pr-3">Verdict</th>
+                  <th className="py-1">Weakest link</th>
+                </tr>
+              </thead>
+              <tbody>
+                {alignment
+                  .filter((r) => r.direction !== "none")
+                  .slice(0, 28)
+                  .map((r) => (
+                    <tr key={r.pair} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
+                      <td className="py-1.5 pr-3">{r.direction}</td>
+                      {r.ticks.map((t) => (
+                        <td key={t.name} className="py-1.5 pr-3 tabular-nums">
+                          <span className={t.ok === true ? "text-[var(--green)]" : t.ok === false ? "text-[var(--red)]" : "text-muted-foreground"}>
+                            {t.ok === true ? "✓" : t.ok === false ? "✗" : "—"}
+                          </span>{" "}
+                          <span className="text-muted-foreground">{t.detail}</span>
+                        </td>
+                      ))}
+                      <td className="py-1.5 pr-3 font-medium capitalize">{r.verdict}</td>
+                      <td className="py-1.5 text-muted-foreground">{r.weakestLink}</td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
