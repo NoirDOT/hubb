@@ -95,7 +95,7 @@ import { splitYieldChange } from "../src/lib/quant-macro/term-premium";
 import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split";
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
-import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, parseGeniusCoefficients, trainTestSplit, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
+import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, parseGeniusCoefficients, trainTestSplit, tuneOnTrain, fitScaler, fitRidgeScaled, RIDGE_LAMBDA_GRID, PREDICTION_SHRINK_GRID, GENIUS_OBSERVATION_START, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import {
   MIN_REGRESSION_N,
@@ -1004,6 +1004,45 @@ async function main() {
     "holdout: no pre-2023 history -> nulls, counts kept",
     short40.trainN === 0 && short40.testN === 12 && short40.oosR2vsZero === null && short40.maeModelBp === null,
     JSON.stringify(short40)
+  );
+
+  // 41. Scaling and tuning: train-only numbers, picked from a fixed grid.
+  const scaler41 = fitScaler([[0, 10], [2, 30], [4, 50]]);
+  check(
+    "tuning: scaler centres and scales each feature",
+    scaler41.mean[0] === 2 && scaler41.mean[1] === 30 && approx(scaler41.sd[0], Math.sqrt(8 / 3), 1e-9),
+    JSON.stringify(scaler41)
+  );
+  const raw41 = fitRidgeScaled(pre40, 1e-6);
+  check(
+    "tuning: scaled fit keeps raw-unit predictions",
+    approx(ridgePredict(raw41.beta, pre40[0].x), pre40[0].yNextChgBp, 1e-4),
+    JSON.stringify(raw41.beta)
+  );
+  // 156 train months (2010-01 to 2022-12) is long enough to tune.
+  const long41 = mkHoldRows(2010, 156, (x) => 2 * x + ((x * 7) % 3));
+  const tuned41 = tuneOnTrain(long41);
+  check(
+    "tuning: picks a penalty from the grid and a shrink factor from the grid",
+    (RIDGE_LAMBDA_GRID as readonly number[]).includes(tuned41.lambda) &&
+      (PREDICTION_SHRINK_GRID as readonly number[]).includes(tuned41.shrink) &&
+      tuned41.cvR2 != null,
+    JSON.stringify({ lambda: tuned41.lambda, shrink: tuned41.shrink, cv: tuned41.cvR2 })
+  );
+  const pinned41 = tuneOnTrain(long41, { lambda: 7 });
+  check(
+    "tuning: a pinned penalty is left alone and the forecast is not shrunk",
+    pinned41.lambda === 7 && pinned41.shrink === 1 && pinned41.cvR2 === null,
+    JSON.stringify({ lambda: pinned41.lambda, shrink: pinned41.shrink, cv: pinned41.cvR2 })
+  );
+  check("tuning: genius history starts in 1990", GENIUS_OBSERVATION_START === "1990-01-01");
+  // The test window must not change the picked weights.
+  const a41 = trainTestSplit([...long41, ...post40]);
+  const b41 = trainTestSplit([...long41, ...mkHoldRows(2023, 12, (x) => -5 * x)]);
+  check(
+    "tuning: only train months set lambda, shrink and weights",
+    a41.lambda === b41.lambda && a41.shrink === b41.shrink && a41.cvR2Train === b41.cvR2Train,
+    JSON.stringify([a41.lambda, a41.shrink, a41.cvR2Train, b41.lambda, b41.shrink, b41.cvR2Train])
   );
 
   if (failures > 0) {

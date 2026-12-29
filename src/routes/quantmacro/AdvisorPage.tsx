@@ -147,6 +147,9 @@ interface GeniusHoldout {
   maeZeroBp: number | null;
   signHitPct: number | null;
   signN: number;
+  lambda?: number;
+  shrink?: number;
+  cvR2Train?: number | null;
 }
 
 interface UsdFactorRow {
@@ -1605,6 +1608,14 @@ export function AdvisorPage() {
                 {genius.holdout.maeModelBp ?? "—"}bp against {genius.holdout.maeZeroBp ?? "—"}bp for
                 the no-change guess, and the move direction was right in{" "}
                 {genius.holdout.signHitPct ?? "—"}% of {genius.holdout.signN} months.
+              </p>
+            ) : null}
+            {genius.holdout && genius.holdout.testN > 0 && genius.holdout.lambda != null ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                A cross-check on the train months only picked the penalty
+                (lambda {genius.holdout.lambda}) and a forecast scale of{" "}
+                {genius.holdout.shrink ?? 1}. Its R² on those train months was{" "}
+                {genius.holdout.cvR2Train ?? "—"}.
               </p>
             ) : (
               <p className="mt-2 text-sm text-muted-foreground">

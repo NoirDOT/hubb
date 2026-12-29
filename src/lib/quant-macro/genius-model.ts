@@ -117,20 +117,122 @@ export function ridgePredict(beta: number[], x: number[]): number {
   return beta.reduce((s, b, i) => s + b * (i === 0 ? 1 : x[i - 1]), 0);
 }
 
+// ─── Scaling, tuning and shrinkage ──────────────────────────────────────────
+//
+// The six features live on very different scales (term premium ~2, 3m2y gap
+// ~150bp, CPI ~3%). A single ridge penalty on raw units therefore hits some
+// features hard and others not at all. We centre and scale by the TRAIN
+// window only, so no test month touches the numbers.
+
+export interface FeatureScaler {
+  mean: number[];
+  sd: number[];
+}
+
+export function fitScaler(X: number[][]): FeatureScaler {
+  const d = X[0]?.length ?? 0;
+  const mean = new Array(d).fill(0);
+  const sd = new Array(d).fill(0);
+  for (const r of X) for (let j = 0; j < d; j++) mean[j] += r[j] / X.length;
+  for (const r of X) for (let j = 0; j < d; j++) sd[j] += (r[j] - mean[j]) ** 2 / X.length;
+  return { mean, sd: sd.map((v) => Math.sqrt(v) || 1) };
+}
+
+export function applyScaler(x: number[], s: FeatureScaler): number[] {
+  return x.map((v, j) => (v - s.mean[j]) / s.sd[j]);
+}
+
+/** Turn a scaled fit back into raw-unit coefficients, so callers keep raw x. */
+export function unscaleBeta(beta: number[], s: FeatureScaler): number[] {
+  const out = [beta[0] - beta.slice(1).reduce((acc, b, j) => acc + (b * s.mean[j]) / s.sd[j], 0)];
+  for (let j = 0; j < s.mean.length; j++) out.push((beta[j + 1] ?? 0) / s.sd[j]);
+  return out.map((v) => Math.round(v * 1e8) / 1e8);
+}
+
+/** Fit ridge on scaled features and return raw-unit coefficients. */
+export function fitRidgeScaled(rows: MonthlyRow[], lambda: number): { beta: number[]; scaler: FeatureScaler } {
+  const scaler = fitScaler(rows.map((r) => r.x));
+  const Xs = rows.map((r) => applyScaler(r.x, scaler));
+  const beta = unscaleBeta(ridgeFit(Xs, rows.map((r) => r.yNextChgBp), lambda), scaler);
+  return { beta, scaler };
+}
+
+/** Penalties and shrink factors tried when the caller does not fix them. */
+export const RIDGE_LAMBDA_GRID = [1, 10, 100, 1000] as const;
+export const PREDICTION_SHRINK_GRID = [1, 0.5, 0.25] as const;
+/** Months of train data needed before tuning is allowed. */
+export const TUNE_MIN_TRAIN = 120;
+
+export interface TunedFit {
+  beta: number[];
+  scaler: FeatureScaler;
+  lambda: number;
+  shrink: number;
+  /** Expanding-window CV R² inside the train window only; null when too short. */
+  cvR2: number | null;
+}
+
+/**
+ * Pick lambda and shrink on the TRAIN months only, with an expanding-window
+ * cross-validation. The test window never takes part, so the choice cannot
+ * leak into the score. Short histories keep the defaults.
+ */
+export function tuneOnTrain(
+  train: MonthlyRow[],
+  opts?: { lambda?: number; shrink?: number; minTrain?: number }
+): TunedFit {
+  const minTrain = opts?.minTrain ?? TUNE_MIN_TRAIN;
+  const fixedLambda = opts?.lambda;
+  const fixedShrink = opts?.shrink;
+  const fallback = (): TunedFit => {
+    const lambda = fixedLambda ?? 100;
+    // A caller that pins lambda gets an unshrunk fit, as it asked for.
+    const shrink = fixedShrink ?? (fixedLambda != null ? 1 : 0.5);
+    return { ...fitRidgeScaled(train, lambda), lambda, shrink, cvR2: null };
+  };
+  // A caller who fixes lambda also fixes shrink: no tuning, no grid search.
+  if (fixedLambda != null) return fallback();
+  if (train.length < minTrain) return fallback();
+  let best: { lambda: number; shrink: number; r2: number } | null = null;
+  for (const lambda of RIDGE_LAMBDA_GRID) {
+    for (const shrink of fixedShrink != null ? [fixedShrink] : PREDICTION_SHRINK_GRID) {
+      let sse = 0;
+      let sst = 0;
+      for (let t = minTrain; t < train.length; t++) {
+        const tr = train.slice(0, t);
+        const { beta } = fitRidgeScaled(tr, lambda);
+        const p = ridgePredict(beta, train[t].x) * shrink;
+        sse += (train[t].yNextChgBp - p) ** 2;
+        sst += train[t].yNextChgBp ** 2;
+      }
+      const r2 = sst > 0 ? 1 - sse / sst : -Infinity;
+      if (!best || r2 > best.r2) best = { lambda, shrink, r2 };
+    }
+  }
+  if (!best) return fallback();
+  return {
+    ...fitRidgeScaled(train, best.lambda),
+    lambda: best.lambda,
+    shrink: best.shrink,
+    cvR2: Math.round(best.r2 * 1000) / 1000,
+  };
+}
+
 export interface WalkForwardResult {
   oosR2vsZero: number | null;
   oosN: number;
 }
 
 /** Expanding-window walk-forward; R² against predicting zero change. */
-export function walkForward(rows: MonthlyRow[], minTrain = 60, lambda = 10): WalkForwardResult {
+export function walkForward(rows: MonthlyRow[], minTrain = 60, lambda = 100): WalkForwardResult {
   if (rows.length <= minTrain) return { oosR2vsZero: null, oosN: 0 };
   let sse = 0;
   let sst = 0;
   let n = 0;
   for (let t = minTrain; t < rows.length; t++) {
     const train = rows.slice(0, t);
-    const beta = ridgeFit(train.map((r) => r.x), train.map((r) => r.yNextChgBp), lambda);
+    // Scale on each train window only, so the OOS read stays honest.
+    const { beta } = fitRidgeScaled(train, lambda);
     const pred = ridgePredict(beta, rows[t].x);
     sse += (rows[t].yNextChgBp - pred) ** 2;
     sst += rows[t].yNextChgBp ** 2;
@@ -155,6 +257,10 @@ export interface HoldoutResult {
   /** Share of test months where the predicted sign was right (%). */
   signHitPct: number | null;
   signN: number;
+  /** Ridge penalty and shrink factor, both chosen on train months only. */
+  lambda: number;
+  shrink: number;
+  cvR2Train: number | null;
 }
 
 /**
@@ -164,10 +270,13 @@ export interface HoldoutResult {
  */
 export function trainTestSplit(
   rows: MonthlyRow[],
-  opts?: { trainEnd?: string; lambda?: number; minTrain?: number }
+  opts?: { trainEnd?: string; lambda?: number; shrink?: number; minTrain?: number; tuneMinTrain?: number }
 ): HoldoutResult {
   const trainEnd = opts?.trainEnd ?? HOLDOUT_TRAIN_END;
-  const lambda = opts?.lambda ?? 10;
+  // An explicit lambda turns tuning off (the checks use this).
+  const tuning = opts?.lambda == null ? { lambda: undefined, shrink: opts?.shrink } : null;
+  const lambda = opts?.lambda ?? 100;
+  const shrink = opts?.shrink ?? 0.5;
   const minTrain = opts?.minTrain ?? 24;
   const train = rows.filter((r) => r.month <= trainEnd);
   const test = rows.filter((r) => r.month > trainEnd);
@@ -182,9 +291,15 @@ export function trainTestSplit(
     maeZeroBp: null,
     signHitPct: null,
     signN: 0,
+    lambda,
+    shrink,
+    cvR2Train: null,
   };
   if (train.length < minTrain || test.length === 0) return base;
-  const beta = ridgeFit(train.map((r) => r.x), train.map((r) => r.yNextChgBp), lambda);
+  const tuned = tuning
+    ? tuneOnTrain(train, { lambda: tuning.lambda, shrink: tuning.shrink, minTrain: opts?.tuneMinTrain })
+    : { beta: fitRidgeScaled(train, lambda).beta, lambda, shrink: opts?.shrink ?? 1, cvR2: null };
+  const beta = tuned.beta;
   let sse = 0;
   let sst = 0;
   let aeModel = 0;
@@ -192,7 +307,7 @@ export function trainTestSplit(
   let hits = 0;
   let signN = 0;
   for (const r of test) {
-    const pred = ridgePredict(beta, r.x);
+    const pred = ridgePredict(beta, r.x) * tuned.shrink;
     const err = r.yNextChgBp - pred;
     sse += err * err;
     sst += r.yNextChgBp * r.yNextChgBp;
@@ -206,6 +321,9 @@ export function trainTestSplit(
   const r2 = sst > 0 ? 1 - sse / sst : null;
   return {
     ...base,
+    lambda: tuned.lambda,
+    shrink: tuned.shrink,
+    cvR2Train: tuned.cvR2,
     oosR2vsZero: r2 != null ? Math.round(r2 * 1000) / 1000 : null,
     maeModelBp: Math.round((aeModel / test.length) * 100) / 100,
     maeZeroBp: Math.round((aeZero / test.length) * 100) / 100,
@@ -297,14 +415,18 @@ export async function getLatestGeniusSnapshot(): Promise<(GeniusModelRead & { tr
 }
 
 /** Fetch the free FRED inputs and build the monthly rows once. */
+export const GENIUS_OBSERVATION_START = "1990-01-01";
+
 async function loadGeniusRows(): Promise<MonthlyRow[]> {
+  // Long history: the train window needs many rate cycles, not just 2019-on.
+  const opts = { observationStart: GENIUS_OBSERVATION_START };
   const [tp, y10, dgs2, dgs3mo, cpi, oil] = await Promise.all([
-    fetchFredSeries("THREEFYTP10").catch(() => []),
-    fetchFredSeries("DGS10").catch(() => []),
-    fetchFredSeries("DGS2").catch(() => []),
-    fetchFredSeries("DGS3MO").catch(() => []),
-    fetchFredSeries("CPIAUCSL").catch(() => []),
-    fetchFredSeries("DCOILWTICO").catch(() => []),
+    fetchFredSeries("THREEFYTP10", opts).catch(() => []),
+    fetchFredSeries("DGS10", opts).catch(() => []),
+    fetchFredSeries("DGS2", opts).catch(() => []),
+    fetchFredSeries("DGS3MO", opts).catch(() => []),
+    fetchFredSeries("CPIAUCSL", opts).catch(() => []),
+    fetchFredSeries("DCOILWTICO", opts).catch(() => []),
   ]);
   const gapByMonth = monthlyLast(dgs2);
   const shortByMonth = monthlyLast(dgs3mo);
@@ -340,17 +462,19 @@ export async function getGeniusModel(): Promise<GeniusModelRead> {
     coefficients: [],
   };
   if (rows.length < 24) return empty;
-  const beta = ridgeFit(rows.map((r) => r.x), rows.map((r) => r.yNextChgBp), 10);
+  // Same tuning as the score, so the live forecast uses picked weights only.
+  const tuned = tuneOnTrain(rows);
+  const beta = tuned.beta;
   const last = rows[rows.length - 1];
   const contribs = GENIUS_FEATURES.map((f, i) => ({
     feature: f,
     value: Math.round(last.x[i] * 100) / 100,
-    contributionBp: Math.round(beta[i + 1] * last.x[i] * 100) / 100,
+    contributionBp: Math.round(beta[i + 1] * last.x[i] * tuned.shrink * 100) / 100,
   })).sort((a, b) => Math.abs(b.contributionBp) - Math.abs(a.contributionBp));
   return {
     ...empty,
     asofMonth: last.month,
-    predictedNextMonthChgBp: Math.round(ridgePredict(beta, last.x) * 100) / 100,
+    predictedNextMonthChgBp: Math.round(ridgePredict(beta, last.x) * tuned.shrink * 100) / 100,
     contributions: contribs,
     coefficients: beta,
   };
