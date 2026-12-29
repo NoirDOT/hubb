@@ -183,6 +183,34 @@ current macro chain — which the explainer's conflict reporting approximates
 but does not yet state in one line. Sources cited by the guide (Treasury par
 yields, Fed, ECB, BLS, CFTC, FRED DGS2) are all already HUBB primary sources.
 
+## 16. New X bookmarks checked (29 Dec 2026 dump)
+
+Checked the user's latest bookmark-page dump (13 posts, 27–29 Dec). Mostly
+already-known material (Globalflows primer #13, HERMES/De-Americanisation
+arXiv links — PDFs now in Downloads, Nyx tiny-LLM open-source update,
+free-books Notion list). Three items are new:
+
+- **@CognitoMacro, "My approach to FX in 2027"** — six-step loop: identify
+  the macro regime → assess relative economic momentum → understand central
+  bank reaction functions → analyse what's priced in → identify divergences
+  → establish the main driver; repeat until the thesis changes. This is
+  exactly the Advisor's current architecture (regime suite → surprise
+  momentum → reaction functions via paths/asymmetry → driver attribution),
+  so no new build — it validates the existing order.
+- **@Vincent42_biu on LeJEPA-WM** — Brown/Chicago "world model" claim:
+  Sharpe 8.55 backtested on US stocks 2015–2024. Treat as unverified hype
+  until methodology/data are inspectable; not buildable on free data here
+  and not used.
+- **@JonatanRandin** — EURUSD possibly approaching a long-term cyclical
+  bottom (major lows 2–3 years apart since 2017). A chart-cycle opinion,
+  recorded as sentiment colour only; HUBB's EURUSD view comes from
+  differentials/paths, not cycle counting.
+
+Everything else in the dump (ICAN study posts, AI-agents roadmap zip,
+hedge-fund career roadmap, sector-rotation tracker promo, free-university
+aggregator, systematic-strategy marketing) has no HUBB model content and
+was not filed further.
+
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
 Actual text — *"Sunday macro preparation: reassess central bank expectations ·
