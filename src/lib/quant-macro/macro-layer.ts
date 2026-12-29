@@ -36,6 +36,7 @@ import { syncFredProxyEvents } from "./fred-proxy-backfill";
 import { getGeniusModel, saveGeniusSnapshot } from "./genius-model";
 import { fetchSecondaryCalendar, compareCalendars } from "./calendar-secondary";
 import { backfillDirectionStates } from "./direction-state-backfill";
+import { ingestFedCommentary, scorePendingComments } from "./cb-commentary";
 
 export type MacroLayerJob = "30m" | "15m" | "daily" | "weekly";
 
@@ -303,5 +304,16 @@ export async function runMacroLayerJob(
   // weekly
   const regime = await computeRegimeV2();
   const saved = await saveRegimeV2(regime);
-  return { job, regime, saved };
+  // Commentary tracker: ingest new Fed documents from the official RSS feeds
+  // and score a few pending rows. Both are best-effort — the weekly snapshot
+  // must never fail because a feed or the LLM was down.
+  let commentary: { ingested: number; scored: number } | "skipped" = "skipped";
+  try {
+    const ing = await ingestFedCommentary();
+    const sc = await scorePendingComments(3);
+    commentary = { ingested: ing.inserted, scored: sc.scored };
+  } catch {
+    commentary = "skipped";
+  }
+  return { job, regime, saved, commentary };
 }

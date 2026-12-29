@@ -749,6 +749,37 @@ model QmGeniusModelSnapshot {
   @@map("qm_genius_snapshots")
 }
 
+// Central-bank commentary tracker v0 (Federal Reserve first). Point-in-time:
+// each row stores the fetched document text plus its hawk/dove score with the
+// scoring model and time. Ingested from the official Fed RSS feeds by the
+// weekly macro-layer job; scored through the LLM router (measurement only —
+// the LLM never trades, it labels text).
+model QmCbComment {
+  id          String    @id @default(cuid())
+  bank        String    @default("FED")
+  // statement | minutes | speech | testimony
+  kind        String
+  title       String
+  url         String    @unique
+  speaker     String?
+  publishedAt DateTime
+  fetchedAt   DateTime  @default(now())
+  text        String
+  // -2 (dovish) .. +2 (hawkish), LLM-labelled with a quoted-evidence rule
+  score       Float?
+  // 0..100 model self-reported confidence
+  confidence  Float?
+  scoredAt    DateTime?
+  model       String?
+  // pending | scored | unscoreable
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now())
+
+  @@index([bank, publishedAt])
+  @@index([status])
+  @@map("qm_cb_comments")
+}
+
 // Regime v2 weekly snapshot: policy stance + trends + forward-filtered HMM
 // bear probability. Written by the weekly macro-layer job. The gate and the
 // advisor use it while the row is fresh (14 days).
