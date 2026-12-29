@@ -469,7 +469,6 @@ export function AdvisorPage() {
     yieldImpulse: { chg3m: number | null; z: number | null; frequency: string };
     index: number | null;
     legsUsed: number;
-    basketVolPct: number | null;
     note: string;
   }> | null>(null);
   const [cbSummary, setCbSummary] = useState<{
@@ -1390,9 +1389,8 @@ export function AdvisorPage() {
       <section className="rounded-lg border p-4">
         <h3 className="text-sm font-semibold">Macro models (tweet-derived)</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Six models distilled from the harvested macro-tweet ideas, each measured on free data
-          with its honesty label. Percentile position beats levels; scenario surprises beat vibes;
-          the relationship monitor measures deviation from the handwritten implications map.
+          Six models from the harvested macro-tweet ideas, each measured on free data with its
+          honesty label. The relationship monitor measures deviation from the handwritten map.
         </p>
 
         {/* Meeting asymmetry */}
@@ -1439,11 +1437,11 @@ export function AdvisorPage() {
           Yield &amp; differential percentiles
         </h4>
         <p className="mt-1 text-xs text-muted-foreground">
-          {spreadPcts?.us.y2
+          {spreadPcts?.us?.y2
             ? `US 2Y ${spreadPcts.us.y2.pct.toFixed(0)}th pct of 1Y (z ${spreadPcts.us.y2.z > 0 ? "+" : ""}${spreadPcts.us.y2.z}, n ${spreadPcts.us.y2.n})`
             : "US 2Y percentile —"}
           {" · "}
-          {spreadPcts?.us.y10
+          {spreadPcts?.us?.y10
             ? `US 10Y ${spreadPcts.us.y10.pct.toFixed(0)}th pct of 1Y (z ${spreadPcts.us.y10.z > 0 ? "+" : ""}${spreadPcts.us.y10.z})`
             : "US 10Y percentile —"}
           . Pair differentials below are 10Y on OECD monthly legs (no free non-US 2Y).
@@ -1488,13 +1486,13 @@ export function AdvisorPage() {
 
         {/* Market real yields */}
         <p className="mt-3 text-xs text-muted-foreground">
-          {realYields?.us.real10.level != null
-            ? `US 10Y real ${realYields.us.real10.level.toFixed(2)}% (${realYields.us.real10.chg20dBp == null ? "—" : `${realYields.us.real10.chg20dBp > 0 ? "+" : ""}${realYields.us.real10.chg20dBp}bp 20d`}) · 10Y breakeven ${realYields.us.breakeven10.level?.toFixed(2) ?? "—"}%`
+          {realYields?.us?.real10?.level != null
+            ? `US 10Y real ${realYields.us.real10.level.toFixed(2)}% (${realYields.us.real10.chg20dBp == null ? "—" : `${realYields.us.real10.chg20dBp > 0 ? "+" : ""}${realYields.us.real10.chg20dBp}bp 20d`}) · 10Y breakeven ${realYields.us.breakeven10?.level?.toFixed(2) ?? "—"}%`
             : "US real yields —"}
-          {realYields?.us.real10Percentile
+          {realYields?.us?.real10Percentile
             ? ` · real 10Y at ${realYields.us.real10Percentile.pct.toFixed(0)}th pct of 3Y`
             : ""}
-          {realYields?.uk.gbUsReal10yDiffBp != null
+          {realYields?.uk?.gbUsReal10yDiffBp != null
             ? ` · GBP−US 10Y real ${realYields.uk.gbUsReal10yDiffBp > 0 ? "+" : ""}${realYields.uk.gbUsReal10yDiffBp}bp`
             : ""}
           . Market-implied for USD/GBP only; others use the ex-post proxy in relative value.
@@ -1565,8 +1563,7 @@ export function AdvisorPage() {
                   <th className="py-1 pr-3">Ccy</th>
                   <th className="py-1 pr-3">Policy 3m chg / z</th>
                   <th className="py-1 pr-3">10Y 3m chg / z</th>
-                  <th className="py-1 pr-3">Impulse index</th>
-                  <th className="py-1">Basket vol</th>
+                  <th className="py-1">Impulse index</th>
                 </tr>
               </thead>
               <tbody>
@@ -1583,19 +1580,15 @@ export function AdvisorPage() {
                       {" / "}
                       {r.yieldImpulse.z == null ? "—" : r.yieldImpulse.z.toFixed(2)}
                     </td>
-                    <td className="py-1.5 pr-3 tabular-nums font-medium">
+                    <td className="py-1.5 tabular-nums font-medium">
                       {r.index == null ? "—" : `${r.index > 0 ? "+" : ""}${r.index.toFixed(2)} (${r.legsUsed} leg${r.legsUsed === 1 ? "" : "s"})`}
-                    </td>
-                    <td className="py-1.5 tabular-nums text-muted-foreground">
-                      {r.basketVolPct == null ? "—" : `${r.basketVolPct.toFixed(1)}%`}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <p className="mt-1 text-[10px] text-muted-foreground">
-              Positive = tightening. US legs daily; others monthly-stepped (OECD). Basket vol is
-              context from stored bars, not part of the index.
+              Positive = tightening. US legs daily; others monthly-stepped (OECD 10Y).
             </p>
           </div>
         )}

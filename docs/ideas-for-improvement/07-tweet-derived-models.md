@@ -16,7 +16,7 @@ and the LLM only labels text (commentary tracker) — it never advises.
 | 2 | **Meeting surprise asymmetry** — hike/hold/cut scenario surprises from what is priced ("18bp priced → hike is +7, hold is −18") | `src/lib/quant-macro/meeting-asymmetry.ts`, route `/api/quant-macro/meeting-asymmetry` | USD: front SOFR contract vs DFF (through front window, ~3m — meeting-agnostic, labelled). GBP: official BoE OIS spot at the meeting tenor, **only when a meeting hint is filled**. ECB/BoJ/RBA/BoC/RBNZ/SNB: honest "not priced on free data" rows. Meeting dates are NOT hard-coded — see policy below. |
 | 3 | **Market real yields** — US TIPS real curve + breakevens + 20d/60d changes + 3Y percentile of the 10Y real, paired with the BoE UK real curve and the GBP−US real differential | `src/lib/quant-macro/real-yields-market.ts`, route `/api/quant-macro/real-yields` | Market-implied for USD and GBP only. EUR/JPY/others keep the ex-post (policy − CPI) proxy in relative value — labelled there, never mixed here. |
 | 4 | **Relationship monitor** — the "2027 relationships" list made measurable: gold vs US real 10Y, USDJPY vs US−JP 10Y spread, EURUSD vs OAT−Bund, USDCAD vs WTI, S&P vs HY OAS, GBPUSD vs gilts, AUDUSD vs China GDP | `src/lib/quant-macro/relationship-monitor.ts`, route `/api/quant-macro/relationship-monitor` | Each leg z-scored on its OWN history (daily/monthly/quarterly gates — never cross-aligned). The *direction* stays handwritten (the implications map is the moat); the module only measures deviation: `stretched / aligned / quiet / insufficient`. |
-| 5 | **Financial-conditions impulse** — per-currency index: z of 3m policy-rate change + z of 3m 10Y-yield change; basket FX vol from stored bars as context | `src/lib/quant-macro/financial-conditions.ts`, route `/api/quant-macro/financial-conditions` | US legs daily; other currencies monthly-stepped (OECD 10Y + FRED policy series). Basket vol is shown but NOT in the index (no stored vol history to z against yet). |
+| 5 | **Financial-conditions impulse** — per-currency index: z of 3m policy-rate change + z of 3m 10Y-yield change | `src/lib/quant-macro/financial-conditions.ts`, route `/api/quant-macro/financial-conditions` | US legs daily; other currencies monthly-stepped (OECD 10Y + FRED policy series). Volatility stays out of the index: it would need a stored history to be z-scored against. |
 | 6 | **Fed commentary tracker v0** — official RSS ingest (press_all + speeches feeds), article text stored point-in-time, LLM hawk/dove score −2..+2 with evidence quote | `src/lib/quant-macro/cb-commentary.ts`, Prisma model `QmCbComment`, route `/api/quant-macro/cb-commentary`, wired into the **weekly** macro-layer job (3 scorings/run) | LLM is measurement only — it labels documents and can never advise. No key / feed down → rows stay `pending`, nothing faked. ECB/BoE/BoJ have no equivalent clean machine-readable speech feeds yet (calendars only). |
 
 All six feed one "Macro models (tweet-derived)" section on the Advisor page,
@@ -70,8 +70,8 @@ front-contract pricing is shown (it is meeting-agnostic by construction).
 2. Once ~30 scored Fed documents exist: measure score-shifts vs subsequent
    2Y yield moves — the tracker's payoff is a measured implication, not a
    dashboard number.
-3. Store the financial-conditions index history (weekly row) so the basket-vol
-   leg can be z-scored and folded into the index.
+3. Store the financial-conditions index history (weekly row) before adding a
+   third leg to the index.
 4. Fold percentile position into the advisor's claim-strength rules (a
    differential claim should cite its percentile, the way surprise claims
    cite their n).

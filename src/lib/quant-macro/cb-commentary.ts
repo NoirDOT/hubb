@@ -70,7 +70,6 @@ export function extractTextFromHtml(html: string, maxChars = 8000): string {
 export interface CommentaryScore {
   score: number; // -2 .. +2
   confidence: number; // 0..100
-  evidence: string;
 }
 
 export function clampScore(x: unknown): number {
@@ -96,17 +95,15 @@ export async function scoreCommentaryText(
     `Score: -2 = clearly dovish (easing bias, growth/inflation downside concern), -1 = leaning dovish, ` +
     `0 = neutral/balanced, +1 = leaning hawkish, +2 = clearly hawkish (tightening bias, inflation concern).\n\n` +
     `Title: ${title}\n\nDocument:\n${text.slice(0, 6000)}\n\n` +
-    `Reply with ONLY a JSON object: {"score": <number -2..2>, "confidence": <number 0..100>, ` +
-    `"evidence": "<one short quote from the document that most drives the score>"}`;
+    `Reply with ONLY a JSON object: {"score": <number -2..2>, "confidence": <number 0..100>}`;
   const content = await callLLMPrompt(prompt, { pool: "extraction", temperature: 0 });
   const m = /\{[\s\S]*\}/.exec(content);
   if (!m) throw new Error("no JSON in LLM reply");
-  const parsed = JSON.parse(m[0]) as { score?: unknown; confidence?: unknown; evidence?: unknown };
+  const parsed = JSON.parse(m[0]) as { score?: unknown; confidence?: unknown };
   if (typeof parsed.score !== "number") throw new Error("score missing");
   return {
     score: clampScore(parsed.score),
     confidence: clampConfidence(parsed.confidence),
-    evidence: typeof parsed.evidence === "string" ? parsed.evidence.slice(0, 300) : "",
     model: "llm-router:extraction",
   };
 }
@@ -186,7 +183,7 @@ export async function ingestFedCommentary(maxItems = 20): Promise<IngestResult> 
   return result;
 }
 
-/** Score up to `limit` pending rows. LLM failures mark rows unscoreable only on hard parse errors. */
+/** Score up to `limit` pending rows. A failed scoring leaves the row pending for the next run. */
 export async function scorePendingComments(limit = 3): Promise<{ scored: number; failed: number }> {
   let scored = 0;
   let failed = 0;

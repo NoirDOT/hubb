@@ -7,9 +7,6 @@
 //   yield impulse   = z of the 3-month 10Y-yield change (US daily DGS10;
 //                     others OECD monthly 10Y — labelled, lower frequency)
 //   index           = mean of the available z-legs; positive = tightening
-//   vol context     = mean annualised 60d realised vol across the currency's
-//                     G8 crosses, from stored daily bars — reported, NOT in
-//                     the index (no stored history to z against yet)
 //
 // Honesty: US uses daily series, every other currency leans on the OECD
 // monthly 10Y — the index is monthly-stepped for them. VIX/HY legs exist for
@@ -17,8 +14,6 @@
 
 import { CURRENCIES, FRED_SERIES, MAJOR_PAIRS } from "./constants";
 import { fetchFredSeries } from "./fred";
-import { getPriceBars } from "./price-bars";
-import { FX_PAIRS } from "./fx-universe";
 import { type Pt } from "./spread-percentiles";
 
 export interface ImpulseLeg {
@@ -37,7 +32,6 @@ export interface FciCurrencyRow {
   /** Mean z of the available legs; positive = tighter conditions. */
   index: number | null;
   legsUsed: number;
-  basketVolPct: number | null;
   note: string;
 }
 
@@ -73,12 +67,9 @@ export function buildImpulseLeg(
   minObs = 24
 ): ImpulseLeg {
   const chg = rollingChangeSeries(history, 91);
-  if (chg.length < Math.min(minObs, 3)) {
-    return { chg3m: null, asof: null, z: null, frequency };
-  }
   const cutoff = Date.now() - windowDays * 86400000;
   const window = chg.filter((p) => Date.parse(p.date + "T00:00:00Z") >= cutoff);
-  if (window.length < Math.min(minObs, 3)) {
+  if (window.length < minObs) {
     return { chg3m: null, asof: null, z: null, frequency };
   }
   const vals = window.map((p) => p.value);
@@ -100,35 +91,7 @@ export function impulseIndex(policy: ImpulseLeg, yieldLeg: ImpulseLeg): { index:
   return { index: Math.round((zs.reduce((s, z) => s + z, 0) / zs.length) * 100) / 100, legsUsed: zs.length };
 }
 
-async function basketVolPct(ccy: string): Promise<number | null> {
-  const crosses = FX_PAIRS.filter((p) => p.base === ccy || p.quote === ccy);
-  if (!crosses.length) return null;
-  const from = new Date(Date.now() - 120 * 86400000);
-  const vols: number[] = [];
-  await Promise.all(
-    crosses.slice(0, 7).map(async (p) => {
-      try {
-        const bars = await getPriceBars(p.symbol, "1d", from, new Date(), 90);
-        const closes = [...bars].sort((a, b) => a.tsUtc - b.tsUtc).map((b) => b.close);
-        if (closes.length < 20) return;
-        const rets: number[] = [];
-        for (let i = 1; i < closes.length; i++) {
-          if (closes[i - 1] > 0) rets.push((closes[i]! / closes[i - 1]! - 1) * 100);
-        }
-        if (rets.length < 20) return;
-        const m = rets.reduce((s, x) => s + x, 0) / rets.length;
-        const sd = Math.sqrt(rets.reduce((s, x) => s + (x - m) ** 2, 0) / (rets.length - 1));
-        vols.push(sd * Math.sqrt(252));
-      } catch {
-        /* cross skipped */
-      }
-    })
-  );
-  if (!vols.length) return null;
-  return Math.round((vols.reduce((s, v) => s + v, 0) / vols.length) * 100) / 100;
-}
-
-/** Gather the report from FRED + stored bars. Never throws. */
+/** Gather the report from FRED. Never throws. */
 export async function getFinancialConditions(): Promise<FciReport> {
   const rows: FciCurrencyRow[] = [];
   await Promise.all(
@@ -154,7 +117,6 @@ export async function getFinancialConditions(): Promise<FciReport> {
           yieldImpulse,
           index,
           legsUsed,
-          basketVolPct: await basketVolPct(ccy).catch(() => null),
           note:
             ccy === "USD"
               ? "daily FRED legs"
@@ -167,7 +129,6 @@ export async function getFinancialConditions(): Promise<FciReport> {
           yieldImpulse: { chg3m: null, asof: null, z: null, frequency: "monthly" },
           index: null,
           legsUsed: 0,
-          basketVolPct: null,
           note: "source unavailable this run",
         });
       }
@@ -181,7 +142,6 @@ export async function getFinancialConditions(): Promise<FciReport> {
     sources: [
       "FRED policy-rate series per currency (24h cache) — 3m change, z vs 3Y",
       "US DGS10 daily / OECD 10Y monthly (FRED) — 3m change, z vs 3Y",
-      "stored daily bars (QmPriceBar) — mean 60d annualised vol across the currency's G8 crosses (context, not in the index)",
     ],
   };
 }
