@@ -1,0 +1,47 @@
+import { PrismaClient } from '@prisma/client'
+
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined
+  // Schema-version stamp — bumped when a Prisma schema change adds new
+  // models. The cached PrismaClient instance is invalidated when the
+  // stamp changes (dev-mode HMR keeps the global cache alive across
+  // reloads, so without this the client wouldn't pick up the new model
+  // until the dev server is fully restarted).
+  prismaSchemaStamp?: string
+}
+
+// Current stamp — bump this whenever the schema gains a new model or
+// changes a model's shape in a way that needs a fresh client. The most
+// recent addition was the Paperclip orchestration models (AgentNode,
+// AgentBudget, AgentGovernance, AgentGoal, AgentHeartbeat, AgentActivity).
+const CURRENT_STAMP = 'memory-pipeline-2026-08'
+
+if (
+  process.env.NODE_ENV !== 'production' &&
+  globalForPrisma.prisma &&
+  globalForPrisma.prismaSchemaStamp !== CURRENT_STAMP
+) {
+  // Cached client predates the current schema — disconnect + drop it so
+  // the new PrismaClient() below picks up the regenerated @prisma/client
+  // (which knows about the new models).
+  try {
+    void globalForPrisma.prisma.$disconnect()
+  } catch {
+    /* ignore — best-effort cleanup */
+  }
+  globalForPrisma.prisma = undefined
+}
+
+export const db =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    // Only log errors/warnings — not every query. Query-level logging
+    // generates massive I/O (every SQL statement × every request) which
+    // contributes to OOM kills on memory-constrained dev boxes.
+    log: ['error', 'warn'],
+  })
+
+if (process.env.NODE_ENV !== 'production') {
+  globalForPrisma.prisma = db
+  globalForPrisma.prismaSchemaStamp = CURRENT_STAMP
+}

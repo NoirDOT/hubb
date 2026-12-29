@@ -14,7 +14,7 @@
 import { db } from "@/lib/db";
 import { measureReaction, type Bar } from "./reaction-study-v2";
 import { classifyEvent } from "./direction-state";
-import { linkedPairs } from "./reaction-scores";
+import { linkedPairs, wilsonInterval } from "./reaction-scores";
 
 export interface ReactionObs {
   ms: number;
@@ -41,6 +41,9 @@ export interface BucketStat {
   hits: number;
   /** Share of +1d moves in the surprise-implied direction, shrunk to prior. */
   hitRateShrunk: number;
+  /** Wilson 95% interval on the raw hit rate [lo, hi], or null when n=0. */
+  ciLo: number | null;
+  ciHi: number | null;
 }
 
 const SHRINK_K = 10;
@@ -72,6 +75,8 @@ export function fitBuckets(obs: ReactionObs[]): Map<string, BucketStat> {
       n: b.n,
       hits: b.hits,
       hitRateShrunk: Math.round(((b.hits + SHRINK_K * prior) / (b.n + SHRINK_K)) * 1000) / 1000,
+      ciLo: wilsonInterval(b.hits, b.n)?.[0] ?? null,
+      ciHi: wilsonInterval(b.hits, b.n)?.[1] ?? null,
     });
   }
   return out;

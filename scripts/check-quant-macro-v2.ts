@@ -97,6 +97,9 @@ import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
 import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, trainTestSplit, tuneOnTrain, fitScaler, fitRidgeScaled, RIDGE_LAMBDA_GRID, PREDICTION_SHRINK_GRID, GENIUS_OBSERVATION_START, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
 import { surpriseSignOf, fitBuckets, walkForwardReaction, bucketKey, type ReactionObs } from "../src/lib/quant-macro/reaction-model";
+import { wilsonInterval } from "../src/lib/quant-macro/reaction-scores";
+import { zonedTimeToUtc, nextScheduledReleases } from "../src/lib/quant-macro/release-times";
+import { buildImplicationsReport } from "../src/lib/quant-macro/implications-report";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import {
   MIN_REGRESSION_N,
@@ -1229,6 +1232,26 @@ async function main() {
   const score39 = walkForwardReaction(obs39, 40);
   check("reaction-model: walk-forward beats always-follow on stance-conditional truth", score39.modelHitPct != null && score39.followHitPct != null && score39.modelHitPct > score39.followHitPct && score39.n === 80, JSON.stringify(score39));
   check("reaction-model: too little history -> empty score", walkForwardReaction(obs39.slice(0, 10)).modelHitPct === null);
+
+  // 40. Intervals, release schedules, implications grouping (pure).
+  const wi40 = wilsonInterval(9, 10)!;
+  check("wilson: 9/10 interval inside [0,1] and below certainty", wi40[0] > 0.5 && wi40[1] < 1 && wi40[0] < 0.9, JSON.stringify(wi40));
+  const wiSmall = wilsonInterval(5, 5)!;
+  check("wilson: 5/5 still wide (lower bound < 0.65)", wiSmall[0] < 0.65 && wiSmall[1] === 1, JSON.stringify(wiSmall));
+  check("wilson: n=0 -> null", wilsonInterval(0, 0) === null);
+  check("release-times: London winter 07:00 = 07:00 UTC", zonedTimeToUtc("2026-01-15", "07:00", "Europe/London").toISOString() === "2026-01-15T07:00:00.000Z");
+  check("release-times: London summer 07:00 BST = 06:00 UTC", zonedTimeToUtc("2026-07-15", "07:00", "Europe/London").toISOString() === "2026-07-15T06:00:00.000Z");
+  check("release-times: Tokyo 08:30 = 23:30 UTC previous day", zonedTimeToUtc("2026-03-20", "08:30", "Asia/Tokyo").toISOString() === "2026-03-19T23:30:00.000Z");
+  const next40 = nextScheduledReleases(new Date("2026-12-29T00:00:00Z"), 8);
+  check("release-times: next occurrence per schedule (4), sorted, all future", next40.length === 4 && next40.every((r, i) => i === 0 || next40[i - 1].instantUtc <= r.instantUtc) && next40[0].instantUtc > "2026-12-29T00:00:00.000Z", JSON.stringify(next40.map((r) => r.key)));
+  const impl40 = buildImplicationsReport([
+    { currency: "USD", eventCode: "USD_CPI", direction: "up", outcomeUp: true },
+    { currency: "USD", eventCode: "USD_CPI", direction: "up", outcomeUp: false },
+    { currency: "USD", eventCode: "USD_CPI", direction: "down", outcomeUp: false },
+    { currency: "EUR", eventCode: "EUR_CPI", direction: "none", outcomeUp: true },
+    { currency: "EUR", eventCode: "EUR_CPI", direction: "up", outcomeUp: null },
+  ]);
+  check("implications: groups scored directional calls only, hits counted", impl40.length === 1 && impl40[0].n === 3 && impl40[0].hits === 2 && impl40[0].hitRatePct === 66.7 && impl40[0].ciLoPct != null, JSON.stringify(impl40));
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

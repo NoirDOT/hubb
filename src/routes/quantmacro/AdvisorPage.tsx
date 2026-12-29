@@ -402,8 +402,17 @@ export function AdvisorPage() {
     trainN: number;
     holdout?: GeniusHoldout | null;
   } | null>(null);
+  const [implications, setImplications] = useState<Array<{
+    currency: string;
+    eventCode: string;
+    n: number;
+    hits: number;
+    hitRatePct: number | null;
+    ciLoPct: number | null;
+    ciHiPct: number | null;
+  }> | null>(null);
   const [reactionModel, setReactionModel] = useState<{
-    buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number }>;
+    buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number; ciLo?: number | null; ciHi?: number | null }>;
     score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
     obsN: number;
     asof: string;
@@ -710,7 +719,7 @@ export function AdvisorPage() {
         if (mres.ok) {
           const mjson = (await mres.json()) as {
             reactionModel: {
-              buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number }>;
+              buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number; ciLo?: number | null; ciHi?: number | null }>;
               score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
               obsN: number;
               asof: string;
@@ -720,6 +729,25 @@ export function AdvisorPage() {
         }
       } catch {
         setReactionModel(null);
+      }
+      try {
+        const ires2 = await fetch("/api/quant-macro/implications-report", { cache: "no-store" });
+        if (ires2.ok) {
+          const ijson2 = (await ires2.json()) as {
+            groups: Array<{
+              currency: string;
+              eventCode: string;
+              n: number;
+              hits: number;
+              hitRatePct: number | null;
+              ciLoPct: number | null;
+              ciHiPct: number | null;
+            }>;
+          };
+          setImplications(ijson2.groups);
+        }
+      } catch {
+        setImplications(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -2030,13 +2058,61 @@ export function AdvisorPage() {
                       <td className="py-1.5 pr-3">{b.sign > 0 ? "hot" : "cold"}</td>
                       <td className="py-1.5 pr-3 tabular-nums">{b.n}</td>
                       <td className="py-1.5 pr-3 tabular-nums">{b.hits}</td>
-                      <td className="py-1.5 tabular-nums">{Math.round(b.hitRateShrunk * 100)}%</td>
+                      <td className="py-1.5 tabular-nums">
+                        {Math.round(b.hitRateShrunk * 100)}%
+                        {b.ciLo != null && b.ciHi != null ? (
+                          <span className="text-muted-foreground"> (95% CI {Math.round(b.ciLo * 100)}–{Math.round(b.ciHi * 100)}%)</span>
+                        ) : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </>
+        )}
+      </section>
+
+      {/* Implications report: scored calls by currency × event */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Implications report (scored calls)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Every scored event call grouped by currency × event: did the gate’s direction call
+          right, and how wide is the uncertainty? Wide intervals on small groups mean “not
+          decided yet”, whatever the point estimate says.
+        </p>
+        {!implications || implications.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No scored calls stored yet.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Currency</th>
+                  <th className="py-1 pr-3">Event</th>
+                  <th className="py-1 pr-3">Scored calls</th>
+                  <th className="py-1 pr-3">Right</th>
+                  <th className="py-1">Hit rate (95% CI)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {implications.slice(0, 20).map((g) => (
+                  <tr key={`${g.currency}|${g.eventCode}`} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{g.currency}</td>
+                    <td className="py-1.5 pr-3">{prettyEventCode(g.eventCode)}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{g.n}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{g.hits}</td>
+                    <td className="py-1.5 tabular-nums">
+                      {g.hitRatePct ?? "—"}%
+                      {g.ciLoPct != null && g.ciHiPct != null ? (
+                        <span className="text-muted-foreground"> ({g.ciLoPct}–{g.ciHiPct}%)</span>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
