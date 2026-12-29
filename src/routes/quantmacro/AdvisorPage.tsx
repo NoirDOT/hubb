@@ -400,8 +400,6 @@ export function AdvisorPage() {
     oosR2vsZero: number | null;
     oosN: number;
     trainN: number;
-    trained?: boolean;
-    trainedAt?: string | null;
     holdout?: GeniusHoldout | null;
   } | null>(null);
   const [ukReal, setUkReal] = useState<{
@@ -692,19 +690,10 @@ export function AdvisorPage() {
               oosN: number;
               trainN: number;
             } | null;
-            trained?: boolean;
-            trainedAt?: string | null;
             holdout?: GeniusHoldout | null;
           };
           setGenius(
-            gjson.genius
-              ? {
-                  ...gjson.genius,
-                  trained: gjson.trained ?? false,
-                  trainedAt: gjson.trainedAt ?? null,
-                  holdout: gjson.holdout ?? null,
-                }
-              : null,
+            gjson.genius ? { ...gjson.genius, holdout: gjson.holdout ?? null } : null,
           );
         }
       } catch {
@@ -1925,10 +1914,7 @@ export function AdvisorPage() {
                 {genius.predictedNextMonthChgBp}bp
               </span>{" "}
               (features as of {genius.asofMonth}).{" "}
-              {genius.trained
-                ? `Frozen weights trained ${genius.trainedAt ? genius.trainedAt.slice(0, 10) : ""} by the daily job. `
-                : "Live refit (no frozen snapshot stored yet — the daily job trains and saves one). "}
-              Out-of-sample R² vs predicting no change:{" "}
+              Walk-forward out-of-sample R² vs predicting no change:{" "}
               {genius.oosR2vsZero ?? "—"} over {genius.oosN} walk-forward months (trained on{" "}
               {genius.trainN} months). R² ≤ 0 means it does not beat “nothing changes”.
             </p>

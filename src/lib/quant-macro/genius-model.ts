@@ -11,7 +11,6 @@
 // to unforecastable and the OOS score below is the judge.
 
 import { fetchFredSeries } from "./fred";
-import { db } from "@/lib/db";
 
 export const GENIUS_FEATURES = [
   "termPremium10y",
@@ -340,78 +339,8 @@ export interface GeniusModelRead {
   oosR2vsZero: number | null;
   oosN: number;
   trainN: number;
-  /** Frozen ridge coefficients [intercept, ...features]; empty when uncomputed. */
+  /** Fitted ridge coefficients [intercept, ...features]; empty when uncomputed. */
   coefficients: number[];
-}
-
-/** Pure: parse stored coefficients JSON back into a validated number array. */
-export function parseGeniusCoefficients(json: string): number[] | null {
-  try {
-    const v = JSON.parse(json);
-    if (!Array.isArray(v) || v.length === 0 || !v.every((x) => typeof x === "number" && Number.isFinite(x))) return null;
-    return v as number[];
-  } catch {
-    return null;
-  }
-}
-
-/** Persist one trained snapshot (keyed by feature month). Never throws. */
-export async function saveGeniusSnapshot(read: GeniusModelRead): Promise<boolean> {
-  if (!read.asofMonth || read.predictedNextMonthChgBp == null || read.coefficients.length === 0) return false;
-  try {
-    await db.qmGeniusModelSnapshot.upsert({
-      where: { asofMonth: read.asofMonth },
-      create: {
-        asofMonth: read.asofMonth,
-        coefficients: JSON.stringify(read.coefficients),
-        contributions: JSON.stringify(read.contributions),
-        predictionBp: read.predictedNextMonthChgBp,
-        oosR2: read.oosR2vsZero,
-        oosN: read.oosN,
-        trainN: read.trainN,
-      },
-      update: {
-        coefficients: JSON.stringify(read.coefficients),
-        contributions: JSON.stringify(read.contributions),
-        predictionBp: read.predictedNextMonthChgBp,
-        oosR2: read.oosR2vsZero,
-        oosN: read.oosN,
-        trainN: read.trainN,
-      },
-    });
-    return true;
-  } catch (e: unknown) {
-    console.warn(`  [GENIUS] snapshot save failed: ${e instanceof Error ? e.message : String(e)}`);
-    return false;
-  }
-}
-
-/** Latest frozen snapshot, or null when nothing has been trained/stored yet. */
-export async function getLatestGeniusSnapshot(): Promise<(GeniusModelRead & { trainedAt: string }) | null> {
-  try {
-    const row = await db.qmGeniusModelSnapshot.findFirst({ orderBy: { asofMonth: "desc" } });
-    if (!row) return null;
-    const coefficients = parseGeniusCoefficients(row.coefficients);
-    if (!coefficients) return null;
-    let contributions: GeniusModelRead["contributions"] = [];
-    try {
-      const parsed = JSON.parse(row.contributions);
-      if (Array.isArray(parsed)) contributions = parsed;
-    } catch { /* keep [] */ }
-    return {
-      label: "EXPERIMENTAL prototype — frozen trained weights, not a trading signal",
-      asofMonth: row.asofMonth,
-      predictedNextMonthChgBp: row.predictionBp,
-      contributions,
-      oosR2vsZero: row.oosR2,
-      oosN: row.oosN,
-      trainN: row.trainN,
-      coefficients,
-      trainedAt: row.createdAt.toISOString(),
-    };
-  } catch {
-    return null;
-  }
 }
 
 /** Fetch the free FRED inputs and build the monthly rows once. */

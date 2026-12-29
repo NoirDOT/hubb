@@ -33,7 +33,6 @@ import { sendAlert, alertAlreadySent } from "./alert-delivery";
 import { getMacroSnapshot } from "./persist";
 import { refreshEventReactions } from "./event-reactions";
 import { syncFredProxyEvents } from "./fred-proxy-backfill";
-import { getGeniusModel, saveGeniusSnapshot } from "./genius-model";
 import { fetchSecondaryCalendar, compareCalendars } from "./calendar-secondary";
 import { backfillDirectionStates } from "./direction-state-backfill";
 import { ingestFedCommentary, scorePendingComments } from "./cb-commentary";
@@ -236,14 +235,6 @@ export async function runMacroLayerJob(
       symbols: ["EURUSD=X", "GBPUSD=X", "AUDCHF=X", "^N225"],
       intervals: ["1h"],
     });
-    // Genius prototype: train once per daily run and freeze the weights.
-    // Failure-safe: a missing FRED key just yields no snapshot.
-    let geniusTrained = false;
-    try {
-      geniusTrained = await saveGeniusSnapshot(await getGeniusModel());
-    } catch (e: unknown) {
-      console.warn(`  [GENIUS] daily training failed: ${e instanceof Error ? e.message : String(e)}`);
-    }
     const revisions = await checkLargeRevisions();
 
     // Saturday sweep: re-fetch the weekly calendar and upsert before the
@@ -282,7 +273,6 @@ export async function runMacroLayerJob(
       ratePath,
       bars,
       bars1h,
-      geniusTrained,
       revisions,
       saturdaySweep,
       fredProxy: fredProxy

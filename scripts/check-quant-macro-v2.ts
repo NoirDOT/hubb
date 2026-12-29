@@ -95,7 +95,7 @@ import { splitYieldChange } from "../src/lib/quant-macro/term-premium";
 import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split";
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
-import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, parseGeniusCoefficients, trainTestSplit, tuneOnTrain, fitScaler, fitRidgeScaled, RIDGE_LAMBDA_GRID, PREDICTION_SHRINK_GRID, GENIUS_OBSERVATION_START, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
+import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, trainTestSplit, tuneOnTrain, fitScaler, fitRidgeScaled, RIDGE_LAMBDA_GRID, PREDICTION_SHRINK_GRID, GENIUS_OBSERVATION_START, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import {
   MIN_REGRESSION_N,
@@ -970,7 +970,6 @@ async function main() {
     oil: mkMonthly(70, 0.5, 24),
   });
   check("genius rows: 24 months -> 10 aligned rows, target = next-month yield change (+2bp)", builtRows.length === 10 && builtRows[0].yNextChgBp === 2, JSON.stringify(builtRows[0]));
-  check("genius snapshot: coefficient round-trip + junk rejection", parseGeniusCoefficients("[1,2.5,-3]")?.join(",") === "1,2.5,-3" && parseGeniusCoefficients("not json") === null && parseGeniusCoefficients("[1,\"x\"]") === null && parseGeniusCoefficients("[]") === null);
 
   // 39. USD factor: leg sign, regression maths, aligned report, stacked basket.
   check("usd-factor: leg sign by quote and base", usdLegReturn("EUR", "USD", 1.2) === 1.2 && usdLegReturn("USD", "JPY", 1.2) === -1.2 && usdLegReturn("EUR", "GBP", 1.2) === null);
