@@ -133,6 +133,10 @@ function Chip({
 // ─── Page ─────────────────────────────────────────────────────────────────
 export function CurrencyStrengthPage() {
   const [filter, setFilter] = useState<"all" | "strongest" | "weakest">("all");
+  const [snapshot, setSnapshot] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    try { const raw = localStorage.getItem("currency-strength-snapshot"); if (raw) setSnapshot(JSON.parse(raw)); } catch {}
+  }, []);
 
   const { data, loading: macroLoading, error: macroError, source: dataSource, refetch } = useMacroData();
   const loading = macroLoading && !data;
@@ -272,6 +276,18 @@ export function CurrencyStrengthPage() {
             {p}
           </span>
         ))}
+      </div>
+
+      {/* Snapshot + diff */}
+      <div className="flex items-center gap-2 mb-4">
+        <button onClick={() => { const snap = Object.fromEntries(ranked.map((c) => [c.ccy, c.score])); localStorage.setItem("currency-strength-snapshot", JSON.stringify(snap)); setSnapshot(snap); }} className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground hover:border-foreground transition-colors">
+          Save snapshot
+        </button>
+        {snapshot && (
+          <span className="text-xs text-muted-foreground">
+            {Object.entries(snapshot).filter(([ccy, v]) => { const cur = ranked.find((r) => r.ccy === ccy)?.score; return cur != null && Math.abs(cur - v) > 0.05; }).length} currencies changed since snapshot
+          </span>
+        )}
       </div>
 
       {/* Full rankings table */}

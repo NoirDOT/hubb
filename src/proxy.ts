@@ -43,6 +43,7 @@ const PUBLIC_PREFIXES = [
   "/api/edgelog/trade-image",
   "/api/market/quotes",
   "/api/quant-macro/sector-rotation",
+  "/api/quant-macro/sector-backtest",
 ];
 
 const LOCKED_HELP =

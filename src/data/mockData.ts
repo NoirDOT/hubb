@@ -54,6 +54,8 @@ export const projectNav: ProjectNav[] = [
       { id: "regime", label: "Regime & Sentiment", icon: "Activity" },
       { id: "currency-strength", label: "Currency Strength", icon: "Gauge" },
       { id: "sector-rotation", label: "Sector Rotation", icon: "BarChart3" },
+      { id: "daily-brief", label: "Daily Brief", icon: "FileText" },
+      { id: "sector-backtest", label: "Sector Backtest", icon: "TrendingUp" },
       { id: "cot", label: "COT Positioning", icon: "BarChart3" },
       { id: "intermarket", label: "Intermarket", icon: "Globe" },
       { id: "newsfeed", label: "Newsfeed", icon: "Newspaper" },
