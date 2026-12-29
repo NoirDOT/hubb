@@ -42,6 +42,7 @@ const PUBLIC_PREFIXES = [
   "/api/edgelog/telegram",
   "/api/edgelog/trade-image",
   "/api/market/quotes",
+  "/api/quant-macro/sector-rotation",
 ];
 
 const LOCKED_HELP =

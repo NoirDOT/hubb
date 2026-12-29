@@ -18,6 +18,7 @@ const d = (factory: () => Promise<any>) =>
 const RegimePage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.RegimePage })));
 const AdvisorPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.AdvisorPage })));
 const CurrencyStrengthPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CurrencyStrengthPage })));
+const SectorRotationPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.SectorRotationPage })));
 const CotPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CotPage })));
 const IntermarketPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.IntermarketPage })));
 const NewsfeedPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.NewsfeedPage })));
@@ -41,6 +42,7 @@ const SECTION_LABELS: Record<string, string> = {
   advisor: "Macro Advisor Gate",
   regime: "Regime & Sentiment",
   "currency-strength": "Currency Strength",
+  "sector-rotation": "Sector Rotation",
   cot: "COT Positioning",
   intermarket: "Intermarket",
   newsfeed: "Newsfeed",
@@ -98,6 +100,8 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <RegimePage />;
       case "currency-strength":
         return <CurrencyStrengthPage />;
+      case "sector-rotation":
+        return <SectorRotationPage />;
       case "cot":
         return <CotPage />;
       case "intermarket":
