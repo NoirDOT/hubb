@@ -402,6 +402,12 @@ export function AdvisorPage() {
     trainN: number;
     holdout?: GeniusHoldout | null;
   } | null>(null);
+  const [reactionModel, setReactionModel] = useState<{
+    buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number }>;
+    score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+    obsN: number;
+    asof: string;
+  } | null>(null);
   const [ukReal, setUkReal] = useState<{
     asof: string;
     realPct: { y2_5: number | null; y5: number | null; y10: number | null };
@@ -698,6 +704,22 @@ export function AdvisorPage() {
         }
       } catch {
         setGenius(null);
+      }
+      try {
+        const mres = await fetch("/api/quant-macro/reaction-model", { cache: "no-store" });
+        if (mres.ok) {
+          const mjson = (await mres.json()) as {
+            reactionModel: {
+              buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number }>;
+              score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+              obsN: number;
+              asof: string;
+            } | null;
+          };
+          setReactionModel(mjson.reactionModel);
+        }
+      } catch {
+        setReactionModel(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -1960,6 +1982,55 @@ export function AdvisorPage() {
                         {c.contributionBp > 0 ? "+" : ""}
                         {c.contributionBp}
                       </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Reaction model v0 (experimental) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Reaction model v0 (experimental)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Direction-only model: P(next-day move follows the surprise) by surprise sign × regime
+          stance at release, shrunk toward the overall base rate. Walk-forward scored against
+          always-follow-the-surprise and unconditional baselines below — if it doesn’t beat
+          them, the baselines are the honest read. Not wired into the gate.
+        </p>
+        {!reactionModel || reactionModel.obsN === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Not enough measured history yet (needs stored consensus surprises with priors + bars).
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-sm">
+              Walk-forward over {reactionModel.score.n} releases: model{" "}
+              <span className="font-medium">{reactionModel.score.modelHitPct ?? "—"}%</span> vs
+              always-follow {reactionModel.score.followHitPct ?? "—"}% vs unconditional{" "}
+              {reactionModel.score.unconditionalHitPct ?? "—"}% (observed {reactionModel.obsN}).
+            </p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3">Regime stance</th>
+                    <th className="py-1 pr-3">Surprise</th>
+                    <th className="py-1 pr-3">Releases</th>
+                    <th className="py-1 pr-3">Followed (raw)</th>
+                    <th className="py-1">Followed (shrunk)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reactionModel.buckets.slice(0, 14).map((b) => (
+                    <tr key={b.key} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{b.stance}</td>
+                      <td className="py-1.5 pr-3">{b.sign > 0 ? "hot" : "cold"}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{b.n}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{b.hits}</td>
+                      <td className="py-1.5 tabular-nums">{Math.round(b.hitRateShrunk * 100)}%</td>
                     </tr>
                   ))}
                 </tbody>

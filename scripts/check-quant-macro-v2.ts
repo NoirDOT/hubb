@@ -96,6 +96,7 @@ import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split"
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
 import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, trainTestSplit, tuneOnTrain, fitScaler, fitRidgeScaled, RIDGE_LAMBDA_GRID, PREDICTION_SHRINK_GRID, GENIUS_OBSERVATION_START, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
+import { surpriseSignOf, fitBuckets, walkForwardReaction, bucketKey, type ReactionObs } from "../src/lib/quant-macro/reaction-model";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import {
   MIN_REGRESSION_N,
@@ -1204,6 +1205,30 @@ async function main() {
   check("commentary: long html capped at 8000", extractTextFromHtml(`<p>${"x".repeat(20000)}</p>`).length === 8000);
   check("commentary: score clamped to [-2,2]", clampScore(2.5) === 2 && clampScore(-3) === -2 && clampScore(1.2) === 1.2);
   check("commentary: confidence clamped to [0,100]", clampConfidence(150) === 100 && clampConfidence(-5) === 0);
+
+  // Reaction model v0 (pure buckets + walk-forward vs baselines).
+  check("reaction-model: surprise sign thresholds", surpriseSignOf(0.6) === 1 && surpriseSignOf(-0.6) === -1 && surpriseSignOf(0.49) === null && surpriseSignOf(0) === null);
+  const mkObs39 = (i: number, tight: boolean, hot: boolean, follow: boolean): ReactionObs => ({
+    ms: 1700000000000 + i * 86400000,
+    pair: "EURUSD",
+    family: "inflation",
+    surpriseZ: hot ? 1.2 : -1.2,
+    stance: tight ? "tightening" : "easing",
+    fwd1dPct: (hot ? 1 : -1) * (follow ? 1 : -1) * 0.3,
+  });
+  const obs39: ReactionObs[] = [];
+  for (let i = 0; i < 120; i++) {
+    const tight = i % 2 === 0;
+    const hot = i % 3 !== 0;
+    obs39.push(mkObs39(i, tight, hot, tight));
+  }
+  const buckets39 = fitBuckets(obs39);
+  const tightHot39 = buckets39.get(bucketKey(1, "tightening"))!;
+  const easeHot39 = buckets39.get(bucketKey(1, "easing"))!;
+  check("reaction-model: buckets learn stance-conditional follow rates", tightHot39.hitRateShrunk > 0.75 && easeHot39.hitRateShrunk < 0.45, JSON.stringify({ tightHot39, easeHot39 }));
+  const score39 = walkForwardReaction(obs39, 40);
+  check("reaction-model: walk-forward beats always-follow on stance-conditional truth", score39.modelHitPct != null && score39.followHitPct != null && score39.modelHitPct > score39.followHitPct && score39.n === 80, JSON.stringify(score39));
+  check("reaction-model: too little history -> empty score", walkForwardReaction(obs39.slice(0, 10)).modelHitPct === null);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
