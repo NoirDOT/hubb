@@ -11,7 +11,6 @@
 // to unforecastable and the OOS score below is the judge.
 
 import { fetchFredSeries } from "./fred";
-import { db } from "@/lib/db";
 
 export const GENIUS_FEATURES = [
   "termPremium10y",
@@ -151,77 +150,59 @@ export interface GeniusModelRead {
   coefficients: number[];
 }
 
-/** Pure: parse stored coefficients JSON back into a validated number array. */
-export function parseGeniusCoefficients(json: string): number[] | null {
-  try {
-    const v = JSON.parse(json);
-    if (!Array.isArray(v) || v.length === 0 || !v.every((x) => typeof x === "number" && Number.isFinite(x))) return null;
-    return v as number[];
-  } catch {
-    return null;
-  }
+export const HOLDOUT_SPLIT_MONTH = "2022-12";
+
+export interface HoldoutResult {
+  splitMonth: string;
+  nTrain: number;
+  nTest: number;
+  r2VsZero: number | null;
+  maeBp: number | null;
+  maeZeroBp: number | null;
+  directionHitPct: number | null;
+  directionN: number;
+  coefficients: number[];
 }
 
-/** Persist one trained snapshot (keyed by feature month). Never throws. */
-export async function saveGeniusSnapshot(read: GeniusModelRead): Promise<boolean> {
-  if (!read.asofMonth || read.predictedNextMonthChgBp == null || read.coefficients.length === 0) return false;
-  try {
-    await db.qmGeniusModelSnapshot.upsert({
-      where: { asofMonth: read.asofMonth },
-      create: {
-        asofMonth: read.asofMonth,
-        coefficients: JSON.stringify(read.coefficients),
-        contributions: JSON.stringify(read.contributions),
-        predictionBp: read.predictedNextMonthChgBp,
-        oosR2: read.oosR2vsZero,
-        oosN: read.oosN,
-        trainN: read.trainN,
-      },
-      update: {
-        coefficients: JSON.stringify(read.coefficients),
-        contributions: JSON.stringify(read.contributions),
-        predictionBp: read.predictedNextMonthChgBp,
-        oosR2: read.oosR2vsZero,
-        oosN: read.oosN,
-        trainN: read.trainN,
-      },
-    });
-    return true;
-  } catch (e: unknown) {
-    console.warn(`  [GENIUS] snapshot save failed: ${e instanceof Error ? e.message : String(e)}`);
-    return false;
+/**
+ * Pure fixed-split evaluation: fit ridge ONLY on rows with month ≤ split,
+ * score rows after it. No test month touches the fit — a true holdout.
+ * R² is against predicting zero change; direction hit excludes zero actuals.
+ */
+export function trainTestSplit(rows: MonthlyRow[], splitMonth = HOLDOUT_SPLIT_MONTH, lambda = 10): HoldoutResult {
+  const train = rows.filter((r) => r.month <= splitMonth);
+  const test = rows.filter((r) => r.month > splitMonth);
+  if (train.length === 0 || test.length === 0) {
+    return { splitMonth, nTrain: train.length, nTest: test.length, r2VsZero: null, maeBp: null, maeZeroBp: null, directionHitPct: null, directionN: 0, coefficients: [] };
   }
+  const beta = ridgeFit(train.map((r) => r.x), train.map((r) => r.yNextChgBp), lambda);
+  let sse = 0, sst = 0, mae = 0, mae0 = 0, hits = 0, dirN = 0;
+  for (const r of test) {
+    const pred = ridgePredict(beta, r.x);
+    sse += (r.yNextChgBp - pred) ** 2;
+    sst += r.yNextChgBp ** 2;
+    mae += Math.abs(r.yNextChgBp - pred);
+    mae0 += Math.abs(r.yNextChgBp);
+    if (r.yNextChgBp !== 0) {
+      dirN++;
+      if (Math.sign(pred) === Math.sign(r.yNextChgBp)) hits++;
+    }
+  }
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  return {
+    splitMonth,
+    nTrain: train.length,
+    nTest: test.length,
+    r2VsZero: sst > 0 ? r3(1 - sse / sst) : null,
+    maeBp: Math.round((mae / test.length) * 100) / 100,
+    maeZeroBp: Math.round((mae0 / test.length) * 100) / 100,
+    directionHitPct: dirN > 0 ? Math.round((hits / dirN) * 1000) / 10 : null,
+    directionN: dirN,
+    coefficients: beta,
+  };
 }
 
-/** Latest frozen snapshot, or null when nothing has been trained/stored yet. */
-export async function getLatestGeniusSnapshot(): Promise<(GeniusModelRead & { trainedAt: string }) | null> {
-  try {
-    const row = await db.qmGeniusModelSnapshot.findFirst({ orderBy: { asofMonth: "desc" } });
-    if (!row) return null;
-    const coefficients = parseGeniusCoefficients(row.coefficients);
-    if (!coefficients) return null;
-    let contributions: GeniusModelRead["contributions"] = [];
-    try {
-      const parsed = JSON.parse(row.contributions);
-      if (Array.isArray(parsed)) contributions = parsed;
-    } catch { /* keep [] */ }
-    return {
-      label: "EXPERIMENTAL prototype — frozen trained weights, not a trading signal",
-      asofMonth: row.asofMonth,
-      predictedNextMonthChgBp: row.predictionBp,
-      contributions,
-      oosR2vsZero: row.oosR2,
-      oosN: row.oosN,
-      trainN: row.trainN,
-      coefficients,
-      trainedAt: row.createdAt.toISOString(),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export async function getGeniusModel(): Promise<GeniusModelRead> {
+async function fetchMonthlyRows(): Promise<MonthlyRow[]> {
   const [tp, y10, dgs2, dgs3mo, cpi, oil] = await Promise.all([
     fetchFredSeries("THREEFYTP10").catch(() => []),
     fetchFredSeries("DGS10").catch(() => []),
@@ -236,8 +217,17 @@ export async function getGeniusModel(): Promise<GeniusModelRead> {
     .filter(([m]) => shortByMonth.has(m))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([m, v]) => ({ date: `${m}-15`, value: Math.round((v - shortByMonth.get(m)!) * 10000) / 100 }));
+  return buildMonthlyRows({ tp10: tp as Pt[], y10: y10 as Pt[], gap: gapSeries, cpi: cpi as Pt[], oil: oil as Pt[] });
+}
 
-  const rows = buildMonthlyRows({ tp10: tp as Pt[], y10: y10 as Pt[], gap: gapSeries, cpi: cpi as Pt[], oil: oil as Pt[] });
+/** Fixed-split holdout on live FRED history (train ≤2022-12, test 2023+). */
+export async function getGeniusHoldout(): Promise<HoldoutResult> {
+  const rows = await fetchMonthlyRows();
+  return trainTestSplit(rows);
+}
+
+export async function getGeniusModel(): Promise<GeniusModelRead> {
+  const rows = await fetchMonthlyRows();
   const wf = walkForward(rows);
   const empty: GeniusModelRead = {
     label: "EXPERIMENTAL prototype — not a trading signal",

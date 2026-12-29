@@ -355,8 +355,16 @@ export function AdvisorPage() {
     oosR2vsZero: number | null;
     oosN: number;
     trainN: number;
-    trained?: boolean;
-    trainedAt?: string | null;
+  } | null>(null);
+  const [geniusHoldout, setGeniusHoldout] = useState<{
+    splitMonth: string;
+    nTrain: number;
+    nTest: number;
+    r2VsZero: number | null;
+    maeBp: number | null;
+    maeZeroBp: number | null;
+    directionHitPct: number | null;
+    directionN: number;
   } | null>(null);
   const [ukReal, setUkReal] = useState<{
     asof: string;
@@ -593,14 +601,19 @@ export function AdvisorPage() {
               oosN: number;
               trainN: number;
             } | null;
-            trained?: boolean;
-            trainedAt?: string | null;
+            holdout: {
+              splitMonth: string;
+              nTrain: number;
+              nTest: number;
+              r2VsZero: number | null;
+              maeBp: number | null;
+              maeZeroBp: number | null;
+              directionHitPct: number | null;
+              directionN: number;
+            } | null;
           };
-          setGenius(
-            gjson.genius
-              ? { ...gjson.genius, trained: gjson.trained ?? false, trainedAt: gjson.trainedAt ?? null }
-              : null,
-          );
+          setGenius(gjson.genius);
+          setGeniusHoldout(gjson.holdout);
         }
       } catch {
         setGenius(null);
@@ -1468,10 +1481,10 @@ export function AdvisorPage() {
                 {genius.predictedNextMonthChgBp}bp
               </span>{" "}
               (features as of {genius.asofMonth}).{" "}
-              {genius.trained
-                ? `Frozen weights trained ${genius.trainedAt ? genius.trainedAt.slice(0, 10) : ""} by the daily job. `
-                : "Live refit (no frozen snapshot stored yet — the daily job trains and saves one). "}
-              Out-of-sample R² vs predicting no change:{" "}
+              {geniusHoldout
+                ? `Fixed-split holdout: weights fitted only to ${geniusHoldout.splitMonth} (${geniusHoldout.nTrain} train months), tested on ${geniusHoldout.nTest} months after — R² vs zero-change ${geniusHoldout.r2VsZero ?? "—"}, mean miss ${geniusHoldout.maeBp ?? "—"}bp vs ${geniusHoldout.maeZeroBp ?? "—"}bp for guessing zero, direction hit ${geniusHoldout.directionHitPct ?? "—"}% (${geniusHoldout.directionN} months). `
+                : ""}
+              Walk-forward R² vs predicting no change:{" "}
               {genius.oosR2vsZero ?? "—"} over {genius.oosN} walk-forward months (trained on{" "}
               {genius.trainN} months). R² ≤ 0 means it does not beat “nothing changes”.
             </p>

@@ -731,9 +731,9 @@ model QmForecastSnapshot {
   @@map("qm_forecast_snapshots")
 }
 
-// Genius-prototype training snapshots: frozen ridge coefficients + forecast
-// captured by the daily job. One row per feature month; the Advisor reads the
-// latest frozen model instead of refitting on request.
+// Legacy table from the superseded frozen-snapshot training approach.
+// The genius prototype now uses a fixed pre/post-2023 holdout split computed
+// on request; this table is unused and can be dropped on a future db push.
 model QmGeniusModelSnapshot {
   id            String   @id @default(cuid())
   asofMonth     String   @unique // feature month the forecast is conditioned on

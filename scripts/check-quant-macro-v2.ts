@@ -95,7 +95,7 @@ import { splitYieldChange } from "../src/lib/quant-macro/term-premium";
 import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split";
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
-import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, parseGeniusCoefficients, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
+import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, trainTestSplit, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import { computeCurrencyStrengthFromMoves } from "../src/lib/quant-macro/currency-strength";
 import { buildEventResultNote } from "../src/lib/quant-macro/event-result-note";
@@ -923,7 +923,24 @@ async function main() {
     oil: mkMonthly(70, 0.5, 24),
   });
   check("genius rows: 24 months -> 10 aligned rows, target = next-month yield change (+2bp)", builtRows.length === 10 && builtRows[0].yNextChgBp === 2, JSON.stringify(builtRows[0]));
-  check("genius snapshot: coefficient round-trip + junk rejection", parseGeniusCoefficients("[1,2.5,-3]")?.join(",") === "1,2.5,-3" && parseGeniusCoefficients("not json") === null && parseGeniusCoefficients("[1,\"x\"]") === null && parseGeniusCoefficients("[]") === null);
+  const holdRows: MonthlyRow[] = [];
+  for (let i = 0; i < 60; i++) {
+    const yr = 2019 + Math.floor(i / 12);
+    const mo = (i % 12) + 1;
+    const a = (i % 7) - 3;
+    holdRows.push({
+      month: `${yr}-${String(mo).padStart(2, "0")}`,
+      x: [a, 0, 0, 0, 0, 0],
+      yNextChgBp: 4 * a, // stable rule before AND after the split
+    });
+  }
+  const holdOk = trainTestSplit(holdRows, "2022-12", 0.001);
+  check("holdout: split counts (48 train / 12 test for 2019-2023 rows)", holdOk.nTrain === 48 && holdOk.nTest === 12, JSON.stringify(holdOk));
+  check("holdout: stable rule scores R²≈1, zero miss, 100% direction", holdOk.r2VsZero != null && holdOk.r2VsZero > 0.99 && holdOk.maeBp === 0 && holdOk.directionHitPct === 100, JSON.stringify(holdOk));
+  const flipRows = holdRows.map((r) => (r.month > "2022-12" ? { ...r, yNextChgBp: -4 * r.x[0] } : r));
+  const holdFlip = trainTestSplit(flipRows, "2022-12", 0.001);
+  check("holdout: post-split rule flip keeps pre-2023 weights (R²<0, 0% direction) — no leakage", holdFlip.r2VsZero != null && holdFlip.r2VsZero < 0 && holdFlip.directionHitPct === 0, JSON.stringify(holdFlip));
+  check("holdout: no pre-split history -> empty scores, not invented", trainTestSplit(holdRows.slice(50), "2022-12").r2VsZero === null);
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
