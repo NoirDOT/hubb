@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
-import { classifyReactionPath } from "@/lib/quant-macro/reaction-scores";
+import { classifyReactionPath, horizonSampleTrust } from "@/lib/quant-macro/reaction-scores";
 
 interface GateWindow {
   currency: string;
@@ -1722,7 +1722,8 @@ export function AdvisorPage() {
           than 21 trading days have no month cell; pairs without intraday bars have no
           first-hour cell). “Real forecast” rows are measured against forecasts logged before
           the release; “Proxy estimate” rows against the average of recent prints. The two
-          are never mixed.
+          are never mixed. A cell marked “thin” rests on fewer than 5 past releases — read
+          the move, but do not trust it.
         </p>
         {!allReactions || allReactions.total === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
@@ -1771,7 +1772,10 @@ export function AdvisorPage() {
                           <td className="py-1.5 pr-3 tabular-nums">
                             {fmtPct(r.drift1hPct)}
                             {r.drift1hPct != null && r.n1h != null ? (
-                              <span className="text-muted-foreground"> (n={r.n1h})</span>
+                              <span className="text-muted-foreground">
+                                {" "}(n={r.n1h}
+                                {horizonSampleTrust(r.n1h) === "thin" ? ", thin" : ""})
+                              </span>
                             ) : null}
                           </td>
                           <td className="py-1.5 pr-3 tabular-nums">{fmtPct(r.drift1dPct)}</td>
@@ -1779,14 +1783,37 @@ export function AdvisorPage() {
                           <td className="py-1.5 pr-3 tabular-nums">
                             {fmtPct(r.drift21dPct)}
                             {r.drift21dPct != null && r.n21d != null ? (
-                              <span className="text-muted-foreground"> (n={r.n21d})</span>
+                              <span className="text-muted-foreground">
+                                {" "}(n={r.n21d}
+                                {horizonSampleTrust(r.n21d) === "thin" ? ", thin" : ""})
+                              </span>
                             ) : null}
                           </td>
                           <td className="py-1.5 pr-3 text-muted-foreground">
                             {classifyReactionPath(r.drift1hPct, r.drift1dPct, r.drift5dPct, r.drift21dPct)}
                           </td>
                           <td className="py-1.5 pr-3 tabular-nums">
-                            {r.signConsistency != null ? `${Math.round(r.signConsistency * 100)}% of the time` : "—"}
+                            {r.signConsistency != null ? (
+                              <span
+                                className={
+                                  horizonSampleTrust(r.n) === "thin" ? "text-muted-foreground" : undefined
+                                }
+                              >
+                                {Math.round(r.signConsistency * 100)}% of the time (1d)
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                            {r.signConsistency21d != null && r.n21d != null ? (
+                              <div
+                                className={
+                                  horizonSampleTrust(r.n21d) === "thin" ? "text-muted-foreground" : undefined
+                                }
+                              >
+                                {Math.round(r.signConsistency21d * 100)}% of the time (21d)
+                                {horizonSampleTrust(r.n21d) === "thin" ? " · thin" : ""}
+                              </div>
+                            ) : null}
                           </td>
                           <td className="py-1.5 tabular-nums">
                             {r.n} ({r.confidence})

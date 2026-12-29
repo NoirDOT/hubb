@@ -59,6 +59,19 @@ export function classifyReactionPath(
   return "late move only";
 }
 
+/**
+ * Minimum number of past releases before a Horizons cell is called usable.
+ * Below this the cell is still shown, but marked "thin": the mean and hit
+ * rate can flip on one or two releases, so they carry no weight.
+ */
+export const MIN_TRUSTED_N = 5;
+
+/** "thin" when the sample is below MIN_TRUSTED_N, "ok" otherwise, "none" when empty. */
+export function horizonSampleTrust(n: number | null | undefined): "none" | "thin" | "ok" {
+  if (n == null || !Number.isFinite(n) || n <= 0) return "none";
+  return n < MIN_TRUSTED_N ? "thin" : "ok";
+}
+
 /** eventCode -> measured rows for that event (one row per pair). */
 export type EventReactionMap = Record<string, EventReactionRow[]>;
 

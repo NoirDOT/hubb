@@ -89,7 +89,7 @@ import { parseUkNowcast } from "../src/lib/quant-macro/uk-nowcast";
 import { decomposeYield } from "../src/lib/quant-macro/term-premium";
 import { inflationPace, frontEndRegime } from "../src/lib/quant-macro/rates-regime";
 import { correlationShiftRead } from "../src/lib/quant-macro/reflexivity";
-import { classifyReactionPath } from "../src/lib/quant-macro/reaction-scores";
+import { classifyReactionPath, horizonSampleTrust, MIN_TRUSTED_N } from "../src/lib/quant-macro/reaction-scores";
 import { classifyCurveRegime, curveRegimeRow } from "../src/lib/quant-macro/curve-regimes";
 import { splitYieldChange } from "../src/lib/quant-macro/term-premium";
 import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split";
@@ -856,6 +856,14 @@ async function main() {
   check("path: front-loaded holds", classifyReactionPath(null, 0.5, 0.3, 0.2) === "front-loaded, then holds");
   check("path: week reverses over month", classifyReactionPath(null, 0.2, 0.3, -0.4) === "week move reverses over the month");
   check("path: nothing measured", classifyReactionPath(null, null, null, null) === "not measured");
+  check(
+    "horizons thin guard: below 5 releases is thin, 5+ is ok",
+    MIN_TRUSTED_N === 5 &&
+      horizonSampleTrust(null) === "none" &&
+      horizonSampleTrust(0) === "none" &&
+      horizonSampleTrust(4) === "thin" &&
+      horizonSampleTrust(5) === "ok"
+  );
 
   // 36. Curve regimes: quadrant classifier + aligned row builder (pure).
   check("curve: bull steepening", classifyCurveRegime(-30, 20) === "bull steepening");
