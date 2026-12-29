@@ -11,6 +11,7 @@
 // to unforecastable and the OOS score below is the judge.
 
 import { fetchFredSeries } from "./fred";
+import { fetchFredFirstReleaseSeries } from "./fred-vintage";
 
 export const GENIUS_FEATURES = [
   "termPremium10y",
@@ -346,16 +347,19 @@ export interface GeniusModelRead {
 /** Fetch the free FRED inputs and build the monthly rows once. */
 export const GENIUS_OBSERVATION_START = "1990-01-01";
 
-async function loadGeniusRows(): Promise<MonthlyRow[]> {
+async function loadGeniusRows(opts?: { vintage?: boolean }): Promise<MonthlyRow[]> {
   // Long history: the train window needs many rate cycles, not just 2019-on.
-  const opts = { observationStart: GENIUS_OBSERVATION_START };
+  const fetchOpts = { observationStart: GENIUS_OBSERVATION_START };
+  const cpiPromise = opts?.vintage
+    ? fetchFredFirstReleaseSeries("CPIAUCSL", { observationStart: GENIUS_OBSERVATION_START }).catch(() => [])
+    : fetchFredSeries("CPIAUCSL", fetchOpts).catch(() => []);
   const [tp, y10, dgs2, dgs3mo, cpi, oil] = await Promise.all([
-    fetchFredSeries("THREEFYTP10", opts).catch(() => []),
-    fetchFredSeries("DGS10", opts).catch(() => []),
-    fetchFredSeries("DGS2", opts).catch(() => []),
-    fetchFredSeries("DGS3MO", opts).catch(() => []),
-    fetchFredSeries("CPIAUCSL", opts).catch(() => []),
-    fetchFredSeries("DCOILWTICO", opts).catch(() => []),
+    fetchFredSeries("THREEFYTP10", fetchOpts).catch(() => []),
+    fetchFredSeries("DGS10", fetchOpts).catch(() => []),
+    fetchFredSeries("DGS2", fetchOpts).catch(() => []),
+    fetchFredSeries("DGS3MO", fetchOpts).catch(() => []),
+    cpiPromise,
+    fetchFredSeries("DCOILWTICO", fetchOpts).catch(() => []),
   ]);
   const gapByMonth = monthlyLast(dgs2);
   const shortByMonth = monthlyLast(dgs3mo);
@@ -372,13 +376,13 @@ async function loadGeniusRows(): Promise<MonthlyRow[]> {
   });
 }
 
-/** Fixed-split score: train to 2022-12, test every month after. */
-export async function getGeniusHoldout(): Promise<HoldoutResult> {
-  return trainTestSplit(await loadGeniusRows());
+/** Fixed-split score: train to 2022-12, test every month after. Pass { vintage: true } for first-release CPI. */
+export async function getGeniusHoldout(opts?: { vintage?: boolean }): Promise<HoldoutResult> {
+  return trainTestSplit(await loadGeniusRows(opts));
 }
 
-export async function getGeniusModel(): Promise<GeniusModelRead> {
-  const rows = await loadGeniusRows();
+export async function getGeniusModel(opts?: { vintage?: boolean }): Promise<GeniusModelRead> {
+  const rows = await loadGeniusRows(opts);
   const wf = walkForward(rows);
   const empty: GeniusModelRead = {
     label: "EXPERIMENTAL prototype — not a trading signal",
