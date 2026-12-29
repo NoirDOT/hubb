@@ -37,6 +37,22 @@ The force runs from −1 (money drained) to +1 (money added). It shows on the
 Best Pair Setups page as a backdrop. It does not change a ticket, and no trade
 rule was tested on it. Check it: `npx tsx scripts/check-liquidity.ts`.
 
+## Checked 29 Dec 2026: The Desk Files free-data catalogue
+
+Cross-checked thedeskfiles.com/free-market-data-api against this list.
+HUBB already uses the relevant core (FRED, CFTC COT, World Bank, Yahoo).
+Additional sources evaluated:
+
+| Source | Verdict |
+|---|---|
+| Stooq CSV/zips | Dead 1 Jan 2027, personal-use only, browser-gated — not used (see above) |
+| US Treasury FiscalData (avg interest rates on public debt) | Free, no key. Possible future fiscal-cost input; not wired (low priority) |
+| BEA API (GDP by industry) | Free key. Possible nowcast refinement; GDPNow already covers the headline |
+| BLS API direct | FRED already mirrors BLS; direct API only matters for per-component CPI (future) |
+| ECB SDMX (EXR / yield curves) | FX reference rates redundant with FRED/Yahoo; OIS still not cleanly available |
+| SEC EDGAR, FINRA, 13F | US equity fundamentals/flows — out of scope for FX macro |
+| Binance/Kraken/Coinbase/Deribit/CoinGlass | Crypto venues (Deribit options are BTC-only) — out of scope |
+
 ## Gaps we cannot close for free
 
 - **Consensus forecast ranges** (min / median / max per release). Forex Factory
