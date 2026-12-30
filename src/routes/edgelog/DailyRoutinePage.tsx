@@ -258,7 +258,7 @@ export function DailyRoutinePage() {
           <div className="rounded-md border p-3">
             <div className="text-[10px] uppercase tracking-wide text-[var(--text-3)]">Checks done</div>
             <div className="mt-1 text-lg font-bold">
-              {Object.values(checks).filter(Boolean).length}/{MORNING_CHECKS.length + PRETRADE_CHECKS.length + PRE_RELEASE_CHECKS.length}
+              {Object.values(checks).filter(Boolean).length}/{PRETRADE_CHECKS.length}
             </div>
             <div className="text-[11px] text-[var(--text-3)]">{pretradeAllChecked ? "Cleared to execute" : "Open a checklist below"}</div>
           </div>
