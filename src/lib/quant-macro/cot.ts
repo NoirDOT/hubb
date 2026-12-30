@@ -82,10 +82,10 @@ function sleep(ms: number): Promise<void> {
 
 // ── Source 1: CSV file (data/cot-data.csv) ────────────────────────────────
 //
-// The CSV file is the primary source — instant, no network, no Cloudflare
-// 403. The user uploads the latest CFTC historical compressed file via the
-// CotUploadPanel on the COT Positioning page (weekly workflow). The file is
-// in our format: date,market_name,long_all,short_all,open_interest,net_lev,net_pct
+// The CSV file is a bundled/offline fallback — instant, no network, no
+// Cloudflare 403. There is no manual upload; the pipeline fetches COT from
+// FuturesBench. The file is in our format:
+// date,market_name,long_all,short_all,open_interest,net_lev,net_pct
 //
 // If the file doesn't exist or is empty, this function returns null and lets
 // the next source try.

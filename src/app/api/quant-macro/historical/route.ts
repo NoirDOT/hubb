@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   fetchKeyMacroHistory,
 } from "@/lib/quant-macro/historical-series";
+import { COT_CONTRACTS } from "@/lib/quant-macro/constants";
 
 // Historical context is a UI concern — we re-render the sparkline cards on
 // every page load but cap the upstream FRED calls at one batch per 15 minutes
@@ -35,10 +36,14 @@ export async function GET(req: NextRequest) {
       const { loadCot } = await import("@/lib/quant-macro/cot");
       const records = await loadCot();
 
-      // Filter by currency (or asset/market_name containing the ccy) and trim
-      // to the requested window. CotRecord.currency is the engine's normalized
-      // ccy assignment; some sources only populate `market_name` (e.g. "EUR
-      // FUT"), so we fall back to a substring match on that field too.
+      // Filter by currency and trim to the requested window. Most sources
+      // (FuturesBench, CFTC) do not fill CotRecord.currency, so match the
+      // contract keyword instead (e.g. AUD -> "AUSTRALIAN DOLLAR"). The
+      // market name never contains the ISO code, so a plain `includes(ccy)`
+      // matched nothing (only EUR passed by accident via "EURO FX").
+      const contractKw =
+        ccy === "USD" ? "DOLLAR INDEX" : COT_CONTRACTS[ccy] || ccy;
+      const kwUpper = contractKw.toUpperCase();
       const points = records
         .filter((r) => {
           const ts = Date.parse(r.date);
@@ -46,7 +51,7 @@ export async function GET(req: NextRequest) {
           const c = (r.currency || "").toUpperCase();
           if (c === ccy) return true;
           const m = (r.market_name || "").toUpperCase();
-          return m.includes(ccy);
+          return m.includes(kwUpper);
         })
         .map((r) => ({
           date: r.date,

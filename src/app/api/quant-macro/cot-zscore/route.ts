@@ -35,7 +35,7 @@ export async function GET() {
           extremes: [],
           _source: "live",
           error:
-            "COT history is empty — upload a CSV via /api/quant-macro/cot-upload or wait for the CFTC source to recover.",
+            "COT history is empty — the next macro pipeline run will fetch it.",
         },
         { status: 200 }
       );
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "COT history is empty — upload a CSV via /api/quant-macro/cot-upload.",
+            "COT history is empty — the next macro pipeline run will fetch it.",
         },
         { status: 503 }
       );

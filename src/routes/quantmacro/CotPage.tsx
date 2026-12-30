@@ -9,7 +9,6 @@ import {
   ReferenceLine,
 } from "recharts";
 import type { MacroData, CotDetail, CotSource } from "@/types/quant-macro";
-import { CotUploadPanel } from "./CotUploadPanel";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 function scoreClass(v: number) {
@@ -63,6 +62,7 @@ function cotSourceLabel(source?: CotSource | string): string {
     case "cftc-api-csv": return "CFTC API (CSV)";
     case "fred-api": return "FRED API";
     case "alpha-vantage": return "Alpha Vantage";
+    case "futuresbench": return "FuturesBench";
     case "snapshot": return "JSON snapshot";
     case "cache": return "Cached";
     default: return "Unknown";
@@ -203,8 +203,6 @@ export function CotPage() {
         </div>
       </div>
 
-      {/* COT CSV upload panel + staleness banner */}
-      <CotUploadPanel onUploaded={() => refetch()} />
       {/* Crowded-position warning (Lodestar rule 14) */}
       <div className="border border-border bg-card p-3 mb-4 text-xs text-muted-foreground leading-relaxed">
         <span className="text-foreground font-medium">Crowded positions:</span> crowded longs can fail on good news. Crowded shorts can fail on bad news. Thin liquidity around holidays and session gaps brings sharp spikes. COT data is published with a delay, so use it as context, not as an entry trigger.
