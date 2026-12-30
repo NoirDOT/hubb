@@ -27,6 +27,7 @@
 import { futuresTickerForPair } from "./volume-profile";
 import { capConfidenceByTrackRecord } from "./guided-outcome";
 import { isWeekendMarketClosed } from "./liquidity-calendar";
+import { calendarEventMs, watParts } from "./wat-time";
 
 export type GuidedVerdict = "supports" | "against" | "unclear";
 export type GuidedConfidence = "High" | "Medium" | "Low" | "Stand aside";
@@ -74,6 +75,28 @@ export interface SundayChecklistItem {
   detail: string;
 }
 
+export interface GuidedWrongCondition {
+  label: string;
+  detail: string;
+}
+
+export interface GuidedPairGateRow {
+  pair: string;
+  symbol: string;
+  direction: "Long" | "Short";
+  base: string;
+  quote: string;
+  scoreDiff: number | null;
+  snapshotConfidence: string;
+  action: string;
+  auctionState: string | null;
+  futuresAcceptance: string | null;
+  gates: GuidedGate[];
+  blockers: string[];
+  result: "open" | "blocked";
+  nextEvent: { event: string; currency: string; timeWat: string; minutesAway: number } | null;
+}
+
 export interface GuidedThesis {
   asof: string;
   source: string;
@@ -88,6 +111,8 @@ export interface GuidedThesis {
   gates: GuidedGate[];
   card: GuidedCard | null;
   blockers: string[];
+  pairGates: GuidedPairGateRow[];
+  wrongIf: GuidedWrongCondition[];
   sundayChecklist: SundayChecklistItem[];
 }
 
@@ -486,6 +511,35 @@ export function buildGuidedThesis(
     ? `The evidence mostly lines up for being ${card.direction.toLowerCase()} ${card.pair}: ${confidenceReasons[0]}. Wait for price to accept the ${card.trigger} level, risk $${card.size.riskUsd.toFixed(2)} with the stop at ${card.stop}, and treat the stated invalidation as the exit — no debate after entry.`
     : `Today the guide says wait. ${candidatePairLabel ? `The leading candidate (${candidatePairLabel}) is blocked by: ${blockers.map((b) => gates.find((g) => g.key === b)?.label ?? b).join(", ") || confidenceReasons[0]}.` : "No pair currently passes confirmation."} Standing aside costs nothing; forcing a trade on conflicting evidence is how accounts shrink.`;
 
+  // ── Pair gate table (every ranked pair, same checks as the call) ─────────
+  const pairGates = buildPairGateTable(snapshot, now, marketClosed);
+
+  // ── What would prove the view wrong ──────────────────────────────────────
+  const shortLabel = (l: GuidedLink) => l.label.split(" — ")[0] ?? l.label;
+  const wrongIf: GuidedWrongCondition[] = [];
+  if (canGuide && card) {
+    wrongIf.push({
+      label: "Price hits the stop",
+      detail: `Exit if price closes through ${card.stop} before the target ${card.target}.`,
+    });
+    for (const l of links.filter((x) => x.verdict === "supports")) {
+      wrongIf.push({ label: shortLabel(l), detail: `Could change the view — ${l.whatWouldChange}` });
+    }
+  } else {
+    for (const g of gates.filter((x) => !x.passed)) {
+      wrongIf.push({ label: g.label, detail: g.detail });
+    }
+    for (const l of links.filter((x) => x.verdict === "against")) {
+      wrongIf.push({ label: shortLabel(l), detail: `Could lift this block — ${l.whatWouldChange}` });
+    }
+    if (wrongIf.length === 0) {
+      wrongIf.push({
+        label: "A clearer setup",
+        detail: confidenceReasons.join(" · ") || "Wait for a confirmed ticket that passes every gate.",
+      });
+    }
+  }
+
   // ── Sunday checklist (MacroTrench five, auto-answered) ───────────────────
   const sundayChecklist = buildSundayChecklist(snapshot, parsed, card, tradeCcy);
 
@@ -503,8 +557,121 @@ export function buildGuidedThesis(
     gates,
     card,
     blockers,
+    pairGates,
+    wrongIf,
     sundayChecklist,
   };
+}
+
+function buildPairGateTable(snapshot: AnyRecord, now: Date, marketClosed: boolean): GuidedPairGateRow[] {
+  const pairs: AnyRecord[] = Array.isArray(snapshot?.best_pairs) ? snapshot.best_pairs : [];
+  const cot = snapshot?.cot ?? {};
+  const events: AnyRecord[] = Array.isArray(snapshot?.calendar) ? snapshot.calendar : [];
+  const nowMs = now.getTime();
+  const rows: GuidedPairGateRow[] = [];
+
+  for (const p of pairs) {
+    const parsed = parseDirectionalPair(p?.pair);
+    if (!parsed) continue;
+    const { direction, base, quote } = parsed;
+    const t = p?.ticket ?? null;
+    const action = String(t?.action ?? "—");
+    const auctionState = t?.auction_state ? String(t.auction_state) : null;
+    const fp = t?.futures_profile ?? null;
+
+    // Price confirmation: ticket must be active, auction must not reject,
+    // and the futures profile must not fight the spot direction.
+    let profileBias: "with" | "against" | "neutral" = "neutral";
+    const ft = futuresTickerForPair(base, quote);
+    if (fp && ft) {
+      const futuresBullish = fp.acceptance === "above value" ? true : fp.acceptance === "below value" ? false : null;
+      if (futuresBullish != null) {
+        const spotBullish = ft.invert ? !futuresBullish : futuresBullish;
+        const withTrade = direction === "Long" ? spotBullish : !spotBullish;
+        profileBias = withTrade ? "with" : "against";
+      }
+    }
+    const confirmationPassed = !!t && action !== "Wait" && auctionState !== "failed" && profileBias !== "against";
+    const confirmationDetail = t
+      ? `Ticket action ${action}${auctionState ? ` · auction ${auctionState}` : ""}${fp ? ` · futures profile ${fp.acceptance}` : ""}`
+      : "no ticket for this pair";
+
+    const crowded = isCrowded(cot[base]?.crowded) || isCrowded(cot[quote]?.crowded);
+
+    let newsPassed = true;
+    let newsDetail = "no high-impact release for this pair within 30 minutes";
+    let nextEvent: { ms: number; event: string; currency: string; timeWat: string; minutesAway: number } | null = null;
+    for (const ev of events) {
+      if (ev?.importance !== "high") continue;
+      const ccy = String(ev.currency ?? "").toUpperCase();
+      if (ccy !== base && ccy !== quote) continue;
+      const ms = calendarEventMs(ev);
+      if (ms == null) continue;
+      if (ms >= nowMs - 5 * 60000 && (!nextEvent || ms < nextEvent.ms)) {
+        const w = watParts(ms);
+        nextEvent = {
+          ms,
+          event: String(ev.event ?? ""),
+          currency: ccy,
+          timeWat: w ? `${w.date} ${w.time}` : String(ev.time ?? ""),
+          minutesAway: Math.round((ms - nowMs) / 60000),
+        };
+      }
+      if (Math.abs(ms - nowMs) <= 30 * 60000) {
+        newsPassed = false;
+        newsDetail = `${ev.event} (${ccy}) is within 30 minutes — wait for the confirmed move.`;
+        break;
+      }
+    }
+
+    const gates: GuidedGate[] = [
+      { key: "confirmation", label: "Price confirmation", passed: confirmationPassed, detail: confirmationDetail },
+      {
+        key: "positioning",
+        label: "Not crowded",
+        passed: !crowded,
+        detail: crowded ? "COT positioning is crowded on one leg of this pair" : "neither currency is flagged crowded in COT",
+      },
+      { key: "news_window", label: "Away from the release", passed: newsPassed, detail: newsDetail },
+      {
+        key: "market_open",
+        label: "Market open",
+        passed: !marketClosed,
+        detail: marketClosed ? "Weekend — FX market closed" : "weekday trading hours",
+      },
+      {
+        key: "invalidation",
+        label: "Invalidation defined",
+        passed: !!t && num(t.entry) != null && num(t.stop) != null && num(t.target) != null,
+        detail: t?.invalidation ? "stop, target and invalidation are set" : "no stop/target on the ticket",
+      },
+    ];
+    const blockers = gates.filter((g) => !g.passed).map((g) => g.label);
+    rows.push({
+      pair: `${direction} ${base}/${quote}`,
+      symbol: `${base}/${quote}`,
+      direction,
+      base,
+      quote,
+      scoreDiff: num(p?.score_diff),
+      snapshotConfidence: String(p?.confidence ?? "—"),
+      action,
+      auctionState,
+      futuresAcceptance: fp?.acceptance ? String(fp.acceptance) : null,
+      gates,
+      blockers,
+      result: blockers.length === 0 ? "open" : "blocked",
+      nextEvent: nextEvent
+        ? {
+            event: nextEvent.event,
+            currency: nextEvent.currency,
+            timeWat: nextEvent.timeWat,
+            minutesAway: nextEvent.minutesAway,
+          }
+        : null,
+    });
+  }
+  return rows;
 }
 
 function buildSundayChecklist(

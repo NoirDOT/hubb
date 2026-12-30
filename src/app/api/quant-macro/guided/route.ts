@@ -6,6 +6,7 @@ import { aggregateTrackRecord, scoreGuidedCall, shadowEquityCurve, type GuidedOu
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { fetchYahooMulti } from "@/lib/quant-macro/yahoo-fetch";
 import { fetchCalendar } from "@/lib/quant-macro/calendar";
+import { calendarEventMs, watDateKey, watParts } from "@/lib/quant-macro/wat-time";
 import { requireAdmin, UnauthorizedError } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import bundledSnapshot from "@/data/macro_last_live.json";
@@ -28,7 +29,12 @@ function parseSnapTs(v: unknown): number {
 }
 
 export interface TodayEvent {
+  /** Release time in UTC (HH:MM). */
   time: string;
+  /** Release time in West Africa Time (HH:MM, UTC+1). */
+  timeWat: string;
+  /** UTC calendar date of the release (used to merge live actuals). */
+  utcDate: string;
   currency: string;
   event: string;
   importance: string;
@@ -38,20 +44,31 @@ export interface TodayEvent {
 }
 
 function todaysEventsOf(snapshot: Record<string, any>): TodayEvent[] {
-  const today = new Date().toISOString().slice(0, 10);
+  // "Today" is the WAT calendar day (UTC+1), not the UTC day.
+  const todayWat = watDateKey(new Date());
   const cal: any[] = Array.isArray(snapshot?.calendar) ? snapshot.calendar : [];
   return cal
-    .filter((e) => String(e?.date ?? "").slice(0, 10) === today && (e?.importance === "high" || e?.importance === "medium"))
-    .map((e) => ({
-      time: String(e.time ?? ""),
-      currency: String(e.currency ?? ""),
-      event: String(e.event ?? ""),
-      importance: String(e.importance ?? ""),
-      forecast: String(e.forecast ?? ""),
-      previous: String(e.previous ?? ""),
-      actual: String(e.actual ?? ""),
-    }))
-    .sort((a, b) => a.time.localeCompare(b.time));
+    .filter((e) => {
+      if (!(e?.importance === "high" || e?.importance === "medium")) return false;
+      const ms = calendarEventMs(e);
+      return ms != null && watDateKey(ms) === todayWat;
+    })
+    .map((e) => {
+      const ms = calendarEventMs(e) as number;
+      const w = watParts(ms);
+      return {
+        time: String(e.time ?? ""),
+        timeWat: w?.time ?? String(e.time ?? ""),
+        utcDate: new Date(ms).toISOString().slice(0, 10),
+        currency: String(e.currency ?? ""),
+        event: String(e.event ?? ""),
+        importance: String(e.importance ?? ""),
+        forecast: String(e.forecast ?? ""),
+        previous: String(e.previous ?? ""),
+        actual: String(e.actual ?? ""),
+      };
+    })
+    .sort((a, b) => a.timeWat.localeCompare(b.timeWat));
 }
 
 export interface SnapshotChange {
@@ -113,6 +130,7 @@ async function buildLive(): Promise<{
   history: Array<CallRow & { outcome: GuidedOutcome }>;
   cotStale: { asof: string | null; ageDays: number | null; stale: boolean };
   snapshotInfo: { at: string | null; source: string; ageHours: number | null; stale: boolean };
+  regime: { label: string; vix: number | null; hyOas: number | null; pRiskOff: number | null };
   todaysEvents: TodayEvent[];
   changes: SnapshotChange[];
   previousAt: string | null;
@@ -169,7 +187,7 @@ async function buildLive(): Promise<{
     if (live.length > 0) {
       const byKey = new Map(live.map((e) => [`${e.date}|${e.currency}|${e.event}`, e]));
       for (const ev of todaysEvents) {
-        const hit = byKey.get(`${todayKey()}|${ev.currency}|${ev.event}`) as any;
+        const hit = byKey.get(`${ev.utcDate}|${ev.currency}|${ev.event}`) as any;
         if (hit && String(hit.actual ?? "").trim()) ev.actual = String(hit.actual);
       }
     }
@@ -193,6 +211,13 @@ async function buildLive(): Promise<{
   const cotAsofRaw = snapshot?.data_quality?.cot_asof;
   const cotAsof = typeof cotAsofRaw === "string" && cotAsofRaw ? cotAsofRaw.slice(0, 10) : null;
   const cotAgeDays = cotAsof ? Math.floor((Date.now() - new Date(cotAsof + "T00:00:00Z").getTime()) / 86400000) : null;
+  const numOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const regime = {
+    label: String(snapshot?.regime?.regime_label ?? "UNKNOWN"),
+    vix: numOrNull(snapshot?.regime?.vix),
+    hyOas: numOrNull(snapshot?.regime?.hy_oas),
+    pRiskOff: numOrNull(snapshot?.regime?.p_risk_off),
+  };
   return {
     thesis,
     risk: { ...risk, source: limits.source },
@@ -200,6 +225,7 @@ async function buildLive(): Promise<{
     history,
     cotStale: { asof: cotAsof, ageDays: cotAgeDays, stale: cotAgeDays != null && cotAgeDays > 10 },
     snapshotInfo,
+    regime,
     todaysEvents,
     changes,
     previousAt,
@@ -264,7 +290,7 @@ async function withOutcomes(calls: CallRow[]): Promise<Array<CallRow & { outcome
 
 export async function GET() {
   try {
-    const { thesis, risk, stats, history, cotStale, snapshotInfo, todaysEvents, changes, previousAt } = await buildLive();
+    const { thesis, risk, stats, history, cotStale, snapshotInfo, regime, todaysEvents, changes, previousAt } = await buildLive();
     const key = todayKey();
     const savedTodayRow = await db.guidedMacroCall.findUnique({ where: { dateKey: key } }).catch(() => null);
     return NextResponse.json({
@@ -291,6 +317,7 @@ export async function GET() {
       stats,
       cotStale,
       snapshotInfo,
+      regime,
       todaysEvents,
       changes,
       previousAt,

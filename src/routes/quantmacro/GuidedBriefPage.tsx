@@ -1,16 +1,16 @@
 "use client";
 
-// GuidedBriefPage — pseudo-Level-4 analyst mode for a trader who does not
-// (yet) read macro fluently. One plain-English view per day, a 7-link
-// scorecard with teach-me expanders, hard safety gates, journal-synced
-// sizing, a saveable daily call with outcome track record, and the
-// Sunday-prep checklist (MacroTrench) as a tickable wizard.
+// GuidedBriefPage — Today's Guide (v1). One plain-English call per day:
+// today's call, today's events in WAT, the pair gate table, what would prove
+// the view wrong, and a saved call that is scored against real prices.
+// The 7-link scorecard, Sunday checklist and glossary sit behind Details.
 // Guidance only — the final decision and order placement stay with the user.
 
 import { useEffect, useState } from "react";
 import { Loader2, CheckCircle2, XCircle, HelpCircle, Volume2, Square, RefreshCw } from "lucide-react";
 import { PipelineHealthStrip } from "@/components/quantmacro/pipeline-health-strip";
 import type { GuidedThesis } from "@/lib/quant-macro/guided-thesis";
+import { watParts } from "@/lib/quant-macro/wat-time";
 import { cn } from "@/lib/utils";
 
 interface GuidedResponse {
@@ -41,7 +41,8 @@ interface GuidedResponse {
   };
   cotStale?: { asof: string | null; ageDays: number | null; stale: boolean };
   snapshotInfo?: { at: string | null; source: string; ageHours: number | null; stale: boolean };
-  todaysEvents?: Array<{ time: string; currency: string; event: string; importance: string; forecast: string; previous: string; actual?: string }>;
+  regime?: { label: string; vix: number | null; hyOas: number | null; pRiskOff: number | null } | null;
+  todaysEvents?: Array<{ time: string; timeWat?: string; currency: string; event: string; importance: string; forecast: string; previous: string; actual?: string }>;
   changes?: Array<{ label: string; from: string; to: string }>;
   previousAt?: string | null;
   riskSettings: { equity: number; riskPct: number; riskUsd: number; source: string };
@@ -88,6 +89,14 @@ function mondayKey(d = new Date()): string {
   // previous day in UTC+ timezones.
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
+}
+
+/** Snapshot timestamp ("2026-12-30 06:29:44 UTC") -> "2026-12-30 07:29 WAT". */
+function fmtWatStamp(ts: string | null | undefined): string {
+  if (!ts) return "unknown time";
+  const ms = Date.parse(ts.replace(" ", "T").replace(" UTC", "Z"));
+  const w = watParts(ms);
+  return w ? `${w.date} ${w.time} WAT` : ts;
 }
 
 const verdictCls: Record<string, string> = {
@@ -303,7 +312,7 @@ export function GuidedBriefPage() {
       <div className="p-6 max-w-5xl">
         <div className="flex items-center justify-center gap-2 border border-border bg-card py-12">
           <Loader2 size={16} className="animate-spin text-muted-foreground" />
-          <span className="text-sm text-muted-foreground">Building today's guided brief…</span>
+          <span className="text-sm text-muted-foreground">Building today's guide…</span>
         </div>
       </div>
     );
@@ -313,7 +322,7 @@ export function GuidedBriefPage() {
     return (
       <div className="p-6 max-w-5xl">
         <div className="border border-destructive/40 bg-destructive/5 p-4 text-center">
-          <p className="text-sm text-foreground mb-2">Couldn't load the guided brief — try refreshing.</p>
+          <p className="text-sm text-foreground mb-2">Couldn't load today's guide — try refreshing.</p>
           <button onClick={load} className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground">Retry</button>
         </div>
       </div>
@@ -322,16 +331,19 @@ export function GuidedBriefPage() {
 
   const thesis = data.live;
   const isTrade = thesis.decision === "guided_trade" && thesis.card;
+  const pairGates = thesis.pairGates ?? [];
+  const wrongIf = thesis.wrongIf ?? [];
+  const openPairs = pairGates.filter((p) => p.result === "open").length;
   const checkedCount = thesis.sundayChecklist.filter((i) => checked[i.key]).length;
 
   return (
     <div className="p-6 max-w-5xl">
       <div className="mb-6">
-        <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Quant Macro · Guided mode</p>
+        <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Quant Macro · Today&apos;s Guide</p>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="font-serif text-2xl md:text-3xl text-foreground">Today&apos;s guided brief</h1>
+          <h1 className="font-serif text-2xl md:text-3xl text-foreground">Today&apos;s guide</h1>
           <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-border text-muted-foreground">
-            {thesis.source} data · {thesis.asof}
+            {thesis.source} data · {fmtWatStamp(thesis.asof)}
           </span>
         </div>
         <p className="text-sm text-muted-foreground mt-1">
@@ -357,42 +369,24 @@ export function GuidedBriefPage() {
         </div>
       )}
 
-      {data.todaysEvents && data.todaysEvents.length > 0 && (
-        <div className="border border-border bg-card p-4 mb-4">
-          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Today&apos;s releases (UTC)</p>
-          <ul className="space-y-1.5">
-            {data.todaysEvents.map((e, i) => (
-              <li key={i} className="flex items-baseline gap-2 text-sm">
-                <span className="font-tabular text-muted-foreground w-12 shrink-0">{e.time || "—"}</span>
-                <span className={"font-semibold " + (e.importance === "high" ? "text-red-500" : "text-amber-500")}>{e.currency}</span>
-                <span className="text-foreground">{e.event}</span>
-                {e.forecast && <span className="text-xs text-muted-foreground">fcast {e.forecast}{e.previous ? ` · prev ${e.previous}` : ""}</span>}
-                {e.actual && <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">printed {e.actual}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {/* Status bar */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border border-border bg-card px-3 py-2 mb-4 text-[11px] text-muted-foreground">
+        <span>
+          Regime <span className="font-medium text-foreground">{data.regime?.label ?? "UNKNOWN"}</span>
+          {data.regime?.vix != null ? ` · VIX ${data.regime.vix}` : ""}
+          {data.regime?.hyOas != null ? ` · credit spread ${data.regime.hyOas}%` : ""}
+          {data.regime?.pRiskOff != null ? ` · risk-off odds ${Math.round(data.regime.pRiskOff * 100)}%` : ""}
+        </span>
+        <span>
+          Snapshot <span className="font-tabular text-foreground">{fmtWatStamp(data.snapshotInfo?.at ?? thesis.asof)}</span>
+          {data.snapshotInfo?.ageHours != null ? ` · ${data.snapshotInfo.ageHours}h old` : ""}
+        </span>
+        <span>
+          Sizing risk <span className="font-tabular text-foreground">${data.riskSettings.riskUsd.toFixed(2)}</span> ({data.riskSettings.riskPct}% of ${data.riskSettings.equity.toLocaleString()})
+        </span>
+      </div>
 
-      {data.changes && data.changes.length > 0 && (
-        <div className="border border-border bg-card p-4 mb-4">
-          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">
-            What changed{data.previousAt ? ` since ${new Date(data.previousAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
-          </p>
-          <ul className="space-y-1.5">
-            {data.changes.map((c, i) => (
-              <li key={i} className="flex items-baseline gap-2 text-sm">
-                <span className="text-foreground font-medium">{c.label}</span>
-                <span className="font-tabular text-muted-foreground line-through decoration-red-500/50">{c.from}</span>
-                <span aria-hidden>→</span>
-                <span className="font-tabular text-foreground font-semibold">{c.to}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Decision hero */}
+      {/* ── Today's call ── */}
       <div className={cn("border p-5 mb-4", isTrade ? "border-emerald-500/50 bg-emerald-500/5" : "border-amber-500/50 bg-amber-500/5")}>
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
           <h2 className="font-serif text-xl text-foreground">{thesis.headline}</h2>
@@ -416,13 +410,6 @@ export function GuidedBriefPage() {
             {refreshing ? "Refreshing macro data…" : "Refresh macro data"}
           </button>
           <button
-            onClick={saveToday}
-            disabled={saving || (!!data.savedToday && !data.savedToday.cronCreated)}
-            className="text-xs border border-foreground bg-foreground text-background px-3 py-1.5 disabled:opacity-40"
-          >
-            {saving ? "Saving…" : data.savedToday?.cronCreated ? "Replace morning call with mine" : data.savedToday ? "Saved for today ✓" : "Save today's call"}
-          </button>
-          <button
             onClick={toggleSpeak}
             className="text-xs border border-border px-3 py-1.5 text-muted-foreground hover:text-foreground flex items-center gap-1.5"
           >
@@ -437,10 +424,6 @@ export function GuidedBriefPage() {
               {loggingTrade ? "Logging…" : "Log guided trade to journal"}
             </button>
           )}
-          <span className="text-[11px] text-muted-foreground">
-            Sizing: ${data.riskSettings.riskUsd.toFixed(2)} risk ({data.riskSettings.riskPct}% of ${data.riskSettings.equity.toLocaleString()}, source: {data.riskSettings.source})
-          </span>
-          {saveMsg && <span className="text-[11px] text-muted-foreground">{saveMsg}</span>}
           {refreshMsg && <span className="text-[11px] text-muted-foreground">{refreshMsg}</span>}
           {logMsg && (
             <span className="text-[11px] text-muted-foreground">
@@ -474,111 +457,253 @@ export function GuidedBriefPage() {
             <span className="text-[11px] text-muted-foreground">With a ticket it counts against the playbook; blank logs unverified (Telegram `verify` works too).</span>
           </div>
         )}
+
+        {isTrade && thesis.card && (
+          <div className="border border-border bg-card p-4 mt-4">
+            <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Trade card — only at the level</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              <div><p className="text-[10px] uppercase text-muted-foreground">Pair</p><p className="font-tabular font-semibold text-foreground">{thesis.card.direction} {thesis.card.pair}</p></div>
+              <div><p className="text-[10px] uppercase text-muted-foreground">Trigger (reference)</p><p className="font-tabular text-foreground">{thesis.card.trigger}</p></div>
+              <div><p className="text-[10px] uppercase text-muted-foreground">Stop</p><p className="font-tabular text-negative">{thesis.card.stop}</p></div>
+              <div><p className="text-[10px] uppercase text-muted-foreground">Target ({thesis.card.riskReward}R)</p><p className="font-tabular text-positive">{thesis.card.target}</p></div>
+            </div>
+            <p className="text-xs text-foreground mt-3">{thesis.card.size.note}</p>
+            {thesis.card.size.lots != null && <p className="text-xs text-muted-foreground">Size: {thesis.card.size.lots} lots ({thesis.card.size.units?.toLocaleString()} units)</p>}
+            <p className="text-xs text-muted-foreground mt-1"><span className="text-foreground font-medium">Wrong if:</span> {thesis.card.invalidation}</p>
+            {thesis.card.expires && <p className="text-[11px] text-muted-foreground">Ticket expires {thesis.card.expires}.</p>}
+            {watch.price != null && (
+              <p className={"text-xs mt-2 font-medium " + (watch.accepted ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+                {watch.accepted
+                  ? `✅ Auction accepted ${thesis.card.direction === "Long" ? "above" : "below"} trigger — price held beyond ${thesis.card.trigger} for 60s+ (last ${watch.price})`
+                  : watch.since != null
+                    ? `👀 Beyond trigger ${thesis.card.trigger} — confirming acceptance… (last ${watch.price})`
+                    : `👀 Watching trigger ${thesis.card.trigger} — last ${watch.price}, not yet beyond`}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Safety gates for this call */}
+        <div className="border border-border bg-card p-4 mt-4">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-3">Safety gates for this call — all must pass</p>
+          <div className="grid md:grid-cols-2 gap-2">
+            {thesis.gates.map((g) => (
+              <div key={g.key} className="flex items-start gap-2 text-xs">
+                {g.passed
+                  ? <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  : <XCircle size={14} className="mt-0.5 shrink-0 text-red-500" />}
+                <div>
+                  <span className={cn("font-medium", g.passed ? "text-foreground" : "text-red-600 dark:text-red-400")}>{g.label}</span>
+                  <span className="text-muted-foreground"> — {g.detail}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {/* Guided card */}
-      {isTrade && thesis.card && (
-        <div className="border border-border bg-card p-4 mb-4">
-          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Trade card — only at the level</p>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-            <div><p className="text-[10px] uppercase text-muted-foreground">Pair</p><p className="font-tabular font-semibold text-foreground">{thesis.card.direction} {thesis.card.pair}</p></div>
-            <div><p className="text-[10px] uppercase text-muted-foreground">Trigger (reference)</p><p className="font-tabular text-foreground">{thesis.card.trigger}</p></div>
-            <div><p className="text-[10px] uppercase text-muted-foreground">Stop</p><p className="font-tabular text-negative">{thesis.card.stop}</p></div>
-            <div><p className="text-[10px] uppercase text-muted-foreground">Target ({thesis.card.riskReward}R)</p><p className="font-tabular text-positive">{thesis.card.target}</p></div>
+      {/* ── Today's events in WAT ── */}
+      <div className="border border-border bg-card p-4 mb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Today&apos;s events — West Africa Time (WAT)</p>
+          <span className="text-[10px] text-muted-foreground">Lagos clock, UTC+1 · high and medium impact releases</span>
+        </div>
+        {data.todaysEvents && data.todaysEvents.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-[10px] uppercase text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">WAT</th>
+                  <th className="py-1 pr-3">Currency</th>
+                  <th className="py-1 pr-3">Event</th>
+                  <th className="py-1 pr-3">Impact</th>
+                  <th className="py-1 pr-3">Forecast</th>
+                  <th className="py-1 pr-3">Previous</th>
+                  <th className="py-1">Printed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.todaysEvents.map((e, i) => (
+                  <tr key={i} className="border-t border-border/60 align-top">
+                    <td className="py-1.5 pr-3 font-tabular text-foreground">{e.timeWat ?? e.time ?? "—"}</td>
+                    <td className={cn("py-1.5 pr-3 font-semibold", e.importance === "high" ? "text-red-500" : "text-amber-500")}>{e.currency}</td>
+                    <td className="py-1.5 pr-3 text-foreground">{e.event}</td>
+                    <td className="py-1.5 pr-3">
+                      <span className={cn(
+                        "text-[10px] uppercase tracking-wider px-1.5 py-0.5 border",
+                        e.importance === "high" ? "border-red-500/40 text-red-600 dark:text-red-400" : "border-amber-500/40 text-amber-600 dark:text-amber-400",
+                      )}>
+                        {e.importance}
+                      </span>
+                    </td>
+                    <td className="py-1.5 pr-3 font-tabular text-muted-foreground">{e.forecast || "—"}</td>
+                    <td className="py-1.5 pr-3 font-tabular text-muted-foreground">{e.previous || "—"}</td>
+                    <td className="py-1.5 font-tabular font-semibold text-emerald-600 dark:text-emerald-400">{e.actual || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <p className="text-xs text-foreground mt-3">{thesis.card.size.note}</p>
-          {thesis.card.size.lots != null && <p className="text-xs text-muted-foreground">Size: {thesis.card.size.lots} lots ({thesis.card.size.units?.toLocaleString()} units)</p>}
-          <p className="text-xs text-muted-foreground mt-1"><span className="text-foreground font-medium">Wrong if:</span> {thesis.card.invalidation}</p>
-          {thesis.card.expires && <p className="text-[11px] text-muted-foreground">Ticket expires {thesis.card.expires}.</p>}
-          {watch.price != null && (
-            <p className={"text-xs mt-2 font-medium " + (watch.accepted ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
-              {watch.accepted
-                ? `✅ Auction accepted ${thesis.card.direction === "Long" ? "above" : "below"} trigger — price held beyond ${thesis.card.trigger} for 60s+ (last ${watch.price})`
-                : watch.since != null
-                  ? `👀 Beyond trigger ${thesis.card.trigger} — confirming acceptance… (last ${watch.price})`
-                  : `👀 Watching trigger ${thesis.card.trigger} — last ${watch.price}, not yet beyond`}
-            </p>
-          )}
+        ) : (
+          <p className="text-xs text-muted-foreground">No high or medium impact releases left today in WAT.</p>
+        )}
+        <p className="text-[11px] text-muted-foreground mt-2">
+          No fresh entry within 30 minutes of a high-impact release. Check the{" "}
+          <a className="underline hover:text-foreground" href="?project=quantmacro&section=calendar">economic calendar</a> for the rest of the week.
+        </p>
+      </div>
+
+      {/* ── Pair gate table ── */}
+      <div className="border border-border bg-card p-4 mb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Pair gate table</p>
+          <span className="text-[11px] text-muted-foreground">
+            {openPairs} of {pairGates.length} ranked pairs pass every gate
+          </span>
+        </div>
+        {pairGates.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No ranked pairs in the snapshot.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-[10px] uppercase text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">Ticket</th>
+                  <th className="py-1 pr-3">Auction</th>
+                  <th className="py-1 pr-3">Crowded</th>
+                  <th className="py-1 pr-3">Next high-impact release (WAT)</th>
+                  <th className="py-1">Gate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pairGates.map((row) => {
+                  const isCandidate = thesis.candidatePair === row.pair;
+                  const crowdedGate = row.gates.find((g) => g.key === "positioning");
+                  return (
+                    <tr
+                      key={row.pair}
+                      className={cn(
+                        "border-t border-border/60 align-top",
+                        isCandidate && "bg-emerald-500/5",
+                      )}
+                    >
+                      <td className="py-2 pr-3">
+                        <span className="font-tabular font-semibold text-foreground">{row.pair}</span>
+                        {row.scoreDiff != null && (
+                          <span className="block text-[10px] text-muted-foreground">gap {row.scoreDiff.toFixed(1)} pts</span>
+                        )}
+                        {isCandidate && (
+                          <span className="inline-block mt-0.5 text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Today&apos;s call</span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3">
+                        <span className="font-medium text-foreground">{row.action}</span>
+                        {row.snapshotConfidence && row.snapshotConfidence !== "—" && (
+                          <span className="block text-[10px] text-muted-foreground">{row.snapshotConfidence} confidence</span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3 text-muted-foreground">{row.auctionState ?? "—"}</td>
+                      <td className="py-2 pr-3">
+                        <span className={crowdedGate?.passed ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
+                          {crowdedGate?.passed ? "Clear" : "Crowded"}
+                        </span>
+                      </td>
+                      <td className="py-2 pr-3 text-muted-foreground">
+                        {row.nextEvent ? (
+                          <>
+                            <span className="text-foreground">{row.nextEvent.event}</span> ({row.nextEvent.currency})
+                            <span className="block font-tabular">{row.nextEvent.timeWat} WAT</span>
+                          </>
+                        ) : (
+                          "None scheduled"
+                        )}
+                      </td>
+                      <td className="py-2">
+                        {row.result === "open" ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                            <CheckCircle2 size={12} /> Open
+                          </span>
+                        ) : (
+                          <>
+                            <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 font-medium">
+                              <XCircle size={12} /> Blocked
+                            </span>
+                            <span className="block text-[10px] text-muted-foreground mt-0.5">{row.blockers.join(", ")}</span>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="text-[11px] text-muted-foreground mt-2">
+          Open means the pair passes all checks: ticket active, auction not rejected, positioning not crowded, no release inside 30 minutes, market open, stop and target set. A blocked pair is not a trade today.
+        </p>
+      </div>
+
+      {/* ── What would prove the view wrong ── */}
+      <div className="border border-border bg-card p-4 mb-4">
+        <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">What would prove the view wrong</p>
+        {wrongIf.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No invalidation conditions defined.</p>
+        ) : (
+          <ul className="space-y-2">
+            {wrongIf.map((w, i) => (
+              <li key={i} className="flex items-start gap-2 text-xs">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                <span>
+                  <span className="font-medium text-foreground">{w.label}:</span>{" "}
+                  <span className="text-muted-foreground">{w.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-[11px] text-muted-foreground mt-2">
+          Written before entry. If one of these happens, the view is wrong — stand down or exit. Do not debate it after the trade is on.
+        </p>
+      </div>
+
+      {/* ── What changed since yesterday ── */}
+      {data.changes && data.changes.length > 0 && (
+        <div className="border border-border bg-card p-4 mb-4">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">
+            What changed{data.previousAt ? ` since ${new Date(data.previousAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+          </p>
+          <ul className="space-y-1.5">
+            {data.changes.map((c, i) => (
+              <li key={i} className="flex items-baseline gap-2 text-sm">
+                <span className="text-foreground font-medium">{c.label}</span>
+                <span className="font-tabular text-muted-foreground line-through decoration-red-500/50">{c.from}</span>
+                <span aria-hidden>→</span>
+                <span className="font-tabular text-foreground font-semibold">{c.to}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
-      {/* Gates */}
+      {/* ── Save and score ── */}
       <div className="border border-border bg-card p-4 mb-4">
-        <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-3">Safety gates — all must pass</p>
-        <div className="grid md:grid-cols-2 gap-2">
-          {thesis.gates.map((g) => (
-            <div key={g.key} className="flex items-start gap-2 text-xs">
-              {g.passed
-                ? <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                : <XCircle size={14} className="mt-0.5 shrink-0 text-red-500" />}
-              <div>
-                <span className={cn("font-medium", g.passed ? "text-foreground" : "text-red-600 dark:text-red-400")}>{g.label}</span>
-                <span className="text-muted-foreground"> — {g.detail}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Scorecard */}
-      <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">The evidence chain — seven links</p>
-      <div className="grid md:grid-cols-2 gap-3 mb-4">
-        {thesis.links.map((l) => (
-          <div key={l.key} className="border border-border bg-card p-3">
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <p className="text-xs font-medium text-foreground">{l.label}</p>
-              <span className={cn("text-[10px] uppercase tracking-wider px-1.5 py-0.5 border shrink-0", verdictCls[l.verdict])}>{l.verdict}</span>
-            </div>
-            <p className="text-xs text-muted-foreground mb-2">{l.evidence}</p>
-            <details>
-              <summary className="text-[11px] text-muted-foreground cursor-pointer flex items-center gap-1 hover:text-foreground">
-                <HelpCircle size={12} /> Teach me — what this means
-              </summary>
-              <p className="text-[11px] text-foreground leading-relaxed mt-1.5">{l.plain}</p>
-              <p className="text-[11px] text-muted-foreground leading-relaxed mt-1"><span className="text-foreground">What would change this:</span> {l.whatWouldChange}</p>
-            </details>
-            {LEARN_MODULE_BY_LINK[l.key] != null && (
-              <a
-                className="inline-block text-[11px] text-[var(--stem)] underline hover:opacity-80 mt-1.5"
-                href={`?project=quantmacro&section=study-guide&module=${LEARN_MODULE_BY_LINK[l.key]}`}
-              >
-                Learn this in the Study Guide →
-              </a>
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Save today&apos;s call and score it</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={saveToday}
+              disabled={saving || (!!data.savedToday && !data.savedToday.cronCreated)}
+              className="text-xs border border-foreground bg-foreground text-background px-3 py-1.5 disabled:opacity-40"
+            >
+              {saving ? "Saving…" : data.savedToday?.cronCreated ? "Replace morning call with mine" : data.savedToday ? "Saved for today ✓" : "Save today's call"}
+            </button>
+            {saveMsg && <span className="text-[11px] text-muted-foreground">{saveMsg}</span>}
           </div>
-        ))}
-      </div>
-
-      {/* Sunday wizard */}
-      <div className="border border-border bg-card p-4 mb-4">
-        <div className="flex items-baseline justify-between mb-3">
-          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Sunday prep — five questions before the week ({checkedCount}/5 done)</p>
-          <a className="text-[11px] text-muted-foreground underline hover:text-foreground" href="?project=quantmacro&section=study-guide">Open Macro Study Guide</a>
         </div>
-        <div className="flex flex-col gap-2">
-          {thesis.sundayChecklist.map((item) => (
-            <label key={item.key} className="flex items-start gap-2 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                className="mt-0.5 accent-emerald-600"
-                checked={!!checked[item.key]}
-                onChange={() => toggleCheck(item.key)}
-              />
-              <span>
-                <span className="font-medium text-foreground">{item.question}:</span>{" "}
-                <span className="text-muted-foreground">{item.answer}</span>
-                <span className="block text-[11px] text-muted-foreground/80 mt-0.5">{item.detail}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Track record */}
-      <div className="border border-border bg-card p-4 mb-4">
-        <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Guidance track record — scored against real prices</p>
         {data.stats.calls === 0 ? (
-          <p className="text-xs text-muted-foreground">No saved calls yet. Save today's call above; outcomes are scored after 5–20 trading days.</p>
+          <p className="text-xs text-muted-foreground">No saved calls yet. Save today&apos;s call above; outcomes are scored after 5–20 trading days.</p>
         ) : (
           <>
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs mb-3">
@@ -610,12 +735,73 @@ export function GuidedBriefPage() {
             </div>
           </>
         )}
+        <p className="text-[11px] text-muted-foreground mt-2">
+          Each saved call is scored against real daily closes: stop hit = −1R, target hit = the reward, or the result at 20 trading days. Losing history caps confidence in new calls.
+        </p>
       </div>
 
-      {/* Glossary */}
-      <div className="border border-border bg-card p-4">
-        <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Plain-English glossary</p>
-        <div className="flex flex-col gap-2">
+      {/* ── Details (collapsed by default) ── */}
+      <details className="border border-border bg-card p-4 mb-4">
+        <summary className="text-xs font-medium text-foreground cursor-pointer">
+          Details — 7-link scorecard
+        </summary>
+        <div className="grid md:grid-cols-2 gap-3 mt-3">
+          {thesis.links.map((l) => (
+            <div key={l.key} className="border border-border bg-background p-3">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <p className="text-xs font-medium text-foreground">{l.label}</p>
+                <span className={cn("text-[10px] uppercase tracking-wider px-1.5 py-0.5 border shrink-0", verdictCls[l.verdict])}>{l.verdict}</span>
+              </div>
+              <p className="text-xs text-muted-foreground mb-2">{l.evidence}</p>
+              <details>
+                <summary className="text-[11px] text-muted-foreground cursor-pointer flex items-center gap-1 hover:text-foreground">
+                  <HelpCircle size={12} /> Teach me — what this means
+                </summary>
+                <p className="text-[11px] text-foreground leading-relaxed mt-1.5">{l.plain}</p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed mt-1"><span className="text-foreground">What would change this:</span> {l.whatWouldChange}</p>
+              </details>
+              {LEARN_MODULE_BY_LINK[l.key] != null && (
+                <a
+                  className="inline-block text-[11px] text-[var(--stem)] underline hover:opacity-80 mt-1.5"
+                  href={`?project=quantmacro&section=study-guide&module=${LEARN_MODULE_BY_LINK[l.key]}`}
+                >
+                  Learn this in the Study Guide →
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <details className="border border-border bg-card p-4 mb-4">
+        <summary className="text-xs font-medium text-foreground cursor-pointer">
+          Details — Sunday prep checklist ({checkedCount}/5 done)
+        </summary>
+        <div className="flex flex-col gap-2 mt-3">
+          {thesis.sundayChecklist.map((item) => (
+            <label key={item.key} className="flex items-start gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-emerald-600"
+                checked={!!checked[item.key]}
+                onChange={() => toggleCheck(item.key)}
+              />
+              <span>
+                <span className="font-medium text-foreground">{item.question}:</span>{" "}
+                <span className="text-muted-foreground">{item.answer}</span>
+                <span className="block text-[11px] text-muted-foreground/80 mt-0.5">{item.detail}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <a className="inline-block text-[11px] text-muted-foreground underline hover:text-foreground mt-3" href="?project=quantmacro&section=study-guide">Open Macro Study Guide</a>
+      </details>
+
+      <details className="border border-border bg-card p-4">
+        <summary className="text-xs font-medium text-foreground cursor-pointer">
+          Details — plain-English glossary
+        </summary>
+        <div className="flex flex-col gap-2 mt-3">
           {GLOSSARY.map((g) => (
             <details key={g.term}>
               <summary className="text-xs text-foreground cursor-pointer hover:underline">{g.term}</summary>
@@ -623,7 +809,7 @@ export function GuidedBriefPage() {
             </details>
           ))}
         </div>
-      </div>
+      </details>
     </div>
   );
 }

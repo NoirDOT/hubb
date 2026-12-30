@@ -20,14 +20,12 @@ const RegimePage = d(() => import("@/routes/quantmacro").then(m => ({ default: m
 const AdvisorPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.AdvisorPage })));
 const CurrencyStrengthPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CurrencyStrengthPage })));
 const SectorRotationPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.SectorRotationPage })));
-const DailyBriefPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.DailyBriefPage })));
 const SectorBacktestPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.SectorBacktestPage })));
 const CotPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CotPage })));
 const NewsfeedPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.NewsfeedPage })));
 const CalendarPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CalendarPage })));
 const EconomicDataPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.EconomicDataPage })));
 const CentralBanksPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CentralBanksPage })));
-const BriefingsPage = d(() => import("@/routes/quantmacro/BriefingsPage").then(m => ({ default: m.BriefingsPage })));
 const OnchainPanel = d(() => import("@/components/dashboard/OnchainPanel").then(m => ({ default: m.OnchainPanel })));
 const SentimentPage = d(() => import("@/routes/quantmacro/SentimentPage").then(m => ({ default: m.SentimentPage })));
 const StudyGuidePage = d(() => import("@/routes/quantmacro/StudyGuidePage").then(m => ({ default: m.StudyGuidePage })));
@@ -40,7 +38,6 @@ const SECTION_LABELS: Record<string, string> = {
   regime: "Regime & Sentiment",
   "currency-strength": "Currency Strength",
   "sector-rotation": "Sector Rotation",
-  "daily-brief": "Daily Brief",
   "sector-backtest": "Sector Backtest",
   cot: "COT Positioning",
   newsfeed: "Newsfeed",
@@ -48,7 +45,6 @@ const SECTION_LABELS: Record<string, string> = {
   "economic-data": "Economic Data",
   "central-banks": "Central Banks",
   "fractal-investment": "Sector Rotation",
-  "ai-briefing": "AI Briefing",
   onchain: "Crypto Market Data",
   sentiment: "Sentiment",
   "study-guide": "Macro Study Guide",
@@ -125,8 +121,6 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <CurrencyStrengthPage />;
       case "sector-rotation":
         return <SectorRotationPage />;
-      case "daily-brief":
-        return <DailyBriefPage />;
       case "sector-backtest":
         return <SectorBacktestPage />;
       case "cot":
@@ -139,9 +133,11 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <EconomicDataPage />;
       case "central-banks":
         return <CentralBanksPage />;
+      // Daily Brief and AI Briefing were removed from the nav. Today's Guide
+      // is the only brief. Old links land on it.
+      case "daily-brief":
       case "ai-briefing":
-        return <BriefingsPage />;
-      // Fractal Investment was removed from the nav. Old links land on the
+        return <GuidedBriefPage />;      // Fractal Investment was removed from the nav. Old links land on the
       // sector-rotation panel (the live relative-strength view).
       case "fractal-investment":
         return <SectorRotationPage />;
