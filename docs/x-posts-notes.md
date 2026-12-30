@@ -152,6 +152,65 @@ Stooq ~16), and FRED covers daily closes. A manual one-off download of
 the daily zip before shutdown remains possible for a personal deep-history
 archive, but nothing in HUBB depends on it. See docs/free-data.md.
 
+## 15. @lodestarmacro — "How to use macro to win at trading" (29 Dec 2026)
+
+https://x.com/lodestarmacro/status/2137902334441345198 — a 10-page Lodestar
+Macro guide (image slides) covering the full loop: write the calendar,
+forecast and invalidation before each release; read surprises against
+expectations (details + revisions, not headlines); judge central banks by
+the path and guidance, not the decision; track the 2-year yield gap's
+*change* between the two currencies; compare each economy against its own
+central bank's expectations first; confirm with three *different* kinds of
+evidence (data surprises, yield gap, price trend — never double-count the
+same data); check flows/positioning (COT) and risk regime (carry unwind,
+haven demand); find the weakest link in the causal chain; size by
+volatility (ATR/stop distance), count shared exposure across positions,
+budget spread/slippage/swap and gap-beyond-stop risk; wait for the release
+to settle and check the 2-year confirmation; match holding period to the
+reason's timeframe; record confidence before outcomes and review decisions,
+not just results.
+
+**Use in HUBB:** nearly all of this is already implemented in our own terms
+(guided pre-event scenarios, priced-in SOFR/BoE OIS paths, measured
+surprise reactions + horizons with wait-to-settle +1h, 2Y differentials with
+change tracking, COT percentiles, regime suite, shared-exposure via the
+USD-factor view, execution costs in Study Guide Module 15, probability/Brier
+scoring on event calls). Two elements worth stealing explicitly: (1) the
+"pick indicators first" multiple-comparisons warning — our claim gating by
+sample size is the same discipline from the other side; (2) naming the
+*weakest link* in the daily view — the least-certain component of the
+current macro chain — which the explainer's conflict reporting approximates
+but does not yet state in one line. Sources cited by the guide (Treasury par
+yields, Fed, ECB, BLS, CFTC, FRED DGS2) are all already HUBB primary sources.
+
+## 16. New X bookmarks checked (29 Dec 2026 dump)
+
+Checked the user's latest bookmark-page dump (13 posts, 27–29 Dec). Mostly
+already-known material (Globalflows primer #13, HERMES/De-Americanisation
+arXiv links — PDFs now in Downloads, Nyx tiny-LLM open-source update,
+free-books Notion list). Three items are new:
+
+- **@CognitoMacro, "My approach to FX in 2027"** — six-step loop: identify
+  the macro regime → assess relative economic momentum → understand central
+  bank reaction functions → analyse what's priced in → identify divergences
+  → establish the main driver; repeat until the thesis changes. This is
+  exactly the Advisor's current architecture (regime suite → surprise
+  momentum → reaction functions via paths/asymmetry → driver attribution),
+  so no new build — it validates the existing order.
+- **@Vincent42_biu on LeJEPA-WM** — Brown/Chicago "world model" claim:
+  Sharpe 8.55 backtested on US stocks 2015–2024. Treat as unverified hype
+  until methodology/data are inspectable; not buildable on free data here
+  and not used.
+- **@JonatanRandin** — EURUSD possibly approaching a long-term cyclical
+  bottom (major lows 2–3 years apart since 2017). A chart-cycle opinion,
+  recorded as sentiment colour only; HUBB's EURUSD view comes from
+  differentials/paths, not cycle counting.
+
+Everything else in the dump (ICAN study posts, AI-agents roadmap zip,
+hedge-fund career roadmap, sector-rotation tracker promo, free-university
+aggregator, systematic-strategy marketing) has no HUBB model content and
+was not filed further.
+
 ## 1. @MacroTrench — https://x.com/MacroTrench/status/2131959750786965773
 
 Actual text — *"Sunday macro preparation: reassess central bank expectations ·

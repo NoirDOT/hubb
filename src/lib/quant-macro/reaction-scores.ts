@@ -72,6 +72,21 @@ export function horizonSampleTrust(n: number | null | undefined): "none" | "thin
   return n < MIN_TRUSTED_N ? "thin" : "ok";
 }
 
+/**
+ * Wilson score interval for a hit rate (95% default). Honest uncertainty for
+ * small cells: n=5 all-hits still spans roughly [0.57, 1.00], not certainty.
+ */
+export function wilsonInterval(hits: number, n: number, z = 1.96): [number, number] | null {
+  if (!(n > 0) || hits < 0 || hits > n) return null;
+  const p = hits / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const centre = (p + z2 / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  return [r3(Math.max(0, centre - half)), r3(Math.min(1, centre + half))];
+}
+
 /** eventCode -> measured rows for that event (one row per pair). */
 export type EventReactionMap = Record<string, EventReactionRow[]>;
 

@@ -20,6 +20,7 @@ Two rules hold for every item here:
 | [04-currency-strength.md](04-currency-strength.md) | @financialjuice | Low | Built |
 | [05-option-implied-paths.md](05-option-implied-paths.md) | @donnelly_brent | Low for now | Research done. No free API for EUR/GBP/JPY. |
 | [06-rejected.md](06-rejected.md) | @Xeunbadejo and others | None | Do not build |
+| [08-dukascopy-spike.md](08-dukascopy-spike.md) | Data-quality spike | Medium | Endpoint unreachable 29 Dec 2026 (404/503); retry in January |
 | [07-tweet-derived-models.md](07-tweet-derived-models.md) | @CognitionMacro model lists + "2027 relationships" | High | Built: spread percentiles, meeting asymmetry, market real yields, relationship monitor, financial-conditions impulse, Fed commentary tracker v0. 2Y non-US and ECB/BoJ per-meeting pricing stay gated. |
 
 ## Order of work

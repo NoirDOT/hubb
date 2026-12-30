@@ -82,7 +82,7 @@ export function DailyRoutinePage() {
   const storageKey = `${STORAGE_KEY}-${todayKey()}`;
   const [readiness, setReadiness] = useState({ sleep: 3, stress: 3, clarity: 3 });
   const [checks, setChecks] = useState<Record<string, boolean>>({});
-  const [expanded, setExpanded] = useState<string | null>("readiness");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [activePairs, setActivePairs] = useState<string[]>(["EURUSD", "GBPUSD"]);
   const [bias, setBias] = useState<Record<string, string>>({});
   const [levels, setLevels] = useState<Record<string, { buySide: string; sellSide: string }>>({});
@@ -237,6 +237,47 @@ export function DailyRoutinePage() {
 
       {/* Today, as the bot sees it: risk taken, loss taken, ready score, bias */}
       <TodayStrip />
+
+      {/* Simple daily card: the whole routine at a glance. Detail stays in
+          the collapsible sections below — open one only when you need it. */}
+      <div className="edgelog-card p-4 mb-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-sm font-semibold">Today in 30 seconds</p>
+          <Button onClick={saveRoutine} disabled={saving} size="sm">
+            {saving ? "Saving…" : "Save routine"}
+          </Button>
+        </div>
+        <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+          <div className="rounded-md border p-3">
+            <div className="text-[10px] uppercase tracking-wide text-[var(--text-3)]">Readiness</div>
+            <div className={`mt-1 text-lg font-bold ${avgReadiness < 3 ? "text-[var(--red)]" : "text-[var(--green)]"}`}>
+              {avgReadiness.toFixed(1)}/5
+            </div>
+            <div className="text-[11px] text-[var(--text-3)]">{avgReadiness < 3 ? "Rest day" : "Cleared"}</div>
+          </div>
+          <div className="rounded-md border p-3">
+            <div className="text-[10px] uppercase tracking-wide text-[var(--text-3)]">Checks done</div>
+            <div className="mt-1 text-lg font-bold">
+              {Object.values(checks).filter(Boolean).length}/{MORNING_CHECKS.length + PRETRADE_CHECKS.length + PRE_RELEASE_CHECKS.length}
+            </div>
+            <div className="text-[11px] text-[var(--text-3)]">{pretradeAllChecked ? "Cleared to execute" : "Open a checklist below"}</div>
+          </div>
+          <div className="rounded-md border p-3">
+            <div className="text-[10px] uppercase tracking-wide text-[var(--text-3)]">Bias written</div>
+            <div className="mt-1 text-lg font-bold">
+              {activePairs.filter((p) => bias[p]?.trim()).length}/{activePairs.length}
+            </div>
+            <div className="text-[11px] text-[var(--text-3)]">pairs ({activePairs.join(", ")})</div>
+          </div>
+          <div className="rounded-md border p-3">
+            <div className="text-[10px] uppercase tracking-wide text-[var(--text-3)]">Today&apos;s limits</div>
+            <div className="mt-1 text-lg font-bold">
+              {maxTrades} trades · {riskPerTrade}%
+            </div>
+            <div className="text-[11px] text-[var(--text-3)]">max daily {maxDailyRisk}%</div>
+          </div>
+        </div>
+      </div>
 
       {/* All-clear banner */}
       {pretradeAllChecked && (

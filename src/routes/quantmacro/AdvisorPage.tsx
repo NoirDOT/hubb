@@ -402,6 +402,35 @@ export function AdvisorPage() {
     trainN: number;
     holdout?: GeniusHoldout | null;
   } | null>(null);
+  const [alignment, setAlignment] = useState<Array<{
+    pair: string;
+    base: string;
+    quote: string;
+    direction: string;
+    ticks: Array<{ name: string; ok: boolean | null; detail: string }>;
+    score: number;
+    verdict: string;
+    weakestLink: string;
+  }> | null>(null);
+  const [implications, setImplications] = useState<Array<{
+    currency: string;
+    eventCode: string;
+    n: number;
+    hits: number;
+    hitRatePct: number | null;
+    ciLoPct: number | null;
+    ciHiPct: number | null;
+  }> | null>(null);
+  const [reactionModel, setReactionModel] = useState<{
+    buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number; ciLo?: number | null; ciHi?: number | null }>;
+    score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+    obsN: number;
+    asof: string;
+    longHistory?: {
+      score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+      obsN: number;
+    };
+  } | null>(null);
   const [ukReal, setUkReal] = useState<{
     asof: string;
     realPct: { y2_5: number | null; y5: number | null; y10: number | null };
@@ -698,6 +727,65 @@ export function AdvisorPage() {
         }
       } catch {
         setGenius(null);
+      }
+      try {
+        const mres = await fetch("/api/quant-macro/reaction-model", { cache: "no-store" });
+        if (mres.ok) {
+          const mjson = (await mres.json()) as {
+            reactionModel: {
+              buckets: Array<{ key: string; stance: string; sign: number; n: number; hits: number; hitRateShrunk: number; ciLo?: number | null; ciHi?: number | null }>;
+              score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+              obsN: number;
+              asof: string;
+              longHistory?: {
+                score: { n: number; modelHitPct: number | null; followHitPct: number | null; unconditionalHitPct: number | null };
+                obsN: number;
+              };
+            } | null;
+          };
+          setReactionModel(mjson.reactionModel);
+        }
+      } catch {
+        setReactionModel(null);
+      }
+      try {
+        const ires2 = await fetch("/api/quant-macro/implications-report", { cache: "no-store" });
+        if (ires2.ok) {
+          const ijson2 = (await ires2.json()) as {
+            groups: Array<{
+              currency: string;
+              eventCode: string;
+              n: number;
+              hits: number;
+              hitRatePct: number | null;
+              ciLoPct: number | null;
+              ciHiPct: number | null;
+            }>;
+          };
+          setImplications(ijson2.groups);
+        }
+      } catch {
+        setImplications(null);
+      }
+      try {
+        const alres = await fetch("/api/quant-macro/alignment", { cache: "no-store" });
+        if (alres.ok) {
+          const aljson = (await alres.json()) as {
+            rows: Array<{
+              pair: string;
+              base: string;
+              quote: string;
+              direction: string;
+              ticks: Array<{ name: string; ok: boolean | null; detail: string }>;
+              score: number;
+              verdict: string;
+              weakestLink: string;
+            }>;
+          };
+          setAlignment(aljson.rows);
+        }
+      } catch {
+        setAlignment(null);
       }
       try {
         const dres = await fetch("/api/quant-macro/driver-attribution", { cache: "no-store" });
@@ -1972,6 +2060,164 @@ export function AdvisorPage() {
               </table>
             </div>
           </>
+        )}
+      </section>
+
+      {/* Reaction model v0 (experimental) */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Reaction model v0 (experimental)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Direction-only model: P(next-day move follows the surprise) by surprise sign × regime
+          stance at release, shrunk toward the overall base rate. Walk-forward scored against
+          always-follow-the-surprise and unconditional baselines below — if it doesn’t beat
+          them, the baselines are the honest read. Not wired into the gate.
+        </p>
+        {!reactionModel || reactionModel.obsN === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Not enough measured history yet (needs stored consensus surprises with priors + bars).
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-sm">
+              Walk-forward over {reactionModel.score.n} releases: model{" "}
+              <span className="font-medium">{reactionModel.score.modelHitPct ?? "—"}%</span> vs
+              always-follow {reactionModel.score.followHitPct ?? "—"}% vs unconditional{" "}
+              {reactionModel.score.unconditionalHitPct ?? "—"}% (observed {reactionModel.obsN}).
+            </p>
+            {reactionModel.longHistory && reactionModel.longHistory.obsN > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Long-history proxy check (2010+, FRED prints vs trailing-mean expectation, Yahoo
+                daily closes; approximate scheduled release times): model{" "}
+                {reactionModel.longHistory.score.modelHitPct ?? "—"}% vs always-follow{" "}
+                {reactionModel.longHistory.score.followHitPct ?? "—"}% vs unconditional{" "}
+                {reactionModel.longHistory.score.unconditionalHitPct ?? "—"}% over{" "}
+                {reactionModel.longHistory.obsN} observations.
+              </p>
+            ) : null}
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 pr-3">Regime stance</th>
+                    <th className="py-1 pr-3">Surprise</th>
+                    <th className="py-1 pr-3">Releases</th>
+                    <th className="py-1 pr-3">Followed (raw)</th>
+                    <th className="py-1">Followed (shrunk)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reactionModel.buckets.slice(0, 14).map((b) => (
+                    <tr key={b.key} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{b.stance}</td>
+                      <td className="py-1.5 pr-3">{b.sign > 0 ? "hot" : "cold"}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{b.n}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{b.hits}</td>
+                      <td className="py-1.5 tabular-nums">
+                        {Math.round(b.hitRateShrunk * 100)}%
+                        {b.ciLo != null && b.ciHi != null ? (
+                          <span className="text-muted-foreground"> (95% CI {Math.round(b.ciLo * 100)}–{Math.round(b.ciHi * 100)}%)</span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Implications report: scored calls by currency × event */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Implications report (scored calls)</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Every scored event call grouped by currency × event: did the gate’s direction call
+          right, and how wide is the uncertainty? Wide intervals on small groups mean “not
+          decided yet”, whatever the point estimate says.
+        </p>
+        {!implications || implications.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No scored calls stored yet.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Currency</th>
+                  <th className="py-1 pr-3">Event</th>
+                  <th className="py-1 pr-3">Scored calls</th>
+                  <th className="py-1 pr-3">Right</th>
+                  <th className="py-1">Hit rate (95% CI)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {implications.slice(0, 20).map((g) => (
+                  <tr key={`${g.currency}|${g.eventCode}`} className="border-t align-top">
+                    <td className="py-1.5 pr-3 font-medium">{g.currency}</td>
+                    <td className="py-1.5 pr-3">{prettyEventCode(g.eventCode)}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{g.n}</td>
+                    <td className="py-1.5 pr-3 tabular-nums">{g.hits}</td>
+                    <td className="py-1.5 tabular-nums">
+                      {g.hitRatePct ?? "—"}%
+                      {g.ciLoPct != null && g.ciHiPct != null ? (
+                        <span className="text-muted-foreground"> ({g.ciLoPct}–{g.ciHiPct}%)</span>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Alignment check: do data / yields / price agree? */}
+      <section className="rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Alignment check</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          The relative-value lean proposed per pair, scored against three independent ticks:
+          surprise spread (data), 20-day change in the 2Y gap (yields), and direction-state lean
+          (price). 3/3 = clear, 2/3 = reduced, otherwise stand aside. Missing evidence never
+          counts as agreement, and the weakest link is named on every row.
+        </p>
+        {!alignment || alignment.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">Alignment check unavailable right now.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">Pair</th>
+                  <th className="py-1 pr-3">Proposed</th>
+                  <th className="py-1 pr-3">Data</th>
+                  <th className="py-1 pr-3">Yields</th>
+                  <th className="py-1 pr-3">Price</th>
+                  <th className="py-1 pr-3">Verdict</th>
+                  <th className="py-1">Weakest link</th>
+                </tr>
+              </thead>
+              <tbody>
+                {alignment
+                  .filter((r) => r.direction !== "none")
+                  .slice(0, 28)
+                  .map((r) => (
+                    <tr key={r.pair} className="border-t align-top">
+                      <td className="py-1.5 pr-3 font-medium">{r.pair}</td>
+                      <td className="py-1.5 pr-3">{r.direction}</td>
+                      {r.ticks.map((t) => (
+                        <td key={t.name} className="py-1.5 pr-3 tabular-nums">
+                          <span className={t.ok === true ? "text-[var(--green)]" : t.ok === false ? "text-[var(--red)]" : "text-muted-foreground"}>
+                            {t.ok === true ? "✓" : t.ok === false ? "✗" : "—"}
+                          </span>{" "}
+                          <span className="text-muted-foreground">{t.detail}</span>
+                        </td>
+                      ))}
+                      <td className="py-1.5 pr-3 font-medium capitalize">{r.verdict}</td>
+                      <td className="py-1.5 text-muted-foreground">{r.weakestLink}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 

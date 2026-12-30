@@ -96,6 +96,11 @@ import { classifyInflationDriver } from "../src/lib/quant-macro/inflation-split"
 import { parseBoeRealSpot } from "../src/lib/quant-macro/uk-real";
 import { carryToVol, realizedVolPct } from "../src/lib/quant-macro/relative-value";
 import { ridgeFit, ridgePredict, walkForward, buildMonthlyRows, trainTestSplit, tuneOnTrain, fitScaler, fitRidgeScaled, RIDGE_LAMBDA_GRID, PREDICTION_SHRINK_GRID, GENIUS_OBSERVATION_START, HOLDOUT_TRAIN_END, type MonthlyRow } from "../src/lib/quant-macro/genius-model";
+import { surpriseSignOf, fitBuckets, walkForwardReaction, bucketKey, surprisesFromPrints, forwardReturnPct, buildLongHistoryObs, type ReactionObs } from "../src/lib/quant-macro/reaction-model";
+import { wilsonInterval } from "../src/lib/quant-macro/reaction-scores";
+import { zonedTimeToUtc, nextScheduledReleases } from "../src/lib/quant-macro/release-times";
+import { buildImplicationsReport } from "../src/lib/quant-macro/implications-report";
+import { buildAlignment } from "../src/lib/quant-macro/alignment";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import {
   MIN_REGRESSION_N,
@@ -1204,6 +1209,80 @@ async function main() {
   check("commentary: long html capped at 8000", extractTextFromHtml(`<p>${"x".repeat(20000)}</p>`).length === 8000);
   check("commentary: score clamped to [-2,2]", clampScore(2.5) === 2 && clampScore(-3) === -2 && clampScore(1.2) === 1.2);
   check("commentary: confidence clamped to [0,100]", clampConfidence(150) === 100 && clampConfidence(-5) === 0);
+
+  // Reaction model v0 (pure buckets + walk-forward vs baselines).
+  check("reaction-model: surprise sign thresholds", surpriseSignOf(0.6) === 1 && surpriseSignOf(-0.6) === -1 && surpriseSignOf(0.49) === null && surpriseSignOf(0) === null);
+  const mkObs39 = (i: number, tight: boolean, hot: boolean, follow: boolean): ReactionObs => ({
+    ms: 1700000000000 + i * 86400000,
+    pair: "EURUSD",
+    family: "inflation",
+    surpriseZ: hot ? 1.2 : -1.2,
+    stance: tight ? "tightening" : "easing",
+    fwd1dPct: (hot ? 1 : -1) * (follow ? 1 : -1) * 0.3,
+  });
+  const obs39: ReactionObs[] = [];
+  for (let i = 0; i < 120; i++) {
+    const tight = i % 2 === 0;
+    const hot = i % 3 !== 0;
+    obs39.push(mkObs39(i, tight, hot, tight));
+  }
+  const buckets39 = fitBuckets(obs39);
+  const tightHot39 = buckets39.get(bucketKey(1, "tightening"))!;
+  const easeHot39 = buckets39.get(bucketKey(1, "easing"))!;
+  check("reaction-model: buckets learn stance-conditional follow rates", tightHot39.hitRateShrunk > 0.75 && easeHot39.hitRateShrunk < 0.45, JSON.stringify({ tightHot39, easeHot39 }));
+  const score39 = walkForwardReaction(obs39, 40);
+  check("reaction-model: walk-forward beats always-follow on stance-conditional truth", score39.modelHitPct != null && score39.followHitPct != null && score39.modelHitPct > score39.followHitPct && score39.n === 80, JSON.stringify(score39));
+  check("reaction-model: too little history -> empty score", walkForwardReaction(obs39.slice(0, 10)).modelHitPct === null);
+
+  // 40. Intervals, release schedules, implications grouping (pure).
+  const wi40 = wilsonInterval(9, 10)!;
+  check("wilson: 9/10 interval inside [0,1] and below certainty", wi40[0] > 0.5 && wi40[1] < 1 && wi40[0] < 0.9, JSON.stringify(wi40));
+  const wiSmall = wilsonInterval(5, 5)!;
+  check("wilson: 5/5 still wide (lower bound < 0.65)", wiSmall[0] < 0.65 && wiSmall[1] === 1, JSON.stringify(wiSmall));
+  check("wilson: n=0 -> null", wilsonInterval(0, 0) === null);
+  check("release-times: London winter 07:00 = 07:00 UTC", zonedTimeToUtc("2026-01-15", "07:00", "Europe/London").toISOString() === "2026-01-15T07:00:00.000Z");
+  check("release-times: London summer 07:00 BST = 06:00 UTC", zonedTimeToUtc("2026-07-15", "07:00", "Europe/London").toISOString() === "2026-07-15T06:00:00.000Z");
+  check("release-times: Tokyo 08:30 = 23:30 UTC previous day", zonedTimeToUtc("2026-03-20", "08:30", "Asia/Tokyo").toISOString() === "2026-03-19T23:30:00.000Z");
+  const next40 = nextScheduledReleases(new Date("2026-12-29T00:00:00Z"), 8);
+  check("release-times: next occurrence per schedule (4), sorted, all future", next40.length === 4 && next40.every((r, i) => i === 0 || next40[i - 1].instantUtc <= r.instantUtc) && next40[0].instantUtc > "2026-12-29T00:00:00.000Z", JSON.stringify(next40.map((r) => r.key)));
+  const impl40 = buildImplicationsReport([
+    { currency: "USD", eventCode: "USD_CPI", direction: "up", outcomeUp: true },
+    { currency: "USD", eventCode: "USD_CPI", direction: "up", outcomeUp: false },
+    { currency: "USD", eventCode: "USD_CPI", direction: "down", outcomeUp: false },
+    { currency: "EUR", eventCode: "EUR_CPI", direction: "none", outcomeUp: true },
+    { currency: "EUR", eventCode: "EUR_CPI", direction: "up", outcomeUp: null },
+  ]);
+  check("implications: groups scored directional calls only, hits counted", impl40.length === 1 && impl40[0].n === 3 && impl40[0].hits === 2 && impl40[0].hitRatePct === 66.7 && impl40[0].ciLoPct != null, JSON.stringify(impl40));
+
+  // 42. Long-history builder (pure): surprises, forward returns, obs assembly.
+  const prints42 = Array.from({ length: 30 }, (_, i) => ({
+    family: "inflation",
+    ms: Date.UTC(2020 + Math.floor(i / 12), i % 12, 13, 13, 30),
+    value: i === 29 ? 0.9 : 0.2 + (i % 3) * 0.01,
+  }));
+  const surprises42 = surprisesFromPrints(prints42);
+  check("long-history: surprises only after 12-print window + 5 surprise priors", surprises42.length === 13, `got ${surprises42.length}`);
+  check("long-history: final hot print gets large positive z", (surprises42.at(-1)?.z ?? 0) > 2, JSON.stringify(surprises42.at(-1)));
+  const bars42 = Array.from({ length: 10 }, (_, i) => ({ ms: Date.UTC(2026, 0, 5 + i), close: 100 + i }));
+  const fwd42 = forwardReturnPct(bars42, Date.UTC(2026, 0, 7, 13, 30));
+  check("long-history: forward return is EOD->next bar (+1% on +1/day closes ≈ +0.98%)", fwd42 != null && approx(fwd42, 0.9804, 0.01), String(fwd42));
+  const lhObs42 = buildLongHistoryObs(
+    [{ family: "inflation", ms: Date.UTC(2026, 0, 7, 13, 30), z: 1.5 }],
+    { EURUSD: bars42, GBPUSD: bars42 },
+  );
+  check("long-history: one hot event -> two pair obs, unknown stance", lhObs42.length === 2 && lhObs42.every((o) => o.stance === "unknown" && o.fwd1dPct > 0));
+
+  // 41. Alignment check: tick scoring, verdicts, weakest link (pure).
+  const alAll = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: 0.4, gapChg20dBp: 25, pairLean: "base" });
+  check("alignment: 3/3 ticks -> clear", alAll.score === 3 && alAll.verdict === "clear" && alAll.ticks.every((t) => t.ok === true), JSON.stringify(alAll));
+  const alTwo = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: 0.4, gapChg20dBp: -10, pairLean: "base" });
+  check("alignment: 2/3 -> reduced, weakest link names yields", alTwo.verdict === "reduced" && alTwo.weakestLink.startsWith("yields"), JSON.stringify(alTwo));
+  const alNone = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: null, gapChg20dBp: null, pairLean: null });
+  check("alignment: all evidence missing -> stand aside, ticks null not ok", alNone.verdict === "stand aside" && alNone.score === 0 && alNone.ticks.every((t) => t.ok === null));
+  const alMixed = buildAlignment({ pair: "GBPUSD", base: "GBP", quote: "USD", lean: "mixed", surpriseSpread: 0.9, gapChg20dBp: 40, pairLean: "base" });
+  check("alignment: no proposed direction -> stand aside regardless of ticks", alMixed.verdict === "stand aside" && alMixed.direction === "none");
+  const alQuote = buildAlignment({ pair: "USDJPY", base: "USD", quote: "JPY", lean: "quote", surpriseSpread: -0.3, gapChg20dBp: -15, pairLean: "quote" });
+  check("alignment: quote-lean sign flips all ticks consistently", alQuote.score === 3 && alQuote.verdict === "clear" && alQuote.direction === "long quote");
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);
