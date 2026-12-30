@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
 import { RefreshBadge } from "@/components/layout/RefreshBadge";
 import { useMacroData } from "@/lib/quant-macro/use-macro-data";
 
@@ -22,19 +23,13 @@ const SectorRotationPage = d(() => import("@/routes/quantmacro").then(m => ({ de
 const DailyBriefPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.DailyBriefPage })));
 const SectorBacktestPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.SectorBacktestPage })));
 const CotPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CotPage })));
-const IntermarketPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.IntermarketPage })));
 const NewsfeedPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.NewsfeedPage })));
 const CalendarPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CalendarPage })));
 const EconomicDataPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.EconomicDataPage })));
 const CentralBanksPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CentralBanksPage })));
-const PairAnalysisPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.PairAnalysisPage })));
-const BestPairsPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.BestPairsPage })));
-const FeatureEdgePage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.FeatureEdgePage })));
 const BriefingsPage = d(() => import("@/routes/quantmacro/BriefingsPage").then(m => ({ default: m.BriefingsPage })));
-const FractalInvestmentPage = d(() => import("@/routes/quantmacro/FractalInvestmentPage").then(m => ({ default: m.FractalInvestmentPage })));
 const OnchainPanel = d(() => import("@/components/dashboard/OnchainPanel").then(m => ({ default: m.OnchainPanel })));
-const SentimentPanel = d(() => import("@/components/dashboard/SentimentPanel").then(m => ({ default: m.SentimentPanel })));
-const SocialSentimentPanel = d(() => import("@/routes/quantmacro/SocialSentimentPanel").then(m => ({ default: m.SocialSentimentPanel })));
+const SentimentPage = d(() => import("@/routes/quantmacro/SentimentPage").then(m => ({ default: m.SentimentPage })));
 const StudyGuidePage = d(() => import("@/routes/quantmacro/StudyGuidePage").then(m => ({ default: m.StudyGuidePage })));
 const GuidedBriefPage = d(() => import("@/routes/quantmacro/GuidedBriefPage").then(m => ({ default: m.GuidedBriefPage })));
 
@@ -48,17 +43,13 @@ const SECTION_LABELS: Record<string, string> = {
   "daily-brief": "Daily Brief",
   "sector-backtest": "Sector Backtest",
   cot: "COT Positioning",
-  intermarket: "Intermarket",
   newsfeed: "Newsfeed",
   calendar: "Economic Calendar",
   "economic-data": "Economic Data",
   "central-banks": "Central Banks",
-  "best-pairs": "Best Pair Setups",
-  "pair-analysis": "Pair Analysis",
-  "feature-backtests": "Feature Backtests",
-  "fractal-investment": "Fractal Investment",
+  "fractal-investment": "Sector Rotation",
   "ai-briefing": "AI Briefing",
-  onchain: "On-Chain",
+  onchain: "Crypto Market Data",
   sentiment: "Sentiment",
   "study-guide": "Macro Study Guide",
 };
@@ -82,6 +73,8 @@ interface QuantMacroPageProps {
 
 export function QuantMacroPage({ section }: QuantMacroPageProps) {
   const qc = getQueryClient();
+  const [pipeRunning, setPipeRunning] = useState(false);
+  const [pipeMsg, setPipeMsg] = useState<{ kind: "ok" | "err" | "info"; text: string } | null>(null);
 
   // Show the macro snapshot's own time, not the time this section opened.
   const { data: macroData } = useMacroData();
@@ -93,6 +86,32 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
   })();
 
   const sectionLabel = SECTION_LABELS[section] ?? "Quant Macro";
+
+  async function runPipeline() {
+    if (pipeRunning) return;
+    setPipeRunning(true);
+    setPipeMsg({ kind: "info", text: "Running the macro pipeline. This can take 30–60 seconds." });
+    try {
+      const res = await fetch("/api/quant-macro/run-macro", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) {
+        throw new Error(j?.error || `HTTP ${res.status}`);
+      }
+      await qc.invalidateQueries();
+      setPipeMsg({ kind: "ok", text: j.message || "Macro pipeline complete." });
+    } catch (e: unknown) {
+      setPipeMsg({
+        kind: "err",
+        text: `Pipeline failed: ${e instanceof Error ? e.message : "unknown error"}`,
+      });
+    } finally {
+      setPipeRunning(false);
+    }
+  }
 
   function renderSection() {
     switch (section) {
@@ -112,8 +131,6 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <SectorBacktestPage />;
       case "cot":
         return <CotPage />;
-      case "intermarket":
-        return <IntermarketPage />;
       case "newsfeed":
         return <NewsfeedPage />;
       case "calendar":
@@ -122,25 +139,16 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <EconomicDataPage />;
       case "central-banks":
         return <CentralBanksPage />;
-      case "best-pairs":
-        return <BestPairsPage />;
-      case "pair-analysis":
-        return <PairAnalysisPage />;
-      case "feature-backtests":
-        return <FeatureEdgePage />;
       case "ai-briefing":
         return <BriefingsPage />;
+      // Fractal Investment was removed from the nav. Old links land on the
+      // sector-rotation panel (the live relative-strength view).
       case "fractal-investment":
-        return <FractalInvestmentPage />;
+        return <SectorRotationPage />;
       case "onchain":
         return <OnchainPanel />;
       case "sentiment":
-        return (
-          <>
-            <SentimentPanel />
-            <SocialSentimentPanel />
-          </>
-        );
+        return <SentimentPage />;
       case "study-guide":
         return <StudyGuidePage />;
       default:
@@ -159,8 +167,34 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
               {sectionLabel}
             </span>
           </div>
-          <RefreshBadge lastUpdated={lastUpdated} />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={runPipeline}
+              disabled={pipeRunning}
+              className="inline-flex items-center gap-1.5 text-xs border border-foreground bg-foreground text-background px-3 py-1.5 hover:bg-foreground/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Run macro pipeline"
+            >
+              <RefreshCw size={12} className={pipeRunning ? "animate-spin" : ""} />
+              {pipeRunning ? "Running pipeline…" : "Run Macro Pipeline"}
+            </button>
+            <RefreshBadge lastUpdated={lastUpdated} />
+          </div>
         </div>
+        {pipeMsg && (
+          <div
+            role="status"
+            className={`mx-6 lg:mx-10 mt-4 px-4 py-2 border text-xs ${
+              pipeMsg.kind === "ok"
+                ? "border-emerald-500/40 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300"
+                : pipeMsg.kind === "err"
+                  ? "border-rose-500/40 bg-rose-500/5 text-rose-700 dark:text-rose-300"
+                  : "border-amber-500/40 bg-amber-500/5 text-amber-700 dark:text-amber-300"
+            }`}
+          >
+            {pipeMsg.text}
+          </div>
+        )}
         <div className="px-6 lg:px-10 pt-6 pb-16">{renderSection()}</div>
       </div>
     </QueryClientProvider>

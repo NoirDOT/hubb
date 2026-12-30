@@ -946,6 +946,12 @@ export function AdvisorPage() {
             Can I trade this currency right now — and what usually happens after the news?
             Engine numbers only; this page never places trades.
           </p>
+          <p className="text-xs text-muted-foreground mt-1 max-w-3xl">
+            The gate is a risk filter. For each currency it reads the next high-impact
+            events, the prop-firm news blackout, the measured reaction after similar
+            releases, open USD exposure and weekend/liquidity flags. It returns TRADE,
+            REDUCE_SIZE or STAND_ASIDE. It does not pick a direction or an entry.
+          </p>
         </div>
         <button
           onClick={() => void load()}

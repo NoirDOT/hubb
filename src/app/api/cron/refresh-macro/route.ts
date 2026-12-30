@@ -5,7 +5,9 @@ import { recordCronRun } from "@/lib/cron-runs";
 // ─────────────────────────────────────────────────────────────────────────────
 // /api/cron/refresh-macro — Vercel Cron endpoint.
 //
-// Vercel Cron hits this on a schedule (see vercel.json → crons → every 4h).
+// Vercel Cron hits this daily (see vercel.json). GitHub Actions hits it every
+// 3 hours (see .github/workflows/refresh-macro.yml), since Vercel Hobby cron
+// is limited to once per day.
 // It runs the full macro pipeline (FRED + Yahoo + ForexFactory + RSS +
 // classify) and overwrites the "current" snapshot, so Quant Macro pages
 // always have fresh data without anyone manually clicking "Run Macro Pipeline".
@@ -18,8 +20,7 @@ import { recordCronRun } from "@/lib/cron-runs";
 // Vercel Cron config (vercel.json):
 //   { "crons": [{ "path": "/api/cron/refresh-macro", "schedule": "0 6 * * *" }] }
 //
-// Schedule: daily at 06:00 UTC — ahead of London session open. Vercel Hobby
-// limits cron to once-daily; upgrade to Pro for more frequent refreshes.
+// Schedule: Vercel daily at 06:00 UTC; GitHub Actions every 3 hours.
 //
 // To enable on Vercel:
 //   1. vercel.json is already committed (see root)

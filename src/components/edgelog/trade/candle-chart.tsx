@@ -161,13 +161,15 @@ export function CandleChart({ data, current, onSeek }: Props) {
   const endIdx = Math.min(candles.length, Math.ceil((clampedScroll + drawW) / slotSize) + 1);
   const view = candles.slice(startIdx, endIdx);
 
-  // Price calculations
+  // Price calculations — only bars up to the replay cursor. Future bars must
+  // not set the scale (or the trader can infer where price went).
   const prices: number[] = [];
-  for (const c of view) { prices.push(c.h, c.l); }
+  const shown = candles.slice(0, Math.min(candles.length, current + 1));
+  for (const c of shown) { prices.push(c.h, c.l); }
   prices.push(meta.entryPrice);
   if (meta.slPrice != null) prices.push(meta.slPrice);
   if (meta.tpPrice != null) prices.push(meta.tpPrice);
-  prices.push(meta.exitPrice);
+  if (current >= meta.exitIndex) prices.push(meta.exitPrice);
 
   const pMin = Math.min(...prices);
   const pMax = Math.max(...prices);
@@ -449,8 +451,10 @@ export function CandleChart({ data, current, onSeek }: Props) {
         {/* ── ★ CANDLES ★ ── */}
         <g clipPath="url(#chartArea)">
           {view.map((c, i) => {
-            const cx = x(i);
             const globalIdx = startIdx + i;
+            // True replay: bars after the cursor are not drawn at all.
+            if (globalIdx > current) return null;
+            const cx = x(i);
             const isCur = globalIdx === current;
             const isEntry = globalIdx === meta.entryIndex;
             const isExit = globalIdx === meta.exitIndex && current >= meta.exitIndex;
@@ -583,10 +587,12 @@ export function CandleChart({ data, current, onSeek }: Props) {
             drawW={drawW} badgeW={badgeW} badgeH={badgeH} fmtP={fmtP} />
         )}
         
-        <PriceLine price={meta.exitPrice} label="EXIT"
-          color={isProfit ? "#26a69a" : "#ef5350"}
-          bgColor={isProfit ? "rgba(38,166,154,0.08)" : "rgba(239,83,80,0.08)"} yPos={y(meta.exitPrice)}
-          drawW={drawW} badgeW={badgeW} badgeH={badgeH} fmtP={fmtP} />
+        {current >= meta.exitIndex && (
+          <PriceLine price={meta.exitPrice} label="EXIT"
+            color={isProfit ? "#26a69a" : "#ef5350"}
+            bgColor={isProfit ? "rgba(38,166,154,0.08)" : "rgba(239,83,80,0.08)"} yPos={y(meta.exitPrice)}
+            drawW={drawW} badgeW={badgeW} badgeH={badgeH} fmtP={fmtP} />
+        )}
 
         {/* Current price line */}
         {displayPrice != null && current >= meta.entryIndex && (

@@ -263,6 +263,7 @@ function looksLikeInvalidModelError(err: any): boolean {
   if (msg.includes("not found")) return true;
   if (msg.includes("does not exist")) return true;
   if (msg.includes("not_supported")) return true;
+  if (msg.includes("no longer available")) return true;
   return false;
 }
 
@@ -447,7 +448,8 @@ export async function callGemini(
           if (
             errMsg.includes("not found") ||
             errMsg.includes("not_supported") ||
-            errMsg.includes("does not exist")
+            errMsg.includes("does not exist") ||
+            errMsg.includes("no longer available")
           ) {
             geminiRotator.recordRateLimit(modelId, true);
             lastErr = new Error(
@@ -485,9 +487,14 @@ export async function callGemini(
 
         if (!res.ok) {
           const errBody = (await res.json().catch(() => ({}))) as GeminiResponse;
+          const rawMsg = String(errBody?.error?.message ?? res.statusText);
+          const keyProblem =
+            res.status === 401 ||
+            /api key not valid|api_key_invalid|invalid api key/i.test(rawMsg);
           const err = new Error(
-            `Gemini API request failed with status ${res.status}: ` +
-              `${errBody?.error?.message ?? res.statusText}`
+            keyProblem
+              ? `GEMINI_API_KEY is invalid or revoked (Google: ${rawMsg}). Replace the key in Settings → Secrets and restart the app.`
+              : `Gemini API request failed with status ${res.status}: ${rawMsg}`
           );
           // Non-recoverable error — propagate to caller
           throw err;

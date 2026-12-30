@@ -266,8 +266,9 @@ export function IntermarketPage() {
       </div>
 
       <p className="text-xs text-muted-foreground mt-3">
-        Correlations computed on 60-day rolling returns. Status flags divergences
-        vs the historical relationship sign. Last updated:{" "}
+        Correlations are Pearson values on about 60 calendar days of aligned daily
+        returns (asset vs currency proxy). Status flags divergences vs the expected
+        relationship sign. Last updated:{" "}
         <span className="font-tabular">{data.timestamp}</span>
       </p>
     </div>

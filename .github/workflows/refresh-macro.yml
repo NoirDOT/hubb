@@ -1,0 +1,26 @@
+name: Refresh macro pipeline
+
+# Runs the full Quant Macro pipeline every 3 hours from GitHub Actions.
+# Vercel Hobby cron is limited to once per day, so GitHub is the free scheduler.
+# GitHub cron is best effort: a run can start late or be skipped under load.
+#
+# Required repo secret: CRON_SECRET (must match the Vercel env var)
+# Optional repo variable: APP_URL (defaults to the production URL below)
+
+on:
+  schedule:
+    - cron: "25 */3 * * *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://quanthub-orcin.vercel.app' }}
+    steps:
+      - name: Call the full macro pipeline
+        run: |
+          curl -fsS --max-time 115 -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "$APP_URL/api/cron/refresh-macro"

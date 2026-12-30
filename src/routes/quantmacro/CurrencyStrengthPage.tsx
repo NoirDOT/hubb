@@ -134,8 +134,19 @@ function Chip({
 export function CurrencyStrengthPage() {
   const [filter, setFilter] = useState<"all" | "strongest" | "weakest">("all");
   const [snapshot, setSnapshot] = useState<Record<string, number> | null>(null);
+  const [spot, setSpot] = useState<Array<{ currency: string; change1dPct: number | null; change1wPct: number | null; coverage: number }>>([]);
+  const [spotAt, setSpotAt] = useState<string | null>(null);
   useEffect(() => {
     try { const raw = localStorage.getItem("currency-strength-snapshot"); if (raw) setSnapshot(JSON.parse(raw)); } catch {}
+    fetch("/api/quant-macro/currency-strength", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (Array.isArray(j?.rows)) {
+          setSpot(j.rows);
+          setSpotAt(j.generatedAt ?? null);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const { data, loading: macroLoading, error: macroError, source: dataSource, refetch } = useMacroData();
@@ -233,6 +244,49 @@ export function CurrencyStrengthPage() {
       </div>
 
       <CompositeSparklines />
+
+      {spot.length > 0 && (
+        <div className="border border-border bg-card p-4 mb-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+            <h2 className="font-serif text-lg text-foreground">Spot strength (stored daily bars)</h2>
+            {spotAt && (
+              <span className="text-[10px] text-muted-foreground">
+                Read {new Date(spotAt).toLocaleString()}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground mb-3 max-w-3xl">
+            Price-based: the average signed move of each currency against the other 7 G8
+            currencies, from stored daily closes of the 28 crosses. Coverage shows how many
+            of the 7 crosses had bars. Freshness follows the last daily price sync.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[...spot]
+              .sort((a, b) => (b.change1dPct ?? -99) - (a.change1dPct ?? -99))
+              .map((r) => (
+                <div key={r.currency} className="border border-border p-2.5">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-bold text-sm">{r.currency}</span>
+                    <span className="text-[10px] text-muted-foreground">{r.coverage}/7 pairs</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-3 font-tabular text-xs">
+                    <span className={(r.change1dPct ?? 0) >= 0 ? "text-positive" : "text-negative"}>
+                      1D {r.change1dPct == null ? "—" : `${r.change1dPct >= 0 ? "+" : ""}${r.change1dPct.toFixed(2)}%`}
+                    </span>
+                    <span className={(r.change1wPct ?? 0) >= 0 ? "text-positive" : "text-negative"}>
+                      1W {r.change1wPct == null ? "—" : `${r.change1wPct >= 0 ? "+" : ""}${r.change1wPct.toFixed(2)}%`}
+                    </span>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      <p className="text-xs text-muted-foreground mb-3 max-w-3xl">
+        The ranking below is the macro 4-pillar composite (monetary, inflation, growth,
+        sentiment). It is a macro score, not spot price strength.
+      </p>
 
       {/* Filter chips */}
       <div className="flex flex-wrap items-center gap-2 mb-4">

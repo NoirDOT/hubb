@@ -261,6 +261,7 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
   const currentCandle = data && data.candles && data.candles.length > 0 
     ? data.candles[Math.min(current, data.candles.length - 1)] 
     : null;
+  const exitReached = !!data && current >= data.meta.exitIndex;
 
   const livePnl = useMemo(() => {
     if (!data || !currentCandle) return 0;
@@ -478,15 +479,23 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                     <ArrowRight className="w-3 h-3 text-[var(--text-3)]" />
                     <div className="text-right">
                       <div className="label-mono">Exit</div>
-                      <div className={`font-serif font-semibold ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
-                        {fmtPrice(data.meta.loggedExitPrice ?? data.meta.exitPrice, data.meta.pipSize)}
-                      </div>
+                      {exitReached ? (
+                        <div className={`font-serif font-semibold ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
+                          {fmtPrice(data.meta.loggedExitPrice ?? data.meta.exitPrice, data.meta.pipSize)}
+                        </div>
+                      ) : (
+                        <div className="font-serif font-semibold text-[var(--text-3)]">Hidden</div>
+                      )}
                     </div>
                     <div className="text-right pl-3 border-l border-[var(--rule)]">
                       <div className="label-mono">Result</div>
-                      <div className={`font-serif font-bold ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
-                        {(data.trade.netProfit ?? 0) >= 0 ? "+" : ""}${(data.trade.netProfit ?? 0).toFixed(2)}
-                      </div>
+                      {exitReached ? (
+                        <div className={`font-serif font-bold ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
+                          {(data.trade.netProfit ?? 0) >= 0 ? "+" : ""}${(data.trade.netProfit ?? 0).toFixed(2)}
+                        </div>
+                      ) : (
+                        <div className="font-serif font-bold text-[var(--text-3)]">Hidden</div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -646,7 +655,7 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                 <Stat label="Pre-Trade Bars" value={String(data.meta.preCount)} mono />
                 <Stat label="Active Bars" value={String(data.meta.tradeCount)} mono />
                 <Stat label="Post-Trade Bars" value={String(data.meta.postCount)} mono />
-                {(() => {
+                {exitReached && (() => {
                   const tradeCandles = data.candles.slice(data.meta.entryIndex, data.meta.exitIndex + 1);
                   const sign = data.meta.direction === "buy" ? 1 : -1;
                   const maeVal = tradeCandles.length > 0 ? (Math.min(...tradeCandles.map(c => c.l)) - data.meta.entryPrice) * sign * data.meta.pnlPerPriceUnit : 0;
@@ -658,7 +667,7 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                     </>
                   );
                 })()}
-                <Stat label="Duration" value={`${Math.round((data.meta.exitIndex - data.meta.entryIndex) * data.meta.timeframeSeconds / 60)} min`} mono />
+                {exitReached && <Stat label="Duration" value={`${Math.round((data.meta.exitIndex - data.meta.entryIndex) * data.meta.timeframeSeconds / 60)} min`} mono />}
                 <Stat label="Volatility" value={(data.meta.volatility * 100).toFixed(2) + "%"} mono />
               </div>
             </div>
@@ -672,10 +681,10 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                 <h3 className="text-[14px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-newsreader)" }}>
                   Event Timeline
                 </h3>
-                <div className="label-mono ml-auto">{data.events.length} milestones</div>
+                <div className="label-mono ml-auto">{data.events.filter((e) => e.index <= current).length} / {data.events.length} milestones</div>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
-                {data.events.map((e, i) => {
+                {data.events.filter((e) => e.index <= current).map((e, i) => {
                   const isPast = e.index <= current;
                   const isCurrent = e.index === current;
                   const color = (
@@ -812,28 +821,32 @@ export function TradeReplayPage({ initialTradeId, onNavigate }: TradeReplayPageP
                   <Row label="Rating" value={"★".repeat(data.trade.rating) + "☆".repeat(5 - data.trade.rating)} />
                 )}
                 <Row label="Opened" value={fmtTime(new Date(data.trade.openTime).getTime())} mono />
-                {data.trade.closeTime && (
+                {data.trade.closeTime && exitReached && (
                   <Row label="Closed" value={fmtTime(new Date(data.trade.closeTime).getTime())} mono />
                 )}
                 <div className="pt-2 border-t border-[var(--rule)]">
                   <div className="label-mono mb-1.5">Open → Close</div>
-                  <div className="font-serif text-[11px] text-[var(--text-2)]">
-                    {fmtPrice(data.meta.loggedEntryPrice ?? data.meta.entryPrice, data.meta.pipSize)} → {fmtPrice(data.meta.loggedExitPrice ?? data.meta.exitPrice, data.meta.pipSize)}
-                    <span className={`ml-2 ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
-                      ({(((data.meta.loggedExitPrice ?? data.meta.exitPrice) - (data.meta.loggedEntryPrice ?? data.meta.entryPrice)) * (data.meta.direction === "buy" ? 1 : -1) >= 0 ? "+" : "")}
-                      {(((data.meta.loggedExitPrice ?? data.meta.exitPrice) - (data.meta.loggedEntryPrice ?? data.meta.entryPrice)) * (data.meta.direction === "buy" ? 1 : -1)).toFixed(data.meta.pipSize >= 1 ? 2 : data.meta.pipSize >= 0.01 ? 3 : 5)})
-                    </span>
-                  </div>
+                  {exitReached ? (
+                    <div className="font-serif text-[11px] text-[var(--text-2)]">
+                      {fmtPrice(data.meta.loggedEntryPrice ?? data.meta.entryPrice, data.meta.pipSize)} → {fmtPrice(data.meta.loggedExitPrice ?? data.meta.exitPrice, data.meta.pipSize)}
+                      <span className={`ml-2 ${(data.trade.netProfit ?? 0) >= 0 ? "text-profit" : "text-loss"}`}>
+                        ({(((data.meta.loggedExitPrice ?? data.meta.exitPrice) - (data.meta.loggedEntryPrice ?? data.meta.entryPrice)) * (data.meta.direction === "buy" ? 1 : -1) >= 0 ? "+" : "")}
+                        {(((data.meta.loggedExitPrice ?? data.meta.exitPrice) - (data.meta.loggedEntryPrice ?? data.meta.entryPrice)) * (data.meta.direction === "buy" ? 1 : -1)).toFixed(data.meta.pipSize >= 1 ? 2 : data.meta.pipSize >= 0.01 ? 3 : 5)})
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="font-serif text-[11px] text-[var(--text-3)]">Exit and result stay hidden until the replay reaches the close.</div>
+                  )}
                 </div>
               </div>
 
-              {data.trade.notes && (
+              {exitReached && data.trade.notes && (
                 <div className="mt-3 pt-3 border-t border-[var(--rule)]">
                   <div className="label-mono mb-1.5">Journal Notes</div>
                   <div className="text-[12px] text-[var(--text-2)] leading-relaxed">{data.trade.notes}</div>
                 </div>
               )}
-              {data.trade.mistakes && (
+              {exitReached && data.trade.mistakes && (
                 <div className="mt-3 pt-3 border-t border-[var(--rule)]">
                   <div className="label-mono mb-1.5 text-[var(--red)]">Mistakes</div>
                   <div className="text-[12px] text-[var(--text-2)] leading-relaxed">{data.trade.mistakes}</div>

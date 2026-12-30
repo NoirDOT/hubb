@@ -129,9 +129,15 @@ export function PairAnalysisPage() {
         </div>
       </div>
 
-      <p className="text-sm text-muted-foreground mb-5">
-        Per-pair macro bias scored 0–100 from rate-gap differentials. Score
+      <p className="text-sm text-muted-foreground mb-2">
+        Per-pair macro bias scored 0–100 from the 4-pillar composite gap
+        (monetary, inflation, growth, sentiment/COT+momentum). Score
         &gt;60 bullish, 40–60 neutral, &lt;40 bearish.
+      </p>
+      <p className="text-xs text-muted-foreground mb-5 max-w-3xl">
+        This is a macro screen only. It does not use price action, support/resistance,
+        stops, targets or event timing. The note shows the policy-rate gap and any COT
+        crowding flag. Do not read Buy/Sell as an entry signal.
       </p>
 
       {/* Pair setup cards */}

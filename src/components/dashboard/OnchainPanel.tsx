@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -130,6 +130,13 @@ export function OnchainPanel() {
     }
   };
 
+  // Load BTC market data on open so the page is not empty. The button and
+  // the symbol picker still refetch on demand.
+  useEffect(() => {
+    void fetchLive();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol]);
+
   const m = result?.market;
   const change = m?.price_change_percentage_24h ?? 0;
 
@@ -165,13 +172,15 @@ export function OnchainPanel() {
         <CardHeader>
           <CardTitle className="pepy-heading flex items-center gap-2">
             <Bitcoin className="h-5 w-5 text-amber-500" />
-            On-Chain Crypto Market Data
+            Crypto Market Data (on-chain proxies)
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="pepy-body text-sm">
-            Live market data for crypto majors: price, 24h change, market cap, volume, price
-            history, and top exchanges. Use it as the crypto risk backdrop for your macro view.
+            Live market data for crypto majors from CoinGecko: price, 24h change, market cap,
+            volume, price history, and top exchanges. Use it as the crypto risk backdrop for
+            your macro view. It is not true on-chain flow data: whale flows, funding rates and
+            MVRV need a paid data key, so they are not shown.
           </p>
 
           <div className="grid grid-cols-3 gap-3">

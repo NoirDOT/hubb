@@ -360,6 +360,13 @@ export function BestPairsPage() {
         Top FX setups ranked by composite score differential. Regime-aware
         filtering applied.
       </p>
+      <p className="text-xs text-muted-foreground mb-4 max-w-3xl">
+        How it works: each currency gets a 4-pillar macro score (monetary, inflation,
+        growth, sentiment = COT + momentum). The gap between two currencies sets the
+        rank. A wider gap is not a higher chance of profit: it ignores price action,
+        timing and news. The proof table below shows no filter passes a p &lt; 0.05
+        test, so treat these setups as a watchlist, not a signal.
+      </p>
 
       <details className="border border-border bg-card mb-5">
         <summary className="px-4 py-3 text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer select-none">

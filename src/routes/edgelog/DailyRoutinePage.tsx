@@ -1,35 +1,26 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Sunrise, Check, ChevronDown, ChevronRight, RefreshCw, Calculator, TrendingUp, TrendingDown, Minus, Newspaper, Target, ShieldCheck, Ban } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Sunrise, Check, ChevronDown, ChevronRight, RefreshCw, TrendingUp, TrendingDown, Minus, Newspaper, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/edgelog/period-selector";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
 import { PositionSizeCalculator } from "@/components/edgelog/position-size-calculator";
 import { cn } from "@/lib/utils";
 import sheetStats from "@/data/strategy-stats.json";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DailyRoutinePage — merged Pre-Market + Daily SOP into one page.
-// Flow: Readiness → Morning Checklist → Bias & Levels → News → Risk → Calc
+// DailyRoutinePage — the short daily pass.
+// Flow: Readiness → Bias & Levels → News (WAT) → Pre-Trade Checklist → Risk → Plan
+// The long morning SOP, pre-release drills and "Never do" list are reference
+// notes, not daily inputs. They were removed so the page is quick to fill.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const SESSIONS = ["London", "New York", "Asia", "Sydney"];
 const PAIRS = ["EURUSD", "GBPUSD", "AUDCHF", "XAUUSD"];
-
-const MORNING_CHECKS = [
-  "Readiness: rate sleep / stress / clarity 1-5. Below 3 = rest day, charts stay closed",
-  "H4 / Daily / Weekly structure: HH-HL = buys only, LL-LH = sells only. Never 1H/2H against H4",
-  "Find the swing range: most recent impulsive, imbalance-rich break of a swing high/low range",
-  "Place limit at 50% of the range (refine to 68.6% if unmitigated H1 extreme candle in band)",
-  "Check economic calendar for red-folder news; set alerts; close charts and walk away",
-];
 
 const PRETRADE_CHECKS = [
   "H4 trend aligned — weekly/daily agree with direction",
@@ -44,31 +35,38 @@ const PRETRADE_CHECKS = [
   "Management pre-committed — set-and-forget: no BE, no trailing, no early-exit plans",
 ];
 
-// Pre-release checklist (post 2): write these five things before a data
-// release. If you cannot write them, you are not ready for the number.
-const PRE_RELEASE_CHECKS = [
-  "Forecast written — what number do you expect?",
-  "Priced in written — what is already in the price?",
-  "Path-changer written — the one number that would change the Fed's next move",
-  "Dollar lean written — is the dollar strong or weak into the print?",
-  "Level written — the price level that matters if it moves",
-];
-
-const NEVER_DO = [
-  "No widening a stop to avoid a loss",
-  "No moving to breakeven on a winner (let it run to target or stop)",
-  "No closing a winner early because you're scared it'll reverse",
-  "No taking a setup below 2.5R because 'it looks good'",
-  "No trading through red-folder news",
-  "No stacking EURUSD + GBPUSD at the same time",
-  "No trading on a readiness score below 3",
-  "No modifying rules inside a cold phase — the criterion is written, not felt",
-];
-
 const STORAGE_KEY = "edgelog-daily-routine";
 
 function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** Date key (YYYY-MM-DD) in West Africa Time (UTC+1, no DST). */
+function watDateKey(d: Date): string {
+  return d.toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
+}
+
+/** Format a UTC calendar time as HH:MM in West Africa Time. */
+function watTime(item: any): string {
+  const iso = item?.ts_utc ?? item?.release_ts_utc;
+  if (iso) {
+    const d = new Date(iso);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleTimeString("en-GB", {
+        timeZone: "Africa/Lagos",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    }
+  }
+  const raw = typeof item?.time === "string" ? item.time : "";
+  if (/^\d{2}:\d{2}$/.test(raw)) {
+    const [h, m] = raw.split(":").map(Number);
+    const total = (h * 60 + m + 60) % 1440; // UTC → UTC+1
+    return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  }
+  return "—";
 }
 
 function impactOf(item: any): string {
@@ -114,15 +112,23 @@ export function DailyRoutinePage() {
         if (typeof d.maxDailyRisk === "number") setMaxDailyRisk(d.maxDailyRisk);
       }
     } catch {}
-    // Fetch today's high-impact news from Quant Macro
+    // Today's high-impact news from Quant Macro, in West Africa Time (UTC+1).
     fetch("/api/quant-macro/macro-data").then(r => r.json()).then(d => {
-      if (d?.calendar) {
-        const hi = (d.calendar as any[]).filter(c => {
+      const list: any[] = Array.isArray(d?.calendar) ? d.calendar : [];
+      const today = watDateKey(new Date());
+      const hi = list
+        .filter(c => {
           const imp = impactOf(c);
-          return imp === "high" || imp === "medium";
-        });
-        setNews(hi.slice(0, 8));
-      }
+          if (imp !== "high" && imp !== "medium") return false;
+          const ts = c.ts_utc ?? c.release_ts_utc;
+          if (ts) {
+            const dt = new Date(ts);
+            return !isNaN(dt.getTime()) && watDateKey(dt) === today;
+          }
+          return String(c.date ?? "").slice(0, 10) === today;
+        })
+        .sort((a, b) => String(a.ts_utc ?? a.time ?? "").localeCompare(String(b.ts_utc ?? b.time ?? "")));
+      setNews(hi.slice(0, 12));
     }).catch(() => {});
   }, [storageKey]);
 
@@ -155,21 +161,14 @@ export function DailyRoutinePage() {
             });
           }
           if (row.checksJson) setChecks((prev) => ({ ...JSON.parse(row.checksJson), ...prev }));
-          if (row.preReleaseJson) {
-            const pr = JSON.parse(row.preReleaseJson);
-            setChecks((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(pr).map(([k, v]) => [k, !!v])) }));
-          }
         } catch {}
       })
       .catch(() => {});
   }, []);
 
   const avgReadiness = (readiness.sleep + readiness.stress + readiness.clarity) / 3;
-  const morningChecked = MORNING_CHECKS.filter((_, i) => checks[`m${i}`]).length;
   const pretradeChecked = PRETRADE_CHECKS.filter((_, i) => checks[`p${i}`]).length;
   const pretradeAllChecked = pretradeChecked === PRETRADE_CHECKS.length;
-  const prereleaseChecked = PRE_RELEASE_CHECKS.filter((_, i) => checks[`r${i}`]).length;
-  const prereleaseAllChecked = prereleaseChecked === PRE_RELEASE_CHECKS.length;
 
   function toggleCheck(key: string) {
     setChecks(prev => ({ ...prev, [key]: !prev[key] }));
@@ -190,16 +189,12 @@ export function DailyRoutinePage() {
   async function saveRoutine() {
     setSaving(true);
     try {
-      // Pre-release state (post 2): the five written items, as booleans.
-      const preRelease = Object.fromEntries(
-        PRE_RELEASE_CHECKS.map((_, i) => [`r${i}`, !!checks[`r${i}`]])
-      );
       const res = await fetch("/api/edgelog/pre-market", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bias, levels, news, session, maxTrades, riskPerTrade, maxDailyRisk, notes: gamePlan,
-          preRelease, checks, readiness,
+          preRelease: {}, checks, readiness,
           readinessScore: readyScoreOf(readiness.sleep, readiness.stress, readiness.clarity),
         }),
       });
@@ -217,7 +212,7 @@ export function DailyRoutinePage() {
   }
 
   function resetChecks() {
-    if (!confirm("Reset all checklist items?")) return;
+    if (!confirm("Reset the pre-trade checklist?")) return;
     setChecks({});
     toast({ title: "Checklist reset", duration: 2000 });
   }
@@ -231,7 +226,7 @@ export function DailyRoutinePage() {
         right={
           <div className="flex items-center gap-3">
             <span className="text-[11px] font-mono text-[var(--text-3)]">
-              {Object.values(checks).filter(Boolean).length}/{MORNING_CHECKS.length + PRETRADE_CHECKS.length + PRE_RELEASE_CHECKS.length}
+              {Object.values(checks).filter(Boolean).length}/{PRETRADE_CHECKS.length}
             </span>
             <Button onClick={resetChecks} variant="outline" size="sm" className="border-[var(--rule)] text-[var(--text-3)]">
               <RefreshCw className="w-3 h-3 mr-1" /> Reset
@@ -279,16 +274,8 @@ export function DailyRoutinePage() {
         </div>
       </CollapsibleSection>
 
-      {/* ── Section 2: Morning Checklist ── */}
-      <CollapsibleSection id="morning" title="2 · Morning Block (30-60 min)" expanded={expanded} setExpanded={setExpanded}
-        badge={`${morningChecked}/${MORNING_CHECKS.length}`}>
-        {MORNING_CHECKS.map((label, i) => (
-          <CheckRow key={`m${i}`} id={`m${i}`} label={label} checked={!!checks[`m${i}`]} onToggle={toggleCheck} />
-        ))}
-      </CollapsibleSection>
-
-      {/* ── Section 3: Bias & Levels ── */}
-      <CollapsibleSection id="bias" title="3 · Bias & Key Levels per Pair" expanded={expanded} setExpanded={setExpanded}>
+      {/* ── Section 2: Bias & Levels ── */}
+      <CollapsibleSection id="bias" title="2 · Bias & Key Levels per Pair" expanded={expanded} setExpanded={setExpanded}>
         <div className="flex flex-wrap gap-1.5 mb-4">
           {PAIRS.map(p => (
             <button key={p} onClick={() => togglePair(p)}
@@ -300,10 +287,10 @@ export function DailyRoutinePage() {
         </div>
         <div className="space-y-2">
           <p className="text-[11px] text-[var(--text-3)]">
-          Read the chain in order — rates first, then the dollar, then the auction. If the three
-          disagree, expect chop: trade the range or stay flat.
-        </p>
-        {activePairs.map(pair => (
+            Rates first, then the dollar, then the auction. If the three disagree, expect chop:
+            trade the range or stay flat.
+          </p>
+          {activePairs.map(pair => (
             <div key={pair} className="flex items-center gap-3 p-2 bg-[var(--bg-3)] border border-[var(--rule)]">
               <span className="font-mono font-bold text-[13px] w-20">{pair}</span>
               <div className="flex gap-1">
@@ -322,16 +309,16 @@ export function DailyRoutinePage() {
         </div>
       </CollapsibleSection>
 
-      {/* ── Section 4: High-impact news ── */}
-      <CollapsibleSection id="news" title="4 · High-Impact News Today" expanded={expanded} setExpanded={setExpanded}
-        icon={<Newspaper className="w-3 h-3" />}>
+      {/* ── Section 3: High-impact news (WAT) ── */}
+      <CollapsibleSection id="news" title="3 · High-Impact News Today (WAT, UTC+1)" expanded={expanded} setExpanded={setExpanded}
+        icon={<Newspaper className="w-3 h-3" />} badge={`${news.length}`}>
         {news.length === 0 ? (
-          <p className="text-[11px] text-[var(--text-3)] italic">No high-impact news detected. Run the macro pipeline for live data.</p>
+          <p className="text-[11px] text-[var(--text-3)] italic">No high-impact news for today in the latest snapshot. Run the macro pipeline for live data.</p>
         ) : (
           <div className="space-y-1">
             {news.map((n, i) => (
               <div key={i} className="flex items-center gap-3 text-[11px] p-2 bg-[var(--bg-3)] border border-[var(--rule)]">
-                <span className="font-mono w-12 text-[var(--text-3)]">{n.time ?? "—"}</span>
+                <span className="font-mono w-12 text-[var(--text-3)]">{watTime(n)}</span>
                 <span className="font-bold w-10">{n.currency ?? "—"}</span>
                 <span className={cn("pill text-[9px] capitalize", impactOf(n) === "high" ? "bg-[var(--red-soft)] text-[var(--red)]" : "bg-[var(--gold-soft)] text-[var(--gold)]")}>{impactOf(n) || "—"}</span>
                 <span className="flex-1 font-serif text-[var(--text-2)]">{n.event}</span>
@@ -339,10 +326,11 @@ export function DailyRoutinePage() {
             ))}
           </div>
         )}
+        <p className="text-[10px] text-[var(--text-4)] mt-2">Times are West Africa Time (UTC+1). The macro feed stores UTC times.</p>
       </CollapsibleSection>
 
-      {/* ── Section 5: Pre-Trade Checklist ── */}
-      <CollapsibleSection id="pretrade" title="5 · Pre-Trade Checklist (all 10 = YES or no trade)" expanded={expanded} setExpanded={setExpanded}
+      {/* ── Section 4: Pre-Trade Checklist ── */}
+      <CollapsibleSection id="pretrade" title="4 · Pre-Trade Checklist (all 10 = YES or no trade)" expanded={expanded} setExpanded={setExpanded}
         badge={`${pretradeChecked}/${PRETRADE_CHECKS.length}`}
         badgeColor={pretradeAllChecked ? "var(--green)" : undefined}>
         {PRETRADE_CHECKS.map((label, i) => (
@@ -350,23 +338,8 @@ export function DailyRoutinePage() {
         ))}
       </CollapsibleSection>
 
-      {/* ── Section 5b: Pre-release checklist (post 2) ── */}
-      <CollapsibleSection id="prerelease" title="5b · Pre-Release Checklist (5 = written or you are not ready)" expanded={expanded} setExpanded={setExpanded}
-        badge={`${prereleaseChecked}/${PRE_RELEASE_CHECKS.length}`}
-        badgeColor={prereleaseAllChecked ? "var(--green)" : undefined}>
-        <p className="text-[11px] text-[var(--text-3)] mb-2">
-          Before each release, write the forecast, what is priced in, the path-changer, the dollar's lean,
-          and the level. On the bot: <span className="font-mono">bias chain</span>. Levels and scores from the
-          Risk Ranges sheet are a weekly background note only — not an entry rule. The post-9 rates view is
-          background context only — no stop, size, or entry level came with it.
-        </p>
-        {PRE_RELEASE_CHECKS.map((label, i) => (
-          <CheckRow key={`r${i}`} id={`r${i}`} label={label} checked={!!checks[`r${i}`]} onToggle={toggleCheck} />
-        ))}
-      </CollapsibleSection>
-
-      {/* ── Section 6: Risk Allocation + Position Size Calculator ── */}
-      <CollapsibleSection id="risk" title="6 · Risk Allocation & Position Sizing" expanded={expanded} setExpanded={setExpanded}
+      {/* ── Section 5: Risk Allocation + Position Size Calculator ── */}
+      <CollapsibleSection id="risk" title="5 · Risk Allocation & Position Sizing" expanded={expanded} setExpanded={setExpanded}
         icon={<ShieldCheck className="w-3 h-3" />}>
         <div className="grid grid-cols-3 gap-3 mb-4">
           <div>
@@ -388,22 +361,11 @@ export function DailyRoutinePage() {
         <PositionSizeCalculator />
       </CollapsibleSection>
 
-      {/* ── Section 7: Game Plan ── */}
-      <CollapsibleSection id="plan" title="7 · Game Plan Notes" expanded={expanded} setExpanded={setExpanded}>
+      {/* ── Section 6: Game Plan ── */}
+      <CollapsibleSection id="plan" title="6 · Game Plan Notes" expanded={expanded} setExpanded={setExpanded}>
         <Textarea value={gamePlan} onChange={e => setGamePlan(e.target.value)} rows={3}
           placeholder="What's your thesis for today? What are you watching for?"
           className="bg-[var(--bg-3)] resize-none" />
-      </CollapsibleSection>
-
-      {/* ── Section 8: Never Do ── */}
-      <CollapsibleSection id="never" title="8 · Never Do" expanded={expanded} setExpanded={setExpanded}
-        icon={<Ban className="w-3 h-3" />}>
-        {NEVER_DO.map((label, i) => (
-          <div key={i} className="flex items-center gap-2 p-2 text-[12px] font-serif text-[var(--text-2)]">
-            <Ban className="w-3 h-3 text-[var(--red)] flex-shrink-0" />
-            {label}
-          </div>
-        ))}
       </CollapsibleSection>
 
       <Button onClick={saveRoutine} disabled={saving}
