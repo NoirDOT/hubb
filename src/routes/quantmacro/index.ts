@@ -1,5 +1,6 @@
 export { RegimePage } from "./RegimePage";
 export { AdvisorPage } from "./AdvisorPage";
+export { FxModelsPage } from "./FxModelsPage";
 export { CurrencyStrengthPage } from "./CurrencyStrengthPage";
 export { SectorRotationPage } from "./SectorRotationPage";
 export { DailyBriefPage } from "./DailyBriefPage";
