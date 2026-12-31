@@ -35,6 +35,8 @@ import { refreshEventReactions } from "./event-reactions";
 import { syncFredProxyEvents } from "./fred-proxy-backfill";
 import { fetchSecondaryCalendar, compareCalendars } from "./calendar-secondary";
 import { backfillDirectionStates } from "./direction-state-backfill";
+import { getImplicationsReport } from "./implications-report";
+import { pushToChannels } from "@/lib/edgelog/channels";
 import { ingestFedCommentary, scorePendingComments } from "./cb-commentary";
 
 export type MacroLayerJob = "30m" | "15m" | "daily" | "weekly";
@@ -305,5 +307,36 @@ export async function runMacroLayerJob(
   } catch {
     commentary = "skipped";
   }
-  return { job, regime, saved, commentary };
+  // Quarterly implications report: first weekly run of Jan/Apr/Jul/Oct.
+  // Groups scored calls by currency × event with hit rates + intervals.
+  let implicationsSent = false;
+  try {
+    const month = now.getUTCMonth(); // 0-based: Jan=0, Apr=3, Jul=6, Oct=9
+    const isQuarterStartWeek = [0, 3, 6, 9].includes(month) && now.getUTCDate() <= 7;
+    if (isQuarterStartWeek) {
+      const groups = await getImplicationsReport();
+      if (groups.length > 0) {
+        const lines = groups
+          .slice(0, 12)
+          .map(
+            (g) =>
+              `${g.currency} ${g.eventCode}: ${g.hits}/${g.n} right (${g.hitRatePct}%
+              ${g.ciLoPct != null && g.ciHiPct != null ? `[${g.ciLoPct}–${g.ciHiPct}%]` : ""})`,
+          )
+          .join("\n");
+        await pushToChannels(
+          {
+            title: `Quarterly implications report — ${now.toISOString().slice(0, 10)}`,
+            message: `Scored event calls by currency × event (hit rate with 95% interval):\n${lines}`,
+            severity: "low",
+          },
+          "macro",
+        );
+        implicationsSent = true;
+      }
+    }
+  } catch (e: unknown) {
+    console.warn(`  [IMPLICATIONS] quarterly send failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return { job, regime, saved, commentary, implicationsSent };
 }
