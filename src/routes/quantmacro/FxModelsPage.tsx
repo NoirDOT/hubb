@@ -56,6 +56,7 @@ interface PolicyPathRow {
   y2Proxy: boolean;
   policyPct: number | null;
   policyDate: string | null;
+  policySource: string | null;
   gap2yBp: number | null;
   path3mBp: number | null;
   path6mBp: number | null;
@@ -291,6 +292,7 @@ export function FxModelsPage() {
                     <th className="py-1 pr-3">Bank</th>
                     <th className="py-1 pr-3">2Y (or proxy) %</th>
                     <th className="py-1 pr-3">Policy %</th>
+                    <th className="py-1 pr-3">Policy date / source</th>
                     <th className="py-1 pr-3">2Y − policy (bp)</th>
                     <th className="py-1 pr-3">3m path (bp)</th>
                     <th className="py-1 pr-3">6m (bp)</th>
@@ -310,6 +312,10 @@ export function FxModelsPage() {
                         ) : null}
                       </td>
                       <td className="py-1.5 pr-3 tabular-nums">{fmt(r.policyPct, 2)}</td>
+                      <td className="py-1.5 pr-3 text-muted-foreground">
+                        <div className="tabular-nums">{r.policyDate ?? "—"}</div>
+                        {r.policySource ? <div className="text-[10px]">{r.policySource}</div> : null}
+                      </td>
                       <td className="py-1.5 pr-3 tabular-nums">{fmt(r.gap2yBp, 0, true)}</td>
                       <td className="py-1.5 pr-3 tabular-nums">{fmt(r.path3mBp, 0, true)}</td>
                       <td className="py-1.5 pr-3 tabular-nums">{fmt(r.path6mBp, 0, true)}</td>

@@ -12,9 +12,9 @@
 //
 // Missing legs stay null. Never throws.
 
-import { CURRENCIES, CURRENCY_META, FRED_SERIES } from "./constants";
-import { fetchFredSeries } from "./fred";
+import { CURRENCIES, CURRENCY_META } from "./constants";
 import { getAllTwoYearSeries, type TwoYearSeries } from "./g10-rates";
+import { getPolicyRates } from "./policy-rates";
 import { fetchImpliedPathProxy } from "./implied-path";
 import { getBoeOisPath } from "./boe-ois";
 
@@ -28,6 +28,7 @@ export interface PolicyPathRow {
   y2Proxy: boolean;
   policyPct: number | null;
   policyDate: string | null;
+  policySource: string | null;
   /** (y2 − policy) × 100, bp. Positive = market prices tighter policy ahead. */
   gap2yBp: number | null;
   path3mBp: number | null;
@@ -44,28 +45,21 @@ export interface PolicyPathsReport {
   sources: string[];
 }
 
-function latest(series: Array<{ date: string; value: number }>): { date: string; value: number } | null {
-  if (!Array.isArray(series) || series.length === 0) return null;
-  const pts = series.filter((p) => p && Number.isFinite(p.value) && typeof p.date === "string");
-  if (!pts.length) return null;
-  return pts[pts.length - 1]!;
-}
-
 export async function getPolicyPaths(): Promise<PolicyPathsReport> {
-  const [twoYear, usdProxy, boeOis, policyEntries] = await Promise.all([
+  const [twoYear, usdProxy, boeOis, policyReport] = await Promise.all([
     getAllTwoYearSeries().catch(() => ({}) as Record<string, TwoYearSeries>),
     fetchImpliedPathProxy().catch(() => null),
     getBoeOisPath().catch(() => null),
-    Promise.all(
-      CURRENCIES.map(async (ccy) => {
-        const id = FRED_SERIES[ccy]?.rate;
-        const s = id ? await fetchFredSeries(id).catch(() => []) : [];
-        return [ccy, latest(s as Array<{ date: string; value: number }>)] as const;
-      })
-    ),
+    getPolicyRates().catch(() => null),
   ]);
-  const policy: Record<string, { date: string; value: number } | null> = {};
-  for (const [ccy, v] of policyEntries) policy[ccy] = v;
+  const policy: Record<string, { date: string; value: number; source: string | null } | null> = {};
+  for (const ccy of CURRENCIES) {
+    const r = policyReport?.rates?.[ccy];
+    policy[ccy] =
+      r && r.value != null
+        ? { date: r.date ?? "", value: r.value, source: r.source ?? null }
+        : null;
+  }
 
   const rows: PolicyPathRow[] = CURRENCIES.map((ccy) => {
     const series = twoYear[ccy];
@@ -120,7 +114,8 @@ export async function getPolicyPaths(): Promise<PolicyPathsReport> {
       y2Source: series?.source ?? null,
       y2Proxy: series?.proxy ?? false,
       policyPct: pol ? Math.round(pol.value * 1000) / 1000 : null,
-      policyDate: pol?.date ?? null,
+      policyDate: pol?.date || null,
+      policySource: pol?.source ?? null,
       gap2yBp,
       path3mBp,
       path6mBp,
@@ -137,10 +132,12 @@ export async function getPolicyPaths(): Promise<PolicyPathsReport> {
       "USD: ~3-month expected change from consecutive 3M SOFR futures (proxy). GBP: official BoE SONIA OIS curve change vs 1-month spot at 3/6/12 months.",
       "EUR, JPY, CAD: 2Y government yield minus the policy rate is a proxy for the expected average policy change over 2 years — not an OIS forward curve.",
       "AUD, NZD, CHF: no free 2Y or OIS curve; a 3M interbank rate is shown instead (labelled as a proxy).",
+      "Policy rates: USD/EUR/GBP from FRED (DFF, ECBDFR, IUDSOIA); CAD from BoC Valet V39079; AUD from RBA F1.1 FIRMMCRT (monthly average); CHF from the SNB data portal; NZD/JPY from BIS WS_CBPOL (sourced from RBNZ/BoJ). Each row shows the rate date.",
       "Positive gap = the market prices higher policy ahead than the current rate.",
     ],
     sources: [
-      "FRED DGS2 / policy rate series (DGS2, DFF, ECBDFR, IUDSOIA, IRSTCI01*)",
+      "FRED DGS2 and USD/EUR/GBP policy series (DFF, ECBDFR, IUDSOIA)",
+      "Official policy rates: Bank of Canada Valet V39079 (CAD), RBA F1.1 FIRMMCRT (AUD), SNB data portal (CHF), BIS WS_CBPOL sourced from RBNZ/BoJ (NZD/JPY)",
       "ECB Data Portal AAA yield curve 2Y; BoE nominal gilt curve 2Y; Japan MOF JGB 2Y; Bank of Canada 2Y benchmark",
       "CME 3M SOFR futures via Yahoo (delayed proxy); Bank of England SONIA OIS curve (official)",
     ],

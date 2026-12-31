@@ -279,7 +279,13 @@ export interface CentralBank {
   analysis?: string;
   confidence?: number;
   sources?: number;
-  /** Share of tracked fields sourced live from FRED (0–100). Replaces fabricated confidence. */
+  /** Date of the policy rate observation (YYYY-MM-DD or YYYY-MM). */
+  rate_date?: string | null;
+  /** Where the policy rate came from (e.g. BoC Valet V39079). */
+  rate_source?: string | null;
+  /** Short note about the rate series (e.g. monthly average). */
+  rate_note?: string | null;
+  /** Share of tracked fields sourced live from free official feeds (0–100). Replaces fabricated confidence. */
   data_live_pct?: number;
 }
 

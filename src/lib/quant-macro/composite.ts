@@ -43,6 +43,10 @@ import type {
   FredSeries,
   MacroFundamentalsResult,
 } from "./types";
+import {
+  OFFICIAL_RATE_CCYS,
+  type PolicyRatesReport,
+} from "./policy-rates";
 
 /** Every fundamentals field we track provenance for. */
 const DETAIL_FIELDS: Array<keyof CurrencyDetails> = [
@@ -200,7 +204,7 @@ export function scoreGrowthPillar(
 // give a monetary score of 0 — they never count as live data.
 export async function computeMacroFundamentals(
   fredData: FredDataMap,
-  opts?: { usdImpliedPath3m?: number | null },
+  opts?: { usdImpliedPath3m?: number | null; policyRates?: PolicyRatesReport | null },
 ): Promise<MacroFundamentalsResult> {
   const monetarySc: Record<string, number> = {};
   const inflationSc: Record<string, number> = {};
@@ -215,36 +219,76 @@ export async function computeMacroFundamentals(
     const det: Partial<CurrencyDetails> = {};
     const src: CurrencyFieldSources = {};
 
-    // ── policy path / current rate (BUG 3 fix: from official CB rate series) ──
-    const rateSeries = d.rate;
-    if (rateSeries && rateSeries.length > 0) {
-      const lastVal = safeLastValue(rateSeries);
-      if (lastVal != null) {
-        det.current_rate = round(lastVal, 2);
-        src.current_rate = "fred";
+    // ── policy rate + 3m path ────────────────────────────────────────────────
+    // USD/EUR/GBP come from FRED. CAD/AUD/NZD/CHF/JPY come from official
+    // central-bank / BIS feeds (policy-rates.ts). Those five NEVER fall back to
+    // the stale FRED IRSTCI01* series: if the official fetch fails the rate is
+    // labelled fallback and the monetary score is 0.
+    const official = opts?.policyRates?.rates?.[ccy] ?? null;
+    const officialCcy = (OFFICIAL_RATE_CCYS as readonly string[]).includes(ccy);
+    if (officialCcy) {
+      if (official && official.value != null) {
+        det.current_rate = round(official.value, 2);
+        src.current_rate = "official";
+        const hist = official.history ?? [];
+        const lastDate = official.date ?? (hist.length ? hist[hist.length - 1]!.date : null);
+        if (hist.length > 0 && lastDate) {
+          const norm = hist.map((p) => ({
+            date: p.date.length === 7 ? `${p.date}-01` : p.date,
+            value: p.value,
+          }));
+          const lastMs = new Date(lastDate.length === 7 ? `${lastDate}-01` : lastDate).getTime();
+          const idx = findClosestIndex(
+            norm,
+            lastMs - 3 * 30 * 24 * 60 * 60 * 1000,
+            LOOKBACK_TOLERANCE_MS.threeMonths,
+          );
+          if (idx >= 0) {
+            det.policy_path_3m = round(official.value - norm[idx]!.value, 3);
+            src.policy_path_3m = "official";
+          } else {
+            src.policy_path_3m = "missing";
+          }
+        } else {
+          src.policy_path_3m = "missing";
+        }
       } else {
         det.current_rate = KNOWN_RATES[ccy] ?? 0;
         src.current_rate = "fallback";
-      }
-
-      // policy_path_3m = current - (closest value to 3 months ago) in percentage points
-      const lastObs = rateSeries[rateSeries.length - 1];
-      const lastMs = new Date(lastObs.date).getTime();
-      const threeMonthsAgoMs = lastMs - 3 * 30 * 24 * 60 * 60 * 1000; // ~3 months
-      const idx = findClosestIndex(rateSeries, threeMonthsAgoMs, LOOKBACK_TOLERANCE_MS.threeMonths);
-      if (idx >= 0) {
-        const back = rateSeries[idx].value;
-        det.policy_path_3m = round(lastVal! - back, 3);
-        src.policy_path_3m = "fred";
-      } else {
-        det.policy_path_3m = (LAST_MOVE[ccy] ?? 0) * 0.25;
-        src.policy_path_3m = "fallback";
+        src.policy_path_3m = "missing";
+        warnings.push(`${ccy}: official policy-rate feed unavailable — rate shown as fallback, monetary pillar set to 0.`);
       }
     } else {
-      det.current_rate = KNOWN_RATES[ccy] ?? 0;
-      det.policy_path_3m = (LAST_MOVE[ccy] ?? 0) * 0.25;
-      src.current_rate = "fallback";
-      src.policy_path_3m = "fallback";
+      const rateSeries = d.rate;
+      if (rateSeries && rateSeries.length > 0) {
+        const lastVal = safeLastValue(rateSeries);
+        if (lastVal != null) {
+          det.current_rate = round(lastVal, 2);
+          src.current_rate = "fred";
+        } else {
+          det.current_rate = KNOWN_RATES[ccy] ?? 0;
+          src.current_rate = "fallback";
+        }
+
+        // policy_path_3m = current - (closest value to 3 months ago) in percentage points
+        const lastObs = rateSeries[rateSeries.length - 1];
+        const lastMs = new Date(lastObs.date).getTime();
+        const threeMonthsAgoMs = lastMs - 3 * 30 * 24 * 60 * 60 * 1000; // ~3 months
+        const idx = findClosestIndex(rateSeries, threeMonthsAgoMs, LOOKBACK_TOLERANCE_MS.threeMonths);
+        if (idx >= 0) {
+          const back = rateSeries[idx].value;
+          det.policy_path_3m = round(lastVal! - back, 3);
+          src.policy_path_3m = "fred";
+        } else {
+          det.policy_path_3m = (LAST_MOVE[ccy] ?? 0) * 0.25;
+          src.policy_path_3m = "fallback";
+        }
+      } else {
+        det.current_rate = KNOWN_RATES[ccy] ?? 0;
+        det.policy_path_3m = (LAST_MOVE[ccy] ?? 0) * 0.25;
+        src.current_rate = "fallback";
+        src.policy_path_3m = "fallback";
+      }
     }
 
     // ── CPI YoY (BUG 2 fix: 1y lookback for both quarterly & monthly) ──
@@ -345,6 +389,9 @@ export async function computeMacroFundamentals(
         if (lastDate) asOfCcy[factor] = lastDate;
       }
     }
+    if (officialCcy && official && official.value != null && official.date) {
+      asOfCcy.rate = official.date.slice(0, 10);
+    }
     asOfMap[ccy] = asOfCcy;
 
     // ── Scores ──
@@ -353,7 +400,8 @@ export async function computeMacroFundamentals(
     // from it, so a non-live rate contributes nothing here and is reported
     // in `warnings` instead.
     const rateIsLive =
-      src.current_rate === "fred" && src.policy_path_3m === "fred";
+      (src.current_rate === "fred" || src.current_rate === "official") &&
+      (src.policy_path_3m === "fred" || src.policy_path_3m === "official");
     // v2 monetary: realised policy path blended with ex-post real rate
     // (rate − CPI YoY) when CPI is live. Same live-data gate as v1.
     const realRate =
@@ -369,7 +417,7 @@ export async function computeMacroFundamentals(
       : 0;
     if (!rateIsLive) {
       warnings.push(
-        `${ccy}: policy rate is not live FRED data (${src.current_rate}/${src.policy_path_3m}). ` +
+        `${ccy}: policy rate or 3m path is not live (${src.current_rate}/${src.policy_path_3m}). ` +
           `Monetary pillar set to 0 for ${ccy}.`
       );
     }

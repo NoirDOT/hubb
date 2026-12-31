@@ -153,7 +153,7 @@ function indicator(snapshot: AnyRecord, ccy: string, name: string): number | nul
   // (the engine displays KNOWN_RATES fallbacks for policy rates).
   const field = FIELD_BY_INDICATOR[name];
   const src = field ? snapshot?.data_quality?.field_sources?.[ccy]?.[field] : undefined;
-  if (src && src !== "fred") return null;
+  if (src && src !== "fred" && src !== "official") return null;
   const econ = snapshot?.economic_data?.[ccy];
   const ind = econ?.indicators?.[name];
   return ind ? num(ind.current) : null;

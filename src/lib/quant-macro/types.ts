@@ -113,10 +113,11 @@ export interface CurrencyDetails {
 /**
  * Where one fundamentals field came from.
  *   - "fred"     live or cached FRED observation
+ *   - "official" live observation from a central-bank portal or BIS feed
  *   - "fallback" hardcoded KNOWN_RATES / LAST_MOVE value (stale — never trade on it)
  *   - "missing"  no value at all
  */
-export type CurrencyFieldSource = "fred" | "fallback" | "missing";
+export type CurrencyFieldSource = "fred" | "official" | "fallback" | "missing";
 
 /** Field provenance for one currency. */
 export type CurrencyFieldSources = Partial<

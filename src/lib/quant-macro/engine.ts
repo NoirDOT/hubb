@@ -59,6 +59,7 @@ import {
   updateMacroRun,
 } from "./persist";
 import { fetchImpliedPathProxy } from "./implied-path";
+import { getPolicyRates } from "./policy-rates";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { maybeNotifyBoth } from "./notifier-discord";
 import type {
@@ -149,8 +150,20 @@ export async function runMacroPipeline(): Promise<{
       console.log("  [IMPLIED] USD path proxy unavailable this run — using realised path only");
     }
 
+    // 6c. Official policy rates (BoC, RBA, SNB, BIS) for the five currencies
+    // whose FRED series went stale. Never throws; failed rows stay null.
+    console.log("\n[5b] Loading official policy rates...");
+    const policyRates = await getPolicyRates().catch(() => null);
+    if (policyRates) {
+      for (const ccy of CURRENCIES) {
+        const r = policyRates.rates[ccy];
+        if (r?.value != null) console.log(`  [RATE] ${ccy} ${r.value}% as of ${r.date} — ${r.source}`);
+      }
+      if (policyRates.errors.length) console.log(`  [RATE] errors: ${policyRates.errors.join("; ")}`);
+    }
+
     // 7. Macro fundamentals
-    console.log("\n[6] Computing macro fundamentals from FRED...");
+    console.log("\n[6] Computing macro fundamentals...");
     const {
       monetary_sc,
       inflation_sc,
@@ -161,6 +174,7 @@ export async function runMacroPipeline(): Promise<{
       warnings: dataWarnings,
     } = await computeMacroFundamentals(fredData, {
       usdImpliedPath3m: impliedPathUsd?.expected_change_3m_pp ?? null,
+      policyRates,
     });
 
     // 8. Composite
@@ -175,7 +189,16 @@ export async function runMacroPipeline(): Promise<{
 
     // 9. Central banks
     console.log("\n[8] Building central bank stances...");
-    const centralBanks = buildCentralBanks(details, fieldSources);
+    const rateMeta: Record<string, { date: string | null; source: string | null; note: string | null }> = {};
+    for (const ccy of CURRENCIES) {
+      const r = policyRates?.rates?.[ccy];
+      rateMeta[ccy] = {
+        date: r?.value != null ? r.date : fieldAsOf?.[ccy]?.rate ?? null,
+        source: r?.value != null ? r.source : null,
+        note: r?.value != null ? r.note : null,
+      };
+    }
+    const centralBanks = buildCentralBanks(details, fieldSources, rateMeta);
 
     // 10. Best pairs
     console.log("\n[9] Computing best pairs...");
@@ -213,8 +236,9 @@ export async function runMacroPipeline(): Promise<{
     console.log("\n[10d] Building trade tickets (Yahoo 120d prices + ATR)...");
     const liveRates: Record<string, number | null> = {};
     for (const ccy of CURRENCIES) {
+      const rateSrc = fieldSources[ccy]?.current_rate;
       liveRates[ccy] =
-        fieldSources[ccy]?.current_rate === "fred"
+        rateSrc === "fred" || rateSrc === "official"
           ? details[ccy]?.current_rate ?? null
           : null;
     }
@@ -372,7 +396,9 @@ export async function runMacroPipeline(): Promise<{
       data_quality: {
         fred_key_present: fredApiKeyPresent,
         fred_currencies_live: CURRENCIES.filter((c) =>
-          Object.values(fieldSources[c] ?? {}).includes("fred")
+          Object.values(fieldSources[c] ?? {}).some(
+            (s) => s === "fred" || s === "official",
+          )
         ).length,
         field_sources: fieldSources,
         field_asof: fieldAsOf,

@@ -34,14 +34,14 @@ export const CURRENCIES: string[] = Object.keys(CURRENCY_META);
 //  monetary pillar or any pair score (see computeMacroFundamentals).
 //  UPDATE QUARTERLY.
 export const KNOWN_RATES: Record<string, number> = {
-  USD: 7.0,
-  EUR: 3.5,
-  GBP: 5.5,
-  JPY: 1.0,
-  AUD: 4.5,
-  CAD: 4.0,
-  NZD: 4.0,
-  CHF: 1.5,
+  USD: 4.14,
+  EUR: 2.75,
+  GBP: 3.99,
+  JPY: 1.5,
+  AUD: 4.83,
+  CAD: 2.75,
+  NZD: 3.0,
+  CHF: 0.0,
 };
 
 // ─── Known next meeting dates ────────────────────────────────────────────

@@ -33,29 +33,41 @@ const TRACKED_FIELDS = [
   "yield10y",
 ] as const;
 
+export interface RateMeta {
+  date?: string | null;
+  source?: string | null;
+  note?: string | null;
+}
+
 export function buildCentralBanks(
   details: DetailsMap,
   sources?: Record<string, CurrencyFieldSources>,
+  rateMeta?: Record<string, RateMeta>,
 ): CentralBank[] {
   const banks: CentralBank[] = [];
 
   for (const [ccy, meta] of Object.entries(CURRENCY_META)) {
     const d = details[ccy] || {};
     const src = sources?.[ccy];
-    const rateIsLive = src?.current_rate === "fred";
-    const pathIsLive = src?.policy_path_3m === "fred";
+    const rmeta = rateMeta?.[ccy];
+    const rateIsLive =
+      src?.current_rate === "fred" || src?.current_rate === "official";
+    const pathIsLive =
+      src?.policy_path_3m === "fred" || src?.policy_path_3m === "official";
     const scored = sources ? rateIsLive && pathIsLive : d.current_rate != null && d.policy_path_3m != null;
 
     const rate = (d.current_rate ?? KNOWN_RATES[ccy] ?? 0) as number;
     const path = (d.policy_path_3m ?? (LAST_MOVE[ccy] ?? 0) * 0.25) as number;
 
-    // Bias from the live rate path only; tiebreak via LAST_MOVE is kept for
-    // the no-sources legacy call path but never presented as scored.
+    // Bias comes from the live 3m rate path only. A flat path is NEUTRAL when
+    // live sources are present — the old LAST_MOVE tiebreak was stale
+    // hardcoded data and is kept only for the no-sources legacy call path.
     let bias: CentralBank["bias"];
     if (!scored) {
       bias = "NEUTRAL";
     } else if (path > 0.1) bias = "HAWKISH";
     else if (path < -0.1) bias = "DOVISH";
+    else if (sources) bias = "NEUTRAL";
     else {
       const move = LAST_MOVE[ccy] ?? 0;
       if (move > 0) bias = "HAWKISH";
@@ -73,14 +85,20 @@ export function buildCentralBanks(
     const fmtPct = (v: number | undefined) => (v != null && Number.isFinite(v) ? `${v.toFixed(1)}%` : "n/a");
     const rateLabel = sources && !rateIsLive ? `${rate.toFixed(2)}% (fallback, not live)` : `${rate.toFixed(2)}%`;
     const chgPhrase = sources && !pathIsLive ? "" : ` (${chgStr} over last 3m)`;
+    const stance = scored
+      ? `maintaining ${String(bias).toLowerCase()} stance`
+      : rateIsLive && !pathIsLive
+        ? "stance not scored — 3M rate path not live"
+        : "stance not scored — policy data not live";
+    const datePart = rmeta?.date ? ` as of ${rmeta.date}` : "";
     const analysis =
-      `${meta.cb} ${scored ? `maintaining ${String(bias).toLowerCase()} stance` : "stance not scored — policy data not live"}. ` +
-      `Policy rate ${rateLabel}${chgPhrase}. ` +
+      `${meta.cb} ${stance}. ` +
+      `Policy rate ${rateLabel}${datePart}${chgPhrase}. ` +
       `CPI: ${fmtPct(d.cpi_yoy)} | GDP: ${fmtPct(d.gdp_yoy)} | ` +
       `Unemployment: ${fmtPct(d.unemp)}.`;
 
     const liveCount = src
-      ? TRACKED_FIELDS.filter((f) => src[f] === "fred").length
+      ? TRACKED_FIELDS.filter((f) => src[f] === "fred" || src[f] === "official").length
       : TRACKED_FIELDS.filter((f) => (d as Record<string, unknown>)[f] != null).length;
 
     banks.push({
@@ -95,6 +113,9 @@ export function buildCentralBanks(
       analysis,
       next_meeting: "TBD",
       last_change: "TBD",
+      rate_date: rmeta?.date ?? null,
+      rate_source: rmeta?.source ?? null,
+      rate_note: rmeta?.note ?? null,
       data_live_pct: Math.round((liveCount / TRACKED_FIELDS.length) * 100),
     });
   }

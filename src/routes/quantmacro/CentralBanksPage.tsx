@@ -32,6 +32,30 @@ function rateChangeColor(change: string): string {
   return "text-muted-foreground";
 }
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Format a rate date: YYYY-MM-DD → "30 Dec 2026"; YYYY-MM → "Nov 2026". */
+function formatRateDate(date: string): string {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(date);
+  if (!m) return date;
+  const year = m[1];
+  const month = MONTHS_SHORT[Number(m[2]) - 1] ?? m[2];
+  if (!m[3]) return `${month} ${year}`;
+  return `${m[3]} ${month} ${year}`;
+}
+
+/** Age of the rate observation in days (month dates count from month end). */
+function rateAgeDays(date: string): number | null {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(date);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = m[3] ? Number(m[3]) : new Date(year, month, 0).getDate();
+  const t = new Date(year, month - 1, day).getTime();
+  if (!Number.isFinite(t)) return null;
+  return Math.floor((Date.now() - t) / (24 * 60 * 60 * 1000));
+}
+
 function confidenceColor(c: number): string {
   if (c > 75) return "bg-emerald-500";
   if (c >= 50) return "bg-amber-500";
@@ -192,18 +216,38 @@ export function CentralBanksPage() {
             </div>
 
             {/* Rate */}
-            <div className="flex items-baseline gap-3">
-              <span className="font-tabular text-3xl font-bold text-foreground">
-                {(b.policy_rate ?? 0).toFixed(2)}%
-              </span>
-              <span
+            <div className="flex flex-col gap-1">
+              <div className="flex items-baseline gap-3">
+                <span className="font-tabular text-3xl font-bold text-foreground">
+                  {(b.policy_rate ?? 0).toFixed(2)}%
+                </span>
+                <span
+                  className={cn(
+                    "font-tabular text-xs",
+                    rateChangeColor(String(b.rate_change ?? "")),
+                  )}
+                >
+                  {b.rate_change} · 3M
+                </span>
+              </div>
+              <div
                 className={cn(
-                  "font-tabular text-xs",
-                  rateChangeColor(String(b.rate_change ?? "")),
+                  "text-[11px]",
+                  b.rate_date && (rateAgeDays(b.rate_date) ?? 0) > 45
+                    ? "text-amber-500"
+                    : "text-muted-foreground",
                 )}
               >
-                {b.rate_change} · 3M
-              </span>
+                Rate date:{" "}
+                <span className="font-medium">
+                  {b.rate_date ? formatRateDate(b.rate_date) : "unknown"}
+                </span>
+                {b.rate_date && (rateAgeDays(b.rate_date) ?? 0) > 45
+                  ? ` (${rateAgeDays(b.rate_date)} days old)`
+                  : ""}
+                {b.rate_source ? ` · ${b.rate_source}` : ""}
+                {b.rate_note ? ` · ${b.rate_note}` : ""}
+              </div>
             </div>
 
             {/* Analysis */}
@@ -247,9 +291,10 @@ export function CentralBanksPage() {
 
       <p className="mt-4 text-[10px] text-muted-foreground/80">
         {banks.length} central banks tracked · data-live shows the share of
-        tracked fields sourced live from FRED (&gt;75 green, 50–75 amber,
-        &lt;50 red); older snapshots without it show —. Data timestamp:{" "}
-        {data.timestamp}
+        tracked fields sourced live from free official feeds (FRED, central bank
+        portals, BIS) (&gt;75 green, 50–75 amber, &lt;50 red); older snapshots
+        without it show —. Rate dates older than 45 days show in amber. Data
+        timestamp: {data.timestamp}
       </p>
     </div>
   );
