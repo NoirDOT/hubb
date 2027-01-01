@@ -9,18 +9,20 @@
 //   GBP  FRED IUDSOIA (SONIA, daily — labelled as the market proxy FRED carries)
 //   CAD  Bank of Canada Valet V39079 (target for the overnight rate, daily)
 //   AUD  Reserve Bank of Australia F1.1 FIRMMCRT (cash rate target, monthly avg)
-//   NZD  BIS WS_CBPOL D.NZ (BIS compiles it from the RBNZ; latest end-of-period)
+//   NZD  BIS WS_CBPOL bulk CSV, series D.NZ (compiled from the RBNZ, daily)
 //   CHF  Swiss National Bank data portal, cube snboffzisa, series LZ (monthly)
-//   JPY  BIS WS_CBPOL D.JP (BIS compiles it from the BoJ; latest end-of-period)
+//   JPY  BIS WS_CBPOL bulk CSV, series D.JP (compiled from the BoJ, daily)
 //
 // Every value carries its own observation date and source label so stale data
 // stays visible. A failed fetch returns null (never a stale FRED number for the
 // five currencies listed above). History is returned where the endpoint gives
-// it (needed for the realised 3m policy change). BIS's lightweight metadata
-// endpoint returns only the latest point, so NZD/JPY have no 3m history here.
+// it (needed for the realised 3m policy change). NZD/JPY read the small BIS
+// bulk CSV zip (~285 KB), which carries full daily history; if the zip fails,
+// the BIS metadata endpoint still gives the latest point (no 3m path).
 //
 // All fetchers have a timeout and never throw out of getPolicyRates().
 
+import JSZip from "jszip";
 import { CURRENCIES, FRED_SERIES } from "./constants";
 import { fetchFredSeries } from "./fred";
 
@@ -179,8 +181,111 @@ async function fetchSnbPolicyRate(): Promise<OfficialPolicyRate> {
   };
 }
 
-// ── NZD / JPY — BIS WS_CBPOL metadata (latest point only) ───────────────────
-async function fetchBisPolicyRate(
+// ── NZD / JPY — BIS WS_CBPOL bulk CSV (full daily history) ──────────────────
+// The bulk column CSV is a small zip (one row per series, one column per date).
+// It has the full daily end-of-period policy-rate history from the RBNZ and
+// the BoJ, so NZD/JPY get a real 3m path and a scored bias like the others.
+const BIS_BULK_URL = "https://data.bis.org/static/bulk/WS_CBPOL_csv_col.zip";
+const BIS_BULK_AREAS: Record<string, "NZD" | "JPY"> = { NZ: "NZD", JP: "JPY" };
+
+/** Minimal CSV line parser: quoted fields, commas inside quotes, "" escapes. */
+function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      out.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+let bisBulkPromise: Promise<Record<string, OfficialPolicyRate>> | null = null;
+
+async function fetchBisPolicyRatesBulk(): Promise<Record<string, OfficialPolicyRate>> {
+  if (!bisBulkPromise) {
+    bisBulkPromise = (async () => {
+      const res = await fetch(BIS_BULK_URL, {
+        headers: { "User-Agent": UA, Accept: "application/zip,*/*" },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const zip = await JSZip.loadAsync(await res.arrayBuffer());
+      const entry = zip.file("WS_CBPOL_csv_col.csv");
+      if (!entry) throw new Error("BIS bulk CSV entry missing");
+      const text = await entry.async("string");
+      const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+      const header = parseCsvLine(lines[0] ?? "");
+      const iFreq = header.indexOf("FREQ");
+      const iArea = header.indexOf("REF_AREA");
+      const iSource = header.indexOf("SOURCE_REF");
+      const dataStart = header.indexOf("Series") + 1;
+      const dateCols: Array<{ idx: number; date: string }> = [];
+      for (let i = dataStart; i < header.length; i++) {
+        const d = (header[i] ?? "").trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dateCols.push({ idx: i, date: d });
+      }
+      const out: Record<string, OfficialPolicyRate> = {};
+      for (const line of lines.slice(1)) {
+        if (!line.trim()) continue;
+        const row = parseCsvLine(line);
+        if ((row[iFreq] ?? "").trim() !== "D") continue;
+        const area = (row[iArea] ?? "").trim();
+        const ccy = BIS_BULK_AREAS[area];
+        if (!ccy || out[ccy]?.history.length) continue;
+        const history: PolicyRatePoint[] = [];
+        for (const { idx, date } of dateCols) {
+          const raw = (row[idx] ?? "").trim();
+          if (!raw || raw === ".") continue;
+          const value = Number(raw);
+          if (Number.isFinite(value)) history.push({ date, value });
+        }
+        history.sort((a, b) => a.date.localeCompare(b.date));
+        const last = history[history.length - 1] ?? null;
+        const compiler = (row[iSource] ?? "").trim() || null;
+        out[ccy] = {
+          ccy,
+          value: last ? last.value : null,
+          date: last ? last.date : null,
+          source: compiler
+            ? `BIS central bank policy rates (source: ${compiler})`
+            : "BIS central bank policy rates",
+          sourceKey: "bis",
+          note: "Daily end-of-period policy rate.",
+          history,
+        };
+      }
+      return out;
+    })().catch((e) => {
+      bisBulkPromise = null;
+      throw e;
+    });
+  }
+  return bisBulkPromise;
+}
+
+// Fallback: BIS metadata endpoint (latest point only, no history).
+async function fetchBisPolicyRateMeta(
   ccy: "NZD" | "JPY",
   area: "NZ" | "JP",
 ): Promise<OfficialPolicyRate> {
@@ -204,9 +309,25 @@ async function fetchBisPolicyRate(
       ? `BIS central bank policy rates (source: ${compiler})`
       : "BIS central bank policy rates",
     sourceKey: "bis",
-    note: "BIS end-of-period value; the lightweight BIS endpoint gives no history.",
+    note: "BIS end-of-period value; the metadata fallback gives no history.",
     history: [],
   };
+}
+
+async function fetchBisPolicyRate(
+  ccy: "NZD" | "JPY",
+  area: "NZ" | "JP",
+): Promise<OfficialPolicyRate> {
+  let bulkRow: OfficialPolicyRate | null = null;
+  try {
+    const bulk = await fetchBisPolicyRatesBulk();
+    bulkRow = bulk[ccy] ?? null;
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.warn(`  [POLICY-RATE] BIS bulk CSV failed: ${msg} — trying metadata fallback`);
+  }
+  if (bulkRow && bulkRow.value != null) return bulkRow;
+  return fetchBisPolicyRateMeta(ccy, area);
 }
 
 // ── USD / EUR / GBP — existing FRED series ──────────────────────────────────
