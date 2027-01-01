@@ -195,7 +195,7 @@ export function EconomicDataPage() {
               </div>
               {fieldAsOf && (
                 <p className="text-[10px] text-muted-foreground mt-2 font-tabular">
-                  FRED as of{" "}
+                  Data as of{" "}
                   {["cpi", "gdp", "rate", "unemp", "yield10y"]
                     .map((k) => {
                       const v = fieldAsOf[k];

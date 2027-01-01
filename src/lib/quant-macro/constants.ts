@@ -91,15 +91,18 @@ export const FRED_SERIES: Record<
   EUR: {
     rate: "ECBDFR",
     cpi: "CP0000EZ19M086NEST",
-    unemp: "LRHUTTTTEZM156S",
+    // Unemployment comes from Eurostat une_rt_m (official-fundamentals.ts);
+    // the old FRED LRHUTTTTEZM156S series stops in 2023.
     yield10y: "IRLTLT01EZM156N",
     gdp: "CLVMNACSCAB1GQEA19",
   },
   // GBP: BOERUKM (Bank Rate) was last updated by FRED in 2017 — stale.
   //       IUDSOIA is the daily SONIA rate, current + correct.
+  // CPI for GBP/JPY/AUD/CAD/NZD/CHF comes from OECD SDMX official feeds
+  // (see official-fundamentals.ts). The old OECD-MEI CPI series on FRED are
+  // stale (2021-2025), so those cpi keys are removed and never fetched.
   GBP: {
     rate: "IUDSOIA",
-    cpi: "GBRCPIALLMINMEI",
     unemp: "LRHUTTTTGBM156S",
     yield10y: "IRLTLT01GBM156N",
     gdp: "NGDPRNSAXDCGBQ",
@@ -108,7 +111,6 @@ export const FRED_SERIES: Record<
   //      rate (call money), still updated by FRED.
   JPY: {
     rate: "IRSTCI01JPM156N",
-    cpi: "JPNCPIALLMINMEI",
     unemp: "LRHUTTTTJPM156S",
     yield10y: "IRLTLT01JPM156N",
     gdp: "JPNRGDPEXP",
@@ -116,7 +118,6 @@ export const FRED_SERIES: Record<
   // AUD: IR3TIB01AUM156N was discontinued. IRSTCI01AUM156N is current.
   AUD: {
     rate: "IRSTCI01AUM156N",
-    cpi: "AUSCPIALLQINMEI",
     unemp: "LRHUTTTTAUM156S",
     yield10y: "IRLTLT01AUM156N",
     gdp: "NGDPRNSAXDCAUQ",
@@ -124,26 +125,26 @@ export const FRED_SERIES: Record<
   // CAD: IRSTCB01CAM156N was discontinued. IRSTCI01CAM156N is current.
   CAD: {
     rate: "IRSTCI01CAM156N",
-    cpi: "CANCPIALLMINMEI",
     unemp: "LRHUTTTTCAM156S",
     yield10y: "IRLTLT01CAM156N",
     gdp: "NGDPSAXDCCAQ",
   },
   // NZD: IR3TIB01NZM156N was discontinued. IRSTCI01NZM156N is current.
+  // NZD GDP comes from Stats NZ + FRED NZLGDPRQPSMEI (annual growth) via
+  // official-fundamentals.ts; the old NZLGDPNQDSMEI level series stops in 2023.
   NZD: {
     rate: "IRSTCI01NZM156N",
-    cpi: "NZLCPIALLQINMEI",
     unemp: "LRHUTTTTNZQ156S",
     yield10y: "IRLTLT01NZM156N",
-    gdp: "NZLGDPNQDSMEI",
   },
   // CHF: IR3TIB01CHM156N was discontinued. IRSTCI01CHM156N is current.
+  // CHF GDP: CLVMNACSCAB1GQCH is the current OECD real GDP level on FRED
+  // (CHEGDPNQDSMEI stopped in 2023-07).
   CHF: {
     rate: "IRSTCI01CHM156N",
-    cpi: "CHECPIALLMINMEI",
     unemp: "LRHUTTTTCHQ156S",
     yield10y: "IRLTLT01CHM156N",
-    gdp: "CHEGDPNQDSMEI",
+    gdp: "CLVMNACSCAB1GQCH",
   },
 };
 

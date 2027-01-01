@@ -60,6 +60,7 @@ import {
 } from "./persist";
 import { fetchImpliedPathProxy } from "./implied-path";
 import { getPolicyRates } from "./policy-rates";
+import { getOfficialFundamentals } from "./official-fundamentals";
 import { getRiskLimits } from "@/lib/edgelog/risk-settings";
 import { maybeNotifyBoth } from "./notifier-discord";
 import type {
@@ -162,6 +163,24 @@ export async function runMacroPipeline(): Promise<{
       if (policyRates.errors.length) console.log(`  [RATE] errors: ${policyRates.errors.join("; ")}`);
     }
 
+    // 6d. Official CPI (OECD), EUR unemployment (Eurostat) and NZD GDP (Stats NZ).
+    console.log("\n[5c] Loading official CPI / unemployment / NZ GDP...");
+    const officialFundamentals = await getOfficialFundamentals().catch(() => null);
+    if (officialFundamentals) {
+      for (const ccy of CURRENCIES) {
+        const row = officialFundamentals.byCcy[ccy];
+        const cpi = row?.cpi?.points;
+        const unemp = row?.unemp?.points;
+        const gdp = row?.gdp?.points;
+        if (cpi?.length) console.log(`  [CPI] ${ccy} ${cpi[cpi.length - 1]!.value} as of ${cpi[cpi.length - 1]!.date} — ${row!.cpi!.source}`);
+        if (unemp?.length) console.log(`  [UNEMP] ${ccy} ${unemp[unemp.length - 1]!.value}% as of ${unemp[unemp.length - 1]!.date} — ${row!.unemp!.source}`);
+        if (gdp?.length) console.log(`  [GDP] ${ccy} ${gdp[gdp.length - 1]!.value}% as of ${gdp[gdp.length - 1]!.date} — ${row!.gdp!.source}`);
+      }
+      if (officialFundamentals.errors.length) {
+        console.log(`  [OFFICIAL] errors: ${officialFundamentals.errors.join("; ")}`);
+      }
+    }
+
     // 7. Macro fundamentals
     console.log("\n[6] Computing macro fundamentals...");
     const {
@@ -175,7 +194,13 @@ export async function runMacroPipeline(): Promise<{
     } = await computeMacroFundamentals(fredData, {
       usdImpliedPath3m: impliedPathUsd?.expected_change_3m_pp ?? null,
       policyRates,
+      officialFundamentals,
     });
+    if (officialFundamentals?.errors.length) {
+      for (const err of officialFundamentals.errors) {
+        dataWarnings.push(`Official fundamentals: ${err}`);
+      }
+    }
 
     // 8. Composite
     console.log("\n[7] Building composite scores (5-pillar weighted)...");

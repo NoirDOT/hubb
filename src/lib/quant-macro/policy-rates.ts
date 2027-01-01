@@ -86,7 +86,7 @@ async function fetchText(url: string, accept = "application/json"): Promise<stri
 async function fetchBocOvernight(): Promise<OfficialPolicyRate> {
   const url =
     `https://www.bankofcanada.ca/valet/observations/V39079/json` +
-    `?start_date=${isoDaysAgo(400)}`;
+    `?start_date=${isoDaysAgo(1600)}`;
   const json = JSON.parse(await fetchText(url)) as {
     observations?: Array<Record<string, unknown>>;
   };
@@ -189,7 +189,7 @@ const BIS_BULK_URL = "https://data.bis.org/static/bulk/WS_CBPOL_csv_col.zip";
 const BIS_BULK_AREAS: Record<string, "NZD" | "JPY"> = { NZ: "NZD", JP: "JPY" };
 
 /** Minimal CSV line parser: quoted fields, commas inside quotes, "" escapes. */
-function parseCsvLine(line: string): string[] {
+export function parseCsvLine(line: string): string[] {
   const out: string[] = [];
   let cur = "";
   let quoted = false;

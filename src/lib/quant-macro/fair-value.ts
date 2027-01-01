@@ -21,6 +21,7 @@
 
 import { CURRENCIES, FRED_SERIES } from "./constants";
 import { fetchFredSeries } from "./fred";
+import { getOfficialFundamentals } from "./official-fundamentals";
 import { FX_PAIRS } from "./fx-universe";
 import { getPriceBars } from "./price-bars";
 import { getAllTwoYearSeries, type TwoYearSeries } from "./g10-rates";
@@ -412,7 +413,7 @@ function toPts(series: unknown): SeriesPt[] {
 export const FAIR_VALUE_NOTES = [
   "Fair value (BEER): log spot regressed on ln(CPI_base / CPI_quote) and the 10Y yield differential (base − quote), monthly closes, intercept included.",
   "Gap % = spot vs fitted fair value. z = latest residual / residual standard deviation. This is a statistical equilibrium, not a forecast: with ~2 years of stored daily bars the sample is short, so read R² and the month count.",
-  "CPI is carried forward from the last print (some CPI series are quarterly; FRED monthly series are used as-is).",
+  "CPI: OECD national CPI for GBP/JPY/AUD/CAD/NZD/CHF, FRED for USD/EUR. It is carried forward from the last print (quarterly where no monthly series exists).",
 ];
 
 export const RATES_MISPRICING_NOTES = [
@@ -424,7 +425,7 @@ export const RATES_MISPRICING_NOTES = [
 /** Gather stored bars + FRED + G10 2Y legs and build both tables. Never throws. */
 export async function getFxValuation(): Promise<ValuationReport> {
   const asof = new Date().toISOString().slice(0, 10);
-  const [twoYear, fredByCcy] = await Promise.all([
+  const [twoYear, fredByCcy, official] = await Promise.all([
     getAllTwoYearSeries().catch(() => ({}) as Record<string, TwoYearSeries>),
     Promise.all(
       CURRENCIES.map(async (ccy) => {
@@ -436,6 +437,7 @@ export async function getFxValuation(): Promise<ValuationReport> {
         return [ccy, { cpi: toPts(cpi), y10: toPts(y10) }] as const;
       })
     ),
+    getOfficialFundamentals().catch(() => null),
   ]);
   const cpiByCcy: Record<string, SeriesPt[]> = {};
   const y10ByCcy: Record<string, SeriesPt[]> = {};
@@ -443,6 +445,14 @@ export async function getFxValuation(): Promise<ValuationReport> {
   for (const [ccy, v] of fredByCcy) {
     cpiByCcy[ccy] = v.cpi;
     y10ByCcy[ccy] = v.y10;
+  }
+  if (official) {
+    for (const ccy of CURRENCIES) {
+      const offCpi = official.byCcy[ccy]?.cpi?.points;
+      if (offCpi && offCpi.length) {
+        cpiByCcy[ccy] = offCpi.map((p) => ({ date: p.date, value: p.value }));
+      }
+    }
   }
   for (const ccy of CURRENCIES) {
     y2ByCcy[ccy] = toPts(twoYear[ccy]?.points ?? []);

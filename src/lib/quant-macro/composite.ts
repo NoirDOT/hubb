@@ -47,6 +47,7 @@ import {
   OFFICIAL_RATE_CCYS,
   type PolicyRatesReport,
 } from "./policy-rates";
+import type { OfficialFundamentalsReport } from "./official-fundamentals";
 
 /** Every fundamentals field we track provenance for. */
 const DETAIL_FIELDS: Array<keyof CurrencyDetails> = [
@@ -131,6 +132,14 @@ function yoyAtMs(series: FredSeries, targetMs: number): number | null {
   return (now / back - 1) * 100;
 }
 
+/** Closest observation value to targetMs within maxDiffMs (for already-YoY series). */
+function valueAtMs(series: FredSeries, targetMs: number, maxDiffMs: number): number | null {
+  const idx = findClosestIndex(series, targetMs, maxDiffMs);
+  if (idx < 0) return null;
+  const v = series[idx].value;
+  return Number.isFinite(v) ? v : null;
+}
+
 // ─── Composite v2 pillar scores (exported for tests) ──────────────────────
 //
 // v1 scored levels only. v2 keeps each pillar in [-1, 1] but blends:
@@ -204,7 +213,11 @@ export function scoreGrowthPillar(
 // give a monetary score of 0 — they never count as live data.
 export async function computeMacroFundamentals(
   fredData: FredDataMap,
-  opts?: { usdImpliedPath3m?: number | null; policyRates?: PolicyRatesReport | null },
+  opts?: {
+    usdImpliedPath3m?: number | null;
+    policyRates?: PolicyRatesReport | null;
+    officialFundamentals?: OfficialFundamentalsReport | null;
+  },
 ): Promise<MacroFundamentalsResult> {
   const monetarySc: Record<string, number> = {};
   const inflationSc: Record<string, number> = {};
@@ -293,7 +306,15 @@ export async function computeMacroFundamentals(
 
     // ── CPI YoY (BUG 2 fix: 1y lookback for both quarterly & monthly) ──
     // v2: also the 3m change in YoY (momentum), via yoyAtMs(last-3m).
-    const cpiSeries = d.cpi;
+    // Official CPI (OECD SDMX: GBP/JPY/AUD/CAD/NZD/CHF) replaces stale FRED.
+    // USD and EUR still read FRED (current).
+    const offRow = opts?.officialFundamentals?.byCcy?.[ccy];
+    const cpiSeries = offRow?.cpi?.points?.length ? offRow.cpi.points : d.cpi;
+    const cpiSource: "fred" | "official" | "missing" = offRow?.cpi?.points?.length
+      ? "official"
+      : cpiSeries && cpiSeries.length > 0
+        ? "fred"
+        : "missing";
     if (cpiSeries && cpiSeries.length > 0) {
       const lastObs = cpiSeries[cpiSeries.length - 1];
       const lastMs = new Date(lastObs.date).getTime();
@@ -311,7 +332,9 @@ export async function computeMacroFundamentals(
       }
       // Nowcast-lite: average of the last 3 monthly CPI changes (trend pace,
       // not a forecast model — labelled as trend wherever surfaced).
-      if (cpiSeries.length >= 4) {
+      // Quarterly CPI (e.g. NZD) is skipped: three quarters would not be a
+      // monthly pace.
+      if (offRow?.cpi?.frequency !== "Q" && cpiSeries.length >= 4) {
         const mom: number[] = [];
         for (let i = cpiSeries.length - 3; i < cpiSeries.length; i++) {
           const prev = cpiSeries[i - 1]?.value;
@@ -320,10 +343,19 @@ export async function computeMacroFundamentals(
         }
         if (mom.length === 3) det.cpi_mom3_avg = round(mom.reduce((s, v) => s + v, 0) / 3, 3);
       }
+      if (det.cpi_yoy != null) src.cpi_yoy = cpiSource;
+      if (det.cpi_yoy_chg_3m != null) src.cpi_yoy_chg_3m = cpiSource;
+      if (det.cpi_mom3_avg != null) src.cpi_mom3_avg = cpiSource;
     }
 
     // ── Unemployment + 6m change ──
-    const unempSeries = d.unemp;
+    // EUR uses Eurostat une_rt_m (official); other currencies use FRED.
+    const unempSeries = offRow?.unemp?.points?.length ? offRow.unemp.points : d.unemp;
+    const unempSource: "fred" | "official" | "missing" = offRow?.unemp?.points?.length
+      ? "official"
+      : unempSeries && unempSeries.length > 0
+        ? "fred"
+        : "missing";
     if (unempSeries && unempSeries.length > 0) {
       const lastVal = safeLastValue(unempSeries);
       if (lastVal != null) {
@@ -335,31 +367,56 @@ export async function computeMacroFundamentals(
         if (idx >= 0) {
           det.unemp_chg_6m = round(lastVal - unempSeries[idx].value, 2);
         }
+        src.unemp = unempSource;
+        if (det.unemp_chg_6m != null) src.unemp_chg_6m = unempSource;
       }
+    }
+    if (ccy === "EUR" && unempSource === "missing") {
+      warnings.push("EUR: official unemployment unavailable (Eurostat) — unemployment fields set to null.");
     }
 
     // ── GDP YoY ──
     // v2: also the 1y change in YoY (is growth momentum rising or fading?).
-    const gdpSeries = d.gdp;
+    // NZD supplies an official YoY growth series (Stats NZ); CHF uses FRED
+    // CLVMNACSCAB1GQCH (level); all others use their FRED level series.
+    const gdpSeries = offRow?.gdp?.points?.length ? offRow.gdp.points : d.gdp;
+    const gdpSource: "fred" | "official" | "missing" = offRow?.gdp?.points?.length
+      ? "official"
+      : gdpSeries && gdpSeries.length > 0
+        ? "fred"
+        : "missing";
+    const gdpKind = offRow?.gdp?.points?.length ? offRow.gdp.kind : "level";
     if (gdpSeries && gdpSeries.length > 0) {
       const lastObs = gdpSeries[gdpSeries.length - 1];
       const lastMs = new Date(lastObs.date).getTime();
       const oneYearAgoMs = lastMs - 365 * 24 * 60 * 60 * 1000;
-      const idx = findClosestIndex(gdpSeries, oneYearAgoMs, LOOKBACK_TOLERANCE_MS.oneYear);
-      if (idx >= 0) {
-        const back = gdpSeries[idx].value;
-        if (back && back !== 0) {
-          det.gdp_yoy = round((lastObs.value / back - 1) * 100, 2);
-        }
-      }
-      if (det.gdp_yoy != null) {
-        const yoy1yAgo = yoyAtMs(gdpSeries, oneYearAgoMs);
-        if (yoy1yAgo != null) {
-          det.gdp_yoy_chg_1y = round(det.gdp_yoy - yoy1yAgo, 3);
-          // Nowcast-lite: damped trend extrapolation (labelled trend, not a forecast model).
+      if (gdpKind === "yoy") {
+        det.gdp_yoy = round(lastObs.value, 2);
+        const prior = valueAtMs(gdpSeries, oneYearAgoMs, LOOKBACK_TOLERANCE_MS.oneYear);
+        if (prior != null) {
+          det.gdp_yoy_chg_1y = round(det.gdp_yoy - prior, 3);
           det.gdp_yoy_next_trend = round(det.gdp_yoy + det.gdp_yoy_chg_1y / 4, 3);
         }
+      } else {
+        const idx = findClosestIndex(gdpSeries, oneYearAgoMs, LOOKBACK_TOLERANCE_MS.oneYear);
+        if (idx >= 0) {
+          const back = gdpSeries[idx].value;
+          if (back && back !== 0) {
+            det.gdp_yoy = round((lastObs.value / back - 1) * 100, 2);
+          }
+        }
+        if (det.gdp_yoy != null) {
+          const yoy1yAgo = yoyAtMs(gdpSeries, oneYearAgoMs);
+          if (yoy1yAgo != null) {
+            det.gdp_yoy_chg_1y = round(det.gdp_yoy - yoy1yAgo, 3);
+            // Nowcast-lite: damped trend extrapolation (labelled trend, not a forecast model).
+            det.gdp_yoy_next_trend = round(det.gdp_yoy + det.gdp_yoy_chg_1y / 4, 3);
+          }
+        }
       }
+      if (det.gdp_yoy != null) src.gdp_yoy = gdpSource;
+      if (det.gdp_yoy_chg_1y != null) src.gdp_yoy_chg_1y = gdpSource;
+      if (det.gdp_yoy_next_trend != null) src.gdp_yoy_next_trend = gdpSource;
     }
 
     // ── 10Y yield ──
@@ -392,6 +449,15 @@ export async function computeMacroFundamentals(
     if (officialCcy && official && official.value != null && official.date) {
       asOfCcy.rate = official.date.slice(0, 10);
     }
+    if (offRow?.cpi?.points?.length) {
+      asOfCcy.cpi = offRow.cpi.points[offRow.cpi.points.length - 1]!.date;
+    }
+    if (offRow?.unemp?.points?.length) {
+      asOfCcy.unemp = offRow.unemp.points[offRow.unemp.points.length - 1]!.date;
+    }
+    if (offRow?.gdp?.points?.length) {
+      asOfCcy.gdp = offRow.gdp.points[offRow.gdp.points.length - 1]!.date;
+    }
     asOfMap[ccy] = asOfCcy;
 
     // ── Scores ──
@@ -405,7 +471,9 @@ export async function computeMacroFundamentals(
     // v2 monetary: realised policy path blended with ex-post real rate
     // (rate − CPI YoY) when CPI is live. Same live-data gate as v1.
     const realRate =
-      rateIsLive && det.cpi_yoy != null && src.cpi_yoy === "fred"
+      rateIsLive &&
+      det.cpi_yoy != null &&
+      (src.cpi_yoy === "fred" || src.cpi_yoy === "official")
         ? (det.current_rate ?? 0) - det.cpi_yoy
         : null;
     monetarySc[ccy] = rateIsLive

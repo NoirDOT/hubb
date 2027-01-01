@@ -16,6 +16,8 @@
 
 import { CURRENCIES, FRED_SERIES, MAJOR_PAIRS } from "./constants";
 import { fetchFredSeries } from "./fred";
+import { getOfficialFundamentals } from "./official-fundamentals";
+import { getPolicyRates } from "./policy-rates";
 import { getSurpriseMomentumIndex, type CurrencySurpriseIndex } from "./surprise-index";
 import { getPriceBars } from "./price-bars";
 import { FX_PAIRS } from "./fx-universe";
@@ -72,20 +74,6 @@ function latestValue(series: Array<{ date: string; value: number }>): { value: n
   return Number.isFinite(last.value) ? { value: last.value, date: last.date } : null;
 }
 
-function valueAtLeastDaysAgo(
-  series: Array<{ date: string; value: number }>,
-  daysAgo: number
-): number | null {
-  if (!series.length) return null;
-  const target = Date.now() - daysAgo * 86400000;
-  let best: { date: string; value: number } | null = null;
-  for (const o of series) {
-    const t = Date.parse(o.date);
-    if (Number.isFinite(t) && t <= target) best = o;
-  }
-  return best && Number.isFinite(best.value) ? best.value : null;
-}
-
 export interface RelativeValueInputs {
   /** Per-currency latest policy rate (%), CPI YoY (%), and 2Y yield (%) where available. */
   perCurrency: Record<
@@ -103,7 +91,10 @@ export interface RelativeValueInputs {
 export function buildRelativeValue(inputs: RelativeValueInputs): RelativeValueReport {
   const surpriseBy = new Map(inputs.surprise.map((s) => [s.currency.toUpperCase(), s.index]));
   const rows: RelativeValueRow[] = [];
-  const sources = new Set<string>(["FRED policy/CPI latest (24h cache)", "stored surprise index (30d decay)"]);
+  const sources = new Set<string>([
+    "Official policy rates (central banks/BIS/FRED) + CPI (OECD/Eurostat/FRED), cached",
+    "stored surprise index (30d decay)",
+  ]);
 
   for (const [base, quote] of MAJOR_PAIRS) {
     const b = inputs.perCurrency[base];
@@ -160,20 +151,32 @@ export async function getRelativeValueReport(opts?: {
   hyOas?: number | null;
 }): Promise<RelativeValueReport> {
   const perCurrency: RelativeValueInputs["perCurrency"] = {};
+  const [policyRates, official] = await Promise.all([
+    getPolicyRates().catch(() => null),
+    getOfficialFundamentals().catch(() => null),
+  ]);
   for (const ccy of CURRENCIES) {
     const ids = FRED_SERIES[ccy] ?? {};
-    const [rateSeries, cpiSeries, y2Series] = await Promise.all([
-      ids.rate ? fetchFredSeries(ids.rate).catch(() => []) : Promise.resolve([]),
-      ids.cpi ? fetchFredSeries(ids.cpi).catch(() => []) : Promise.resolve([]),
-      ids.yield2y ? fetchFredSeries(ids.yield2y).catch(() => []) : Promise.resolve([]),
-    ]);
-    const rate = latestValue(rateSeries as any);
-    const cpi = latestValue(cpiSeries as any);
+    const pol = policyRates?.rates?.[ccy];
+    let cpiSeries: Array<{ date: string; value: number }> = [];
+    const offCpi = official?.byCcy?.[ccy]?.cpi?.points;
+    if (offCpi && offCpi.length) cpiSeries = offCpi;
+    else if (ids.cpi) cpiSeries = await fetchFredSeries(ids.cpi).catch(() => []);
+    const y2Series = ids.yield2y ? await fetchFredSeries(ids.yield2y).catch(() => []) : [];
+    const rate =
+      pol && pol.value != null && pol.date
+        ? { value: pol.value, date: pol.date }
+        : latestValue((pol?.history ?? []) as Array<{ date: string; value: number }>);
+    const cpi = latestValue(cpiSeries);
     const y2 = latestValue(y2Series as any);
-    // CPI series are index levels; YoY needs a value ~1y back.
+    // CPI series are index levels; YoY needs a value ~1y before the latest date.
     let cpiYoy: number | null = null;
-    if (Array.isArray(cpiSeries) && cpiSeries.length > 2 && cpi) {
-      const back = valueAtLeastDaysAgo(cpiSeries as any, 365);
+    if (cpiSeries.length > 2 && cpi) {
+      const target = Date.parse(cpi.date) - 365 * 86400000;
+      const back = cpiSeries.reduce<number | null>((best, o) => {
+        const t = Date.parse(o.date);
+        return Number.isFinite(t) && t <= target && Number.isFinite(o.value) ? o.value : best;
+      }, null);
       if (back != null && back > 0) cpiYoy = Math.round(((cpi.value / back - 1) * 100) * 1000) / 1000;
     }
     perCurrency[ccy] = {

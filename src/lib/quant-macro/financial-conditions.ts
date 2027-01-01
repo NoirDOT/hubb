@@ -14,6 +14,7 @@
 
 import { CURRENCIES, FRED_SERIES, MAJOR_PAIRS } from "./constants";
 import { fetchFredSeries } from "./fred";
+import { getPolicyRates } from "./policy-rates";
 import { type Pt } from "./spread-percentiles";
 
 export interface ImpulseLeg {
@@ -94,17 +95,22 @@ export function impulseIndex(policy: ImpulseLeg, yieldLeg: ImpulseLeg): { index:
 /** Gather the report from FRED. Never throws. */
 export async function getFinancialConditions(): Promise<FciReport> {
   const rows: FciCurrencyRow[] = [];
+  const policyRates = await getPolicyRates().catch(() => null);
   await Promise.all(
     CURRENCIES.map(async (ccy) => {
       try {
         const ids = FRED_SERIES[ccy] ?? {};
-        const [rateSeries, y10Series] = await Promise.all([
-          ids.rate ? fetchFredSeries(ids.rate).catch(() => [] as Pt[]) : Promise.resolve([] as Pt[]),
-          ids.yield10y ? fetchFredSeries(ids.yield10y).catch(() => [] as Pt[]) : Promise.resolve([] as Pt[]),
-        ]);
+        const pol = policyRates?.rates?.[ccy];
+        const rateSeries: Pt[] = (pol?.history ?? [])
+          .filter((p) => Number.isFinite(p.value))
+          .map((p) => ({ date: p.date, value: p.value }));
+        const y10Series = ids.yield10y
+          ? await fetchFredSeries(ids.yield10y).catch(() => [] as Pt[])
+          : [];
+        const dailyPolicy = ["USD", "EUR", "GBP", "CAD", "NZD", "JPY"].includes(ccy);
         const policyImpulse = buildImpulseLeg(
-          rateSeries as Pt[],
-          ccy === "USD" ? "daily" : "monthly"
+          rateSeries,
+          dailyPolicy ? "daily" : "monthly"
         );
         const yieldImpulse = buildImpulseLeg(
           y10Series as Pt[],
@@ -119,8 +125,10 @@ export async function getFinancialConditions(): Promise<FciReport> {
           legsUsed,
           note:
             ccy === "USD"
-              ? "daily FRED legs"
-              : "policy leg monthly-stepped; 10Y leg OECD monthly",
+              ? "daily FRED policy + 10Y legs"
+              : dailyPolicy
+                ? "policy leg official daily/monthly; 10Y leg OECD monthly"
+                : "policy leg official monthly; 10Y leg OECD monthly",
         });
       } catch {
         rows.push({
@@ -140,7 +148,7 @@ export async function getFinancialConditions(): Promise<FciReport> {
     asof: new Date().toISOString().slice(0, 10),
     rows,
     sources: [
-      "FRED policy-rate series per currency (24h cache) — 3m change, z vs 3Y",
+      "Official policy rates per currency (central banks / BIS / FRED, 6h cache) — 3m change, z vs 3Y",
       "US DGS10 daily / OECD 10Y monthly (FRED) — 3m change, z vs 3Y",
     ],
   };
