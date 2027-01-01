@@ -9,10 +9,12 @@
 //     log spot = a + b·(2Y_base − 2Y_quote) + e
 //
 // Spot comes from stored daily bars (QmPriceBar, 1d → monthly last close).
-// Macro comes from FRED CPI and 10Y series (monthly last, carried forward when
-// a series is quarterly) and the G10 2Y legs in ./g10-rates (5 true 2Y legs,
-// 3 labelled 3M proxies). Every regression is ordinary least squares with an
-// intercept, run on the common months of that pair.
+// Macro comes from FRED CPI and 10Y series, OECD official CPI (GBP/JPY/AUD/
+// CAD/NZD/CHF) and the ECB AAA 10Y spot curve for EUR (a labelled proxy, not
+// the benchmark yield) — monthly last, carried forward when a series is
+// quarterly — and the G10 2Y legs in ./g10-rates (5 true 2Y legs, 3 labelled
+// 3M proxies). Every regression is ordinary least squares with an intercept,
+// run on the common months of that pair.
 //
 // Honest limits (shown in the UI): a statistical equilibrium is NOT a
 // forecast. With ~2 years of stored daily bars the sample is short, so each
@@ -414,6 +416,7 @@ export const FAIR_VALUE_NOTES = [
   "Fair value (BEER): log spot regressed on ln(CPI_base / CPI_quote) and the 10Y yield differential (base − quote), monthly closes, intercept included.",
   "Gap % = spot vs fitted fair value. z = latest residual / residual standard deviation. This is a statistical equilibrium, not a forecast: with ~2 years of stored daily bars the sample is short, so read R² and the month count.",
   "CPI: OECD national CPI for GBP/JPY/AUD/CAD/NZD/CHF, FRED for USD/EUR. It is carried forward from the last print (quarterly where no monthly series exists).",
+  "10Y yields: FRED for USD/GBP/JPY/AUD/CAD/NZD/CHF; EUR uses the ECB AAA euro-area spot curve, 10Y (official daily government spot proxy, not the benchmark 10Y yield).",
 ];
 
 export const RATES_MISPRICING_NOTES = [
@@ -452,6 +455,10 @@ export async function getFxValuation(): Promise<ValuationReport> {
       if (offCpi && offCpi.length) {
         cpiByCcy[ccy] = offCpi.map((p) => ({ date: p.date, value: p.value }));
       }
+    }
+    const eur10y = official.byCcy.EUR?.yield10y?.points;
+    if (eur10y && eur10y.length) {
+      y10ByCcy.EUR = eur10y.map((p) => ({ date: p.date, value: p.value }));
     }
   }
   for (const ccy of CURRENCIES) {

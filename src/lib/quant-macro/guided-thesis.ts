@@ -283,7 +283,7 @@ export function buildGuidedThesis(
       verdict: verdictFromDiff(diff, 0.25),
       evidence:
         rb != null && rq != null
-          ? `Policy rates ${base} ${rb.toFixed(2)}% vs ${quote} ${rq.toFixed(2)}%${yb != null && yq != null ? ` · 10Y yields ${yb.toFixed(2)}% vs ${yq.toFixed(2)}%` : ""}`
+          ? `Policy rates ${base} ${rb.toFixed(2)}% vs ${quote} ${rq.toFixed(2)}%${yb != null && yq != null ? ` · 10Y yields ${yb.toFixed(2)}% vs ${yq.toFixed(2)}%${base === "EUR" || quote === "EUR" ? " (EUR 10Y is the ECB AAA spot proxy)" : ""}` : ""}`
           : "Policy rate data missing for this pair",
       plain: "If dollars pay more than yen, holding dollars earns the difference every day (carry). That gravity supports the higher-yielding currency — until risk mood overwhelms it.",
       whatWouldChange: "Either central bank moving its rate, or long yields repricing fast.",
@@ -713,7 +713,7 @@ function buildSundayChecklist(
     {
       key: "yield_divergence",
       question: "Identify relative yield divergences",
-      answer: yb != null && yq != null ? `10Y yields: ${base} ${yb.toFixed(2)}% vs ${quote} ${yq.toFixed(2)}% (gap ${yb >= yq ? "+" : ""}${(yb - yq).toFixed(2)}pp)` : "10Y yield data missing for this pair",
+      answer: yb != null && yq != null ? `10Y yields: ${base} ${yb.toFixed(2)}% vs ${quote} ${yq.toFixed(2)}% (gap ${yb >= yq ? "+" : ""}${(yb - yq).toFixed(2)}pp)${base === "EUR" || quote === "EUR" ? " — EUR 10Y is the ECB AAA spot proxy" : ""}` : "10Y yield data missing for this pair",
       detail: "Where cash pays more tends to attract money. A widening gap in your trade's favour supports it.",
     },
     {

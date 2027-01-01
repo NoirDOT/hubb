@@ -1701,7 +1701,7 @@ export function AdvisorPage() {
               </tbody>
             </table>
             <p className="mt-1 text-[10px] text-muted-foreground">
-              Positive = tightening. US legs daily; others monthly-stepped (OECD 10Y).
+              Positive = tightening. US and EUR legs daily (EUR 10Y = ECB AAA spot curve proxy, not benchmark); others monthly-stepped (OECD 10Y).
             </p>
           </div>
         )}

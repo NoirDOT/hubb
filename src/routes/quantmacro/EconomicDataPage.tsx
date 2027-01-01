@@ -276,7 +276,9 @@ export function EconomicDataPage() {
       <p className="mt-3 text-[10px] text-muted-foreground/80">
         Legend · Unemployment: &gt;5% red, &lt;4% green · CPI YoY: &gt;3% red,
         &lt;1.5% green · GDP: &gt;2% green, &lt;0% red · Policy Path: positive
-        green (hiking), negative red (cutting). Data timestamp: {data.timestamp}
+        green (hiking), negative red (cutting). EUR 10Y is the ECB AAA euro-area
+        spot curve (government spot proxy), not the benchmark 10Y yield.
+        Data timestamp: {data.timestamp}
       </p>
     </div>
   );

@@ -420,12 +420,19 @@ export async function computeMacroFundamentals(
     }
 
     // ── 10Y yield ──
-    const y10Series = d.yield10y;
+    // EUR uses the ECB AAA euro-area spot curve (proxy, official); the old
+    // FRED IRLTLT01EZM156N series stops in 2026-01. Other currencies use FRED.
+    const offY10 = offRow?.yield10y?.points;
+    const y10Series = offY10?.length ? offY10 : d.yield10y;
     if (y10Series && y10Series.length > 0) {
       const lastVal = safeLastValue(y10Series);
       if (lastVal != null) {
         det.yield10y = round(lastVal, 2);
+        src.yield10y = offY10?.length ? "official" : "fred";
       }
+    }
+    if (ccy === "EUR" && !offY10?.length) {
+      warnings.push("EUR: official 10Y yield unavailable (ECB AAA spot curve) — 10Y field set to null.");
     }
 
     // ── Provenance for the remaining fields ──
@@ -457,6 +464,9 @@ export async function computeMacroFundamentals(
     }
     if (offRow?.gdp?.points?.length) {
       asOfCcy.gdp = offRow.gdp.points[offRow.gdp.points.length - 1]!.date;
+    }
+    if (offRow?.yield10y?.points?.length) {
+      asOfCcy.yield10y = offRow.yield10y.points[offRow.yield10y.points.length - 1]!.date;
     }
     asOfMap[ccy] = asOfCcy;
 

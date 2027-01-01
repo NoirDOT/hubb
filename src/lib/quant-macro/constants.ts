@@ -93,7 +93,8 @@ export const FRED_SERIES: Record<
     cpi: "CP0000EZ19M086NEST",
     // Unemployment comes from Eurostat une_rt_m (official-fundamentals.ts);
     // the old FRED LRHUTTTTEZM156S series stops in 2023.
-    yield10y: "IRLTLT01EZM156N",
+    // 10Y comes from the ECB AAA spot curve (official-fundamentals.ts); the
+    // old FRED IRLTLT01EZM156N series stops in 2026-01.
     gdp: "CLVMNACSCAB1GQEA19",
   },
   // GBP: BOERUKM (Bank Rate) was last updated by FRED in 2017 — stale.

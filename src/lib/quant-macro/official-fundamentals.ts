@@ -4,6 +4,10 @@
 //   CPI YoY      GBP, JPY, AUD, CAD, NZD, CHF  → OECD SDMX national CPI index
 //   Unemployment EUR                            → Eurostat une_rt_m (EA21, SA)
 //   GDP YoY      NZD                            → OECD SDMX QNA (Stats NZ data)
+//   10Y yield    EUR                            → ECB AAA euro-area spot curve
+//                                                 (10Y). This is a government
+//                                                 spot PROXY, not the euro-area
+//                                                 benchmark 10Y yield.
 //
 // USD and EUR CPI still come from FRED (they are current). CHF GDP comes from
 // FRED CLVMNACSCAB1GQCH (current). Nothing here falls back to a stale series:
@@ -16,7 +20,7 @@ import https from "node:https";
 import { CURRENCIES } from "./constants";
 import { parseCsvLine } from "./policy-rates";
 
-export type OfficialFrequency = "M" | "Q";
+export type OfficialFrequency = "D" | "M" | "Q";
 export type OfficialSeriesKind = "level" | "yoy";
 
 export interface OfficialPoint {
@@ -38,6 +42,7 @@ export interface OfficialFundamentalRow {
   cpi?: OfficialSeries;
   unemp?: OfficialSeries;
   gdp?: OfficialSeries;
+  yield10y?: OfficialSeries;
 }
 
 export interface OfficialFundamentalsReport {
@@ -62,6 +67,8 @@ const EUROSTAT_UNEMP_URL =
   "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/une_rt_m?format=JSON&lang=EN&geo=EA21&s_adj=SA&unit=PC_ACT&age=TOTAL&sex=T&lastTimePeriod=36";
 const OECD_NZ_GDP_URL =
   "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,/Q..NZL...B1GQ......GY.?startPeriod=2018-Q1&dimensionAtObservation=AllDimensions&format=csvfilewithlabels";
+const ECB_EUR_10Y_URL =
+  "https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y?startPeriod=2019-01-01&format=csvdata";
 
 function httpsGetOnce(
   url: string,
@@ -256,6 +263,43 @@ async function fetchEurostatUnemployment(): Promise<OfficialSeries> {
   };
 }
 
+/** Parse the ECB YC CSV (daily AAA spot curve) into a 10Y series. */
+export function parseEcb10yCsv(text: string): OfficialPoint[] {
+  const lines = text
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return [];
+  const header = parseCsvLine(lines[0]!).map((h) => h.trim());
+  const ti = header.indexOf("TIME_PERIOD");
+  const vi = header.indexOf("OBS_VALUE");
+  if (ti < 0 || vi < 0) return [];
+  const byDate = new Map<string, number>();
+  for (const line of lines.slice(1)) {
+    const row = parseCsvLine(line);
+    const date = (row[ti] ?? "").trim();
+    const raw = (row[vi] ?? "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !raw || raw === ".") continue;
+    const value = Number(raw);
+    if (Number.isFinite(value)) byDate.set(date, value);
+  }
+  return [...byDate.entries()]
+    .map(([date, value]) => ({ date, value }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+async function fetchEcbEur10y(): Promise<OfficialSeries> {
+  const points = parseEcb10yCsv(await fetchText(ECB_EUR_10Y_URL, "text/csv,*/*"));
+  if (!points.length) throw new Error("no ECB AAA 10Y observations");
+  return {
+    points,
+    source: "ECB Data Portal AAA euro-area spot curve, 10Y (daily) — government spot proxy, not the euro-area benchmark 10Y yield",
+    note: "Euro-area AAA-rated central-government nominal spot rate, 10Y, continuous compounding. This is a proxy for the euro-area 10Y yield, not the benchmark yield itself.",
+    frequency: "D",
+    kind: "level",
+  };
+}
+
 async function fetchNzGdp(): Promise<OfficialSeries> {
   const text = await fetchText(OECD_NZ_GDP_URL, "text/csv,*/*");
   const lines = text
@@ -317,7 +361,7 @@ export async function getOfficialFundamentals(opts?: {
   const byCcy: Record<string, OfficialFundamentalRow> = {};
   for (const ccy of CURRENCIES) byCcy[ccy] = {};
 
-  const [oldCpi, newCpi, unemp, nzGdp] = await Promise.all([
+  const [oldCpi, newCpi, unemp, nzGdp, eur10y] = await Promise.all([
     settle(
       "OECD CPI (DF_PRICES_ALL)",
       fetchOecdCpi(OECD_CPI_OLD_URL, ["GBR", "AUS", "NZL"], "OECD SDMX national CPI (DF_PRICES_ALL)"),
@@ -334,6 +378,7 @@ export async function getOfficialFundamentals(opts?: {
     ),
     settle("Eurostat EUR unemployment", fetchEurostatUnemployment(), errors),
     settle("NZD GDP", fetchNzGdp(), errors),
+    settle("ECB EUR 10Y", fetchEcbEur10y(), errors),
   ]);
 
   const areaToCcy: Record<string, string> = {
@@ -353,6 +398,7 @@ export async function getOfficialFundamentals(opts?: {
   }
   if (unemp) byCcy.EUR!.unemp = unemp;
   if (nzGdp) byCcy.NZD!.gdp = nzGdp;
+  if (eur10y) byCcy.EUR!.yield10y = eur10y;
 
   const value: OfficialFundamentalsReport = {
     asof: new Date().toISOString().slice(0, 10),

@@ -5,15 +5,17 @@
 //
 //   policy impulse  = z of the 3-month policy-rate change (FRED policy series)
 //   yield impulse   = z of the 3-month 10Y-yield change (US daily DGS10;
-//                     others OECD monthly 10Y — labelled, lower frequency)
+//                     EUR daily ECB AAA spot curve proxy, not the benchmark
+//                     yield; others OECD monthly 10Y — labelled)
 //   index           = mean of the available z-legs; positive = tightening
 //
-// Honesty: US uses daily series, every other currency leans on the OECD
-// monthly 10Y — the index is monthly-stepped for them. VIX/HY legs exist for
-// USD only and stay in the snapshot regime block, not silently mixed here.
+// Honesty: US and EUR use daily series, every other currency leans on the
+// OECD monthly 10Y — the index is monthly-stepped for them. VIX/HY legs exist
+// for USD only and stay in the snapshot regime block, not silently mixed here.
 
 import { CURRENCIES, FRED_SERIES, MAJOR_PAIRS } from "./constants";
 import { fetchFredSeries } from "./fred";
+import { getOfficialFundamentals } from "./official-fundamentals";
 import { getPolicyRates } from "./policy-rates";
 import { type Pt } from "./spread-percentiles";
 
@@ -95,7 +97,10 @@ export function impulseIndex(policy: ImpulseLeg, yieldLeg: ImpulseLeg): { index:
 /** Gather the report from FRED. Never throws. */
 export async function getFinancialConditions(): Promise<FciReport> {
   const rows: FciCurrencyRow[] = [];
-  const policyRates = await getPolicyRates().catch(() => null);
+  const [policyRates, official] = await Promise.all([
+    getPolicyRates().catch(() => null),
+    getOfficialFundamentals().catch(() => null),
+  ]);
   await Promise.all(
     CURRENCIES.map(async (ccy) => {
       try {
@@ -104,17 +109,21 @@ export async function getFinancialConditions(): Promise<FciReport> {
         const rateSeries: Pt[] = (pol?.history ?? [])
           .filter((p) => Number.isFinite(p.value))
           .map((p) => ({ date: p.date, value: p.value }));
-        const y10Series = ids.yield10y
-          ? await fetchFredSeries(ids.yield10y).catch(() => [] as Pt[])
-          : [];
+        const offY10 = official?.byCcy?.[ccy]?.yield10y?.points;
+        const y10Series: Pt[] = offY10?.length
+          ? offY10.map((p) => ({ date: p.date, value: p.value }))
+          : ids.yield10y
+            ? ((await fetchFredSeries(ids.yield10y).catch(() => [] as Pt[])) as Pt[])
+            : [];
         const dailyPolicy = ["USD", "EUR", "GBP", "CAD", "NZD", "JPY"].includes(ccy);
+        const dailyYield = ccy === "USD" || ccy === "EUR";
         const policyImpulse = buildImpulseLeg(
           rateSeries,
           dailyPolicy ? "daily" : "monthly"
         );
         const yieldImpulse = buildImpulseLeg(
-          y10Series as Pt[],
-          ccy === "USD" ? "daily" : "monthly"
+          y10Series,
+          dailyYield ? "daily" : "monthly"
         );
         const { index, legsUsed } = impulseIndex(policyImpulse, yieldImpulse);
         rows.push({
@@ -126,9 +135,11 @@ export async function getFinancialConditions(): Promise<FciReport> {
           note:
             ccy === "USD"
               ? "daily FRED policy + 10Y legs"
-              : dailyPolicy
-                ? "policy leg official daily/monthly; 10Y leg OECD monthly"
-                : "policy leg official monthly; 10Y leg OECD monthly",
+              : ccy === "EUR"
+                ? "policy leg official daily; 10Y leg ECB AAA spot curve (daily proxy, not benchmark)"
+                : dailyPolicy
+                  ? "policy leg official daily/monthly; 10Y leg OECD monthly"
+                  : "policy leg official monthly; 10Y leg OECD monthly",
         });
       } catch {
         rows.push({
@@ -149,7 +160,7 @@ export async function getFinancialConditions(): Promise<FciReport> {
     rows,
     sources: [
       "Official policy rates per currency (central banks / BIS / FRED, 6h cache) — 3m change, z vs 3Y",
-      "US DGS10 daily / OECD 10Y monthly (FRED) — 3m change, z vs 3Y",
+      "US DGS10 daily / EUR ECB AAA spot curve 10Y daily proxy (not benchmark) / OECD 10Y monthly (FRED) — 3m change, z vs 3Y",
     ],
   };
 }

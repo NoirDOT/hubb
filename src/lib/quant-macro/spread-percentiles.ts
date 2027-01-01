@@ -17,6 +17,7 @@
 
 import { CURRENCIES, FRED_SERIES, MAJOR_PAIRS } from "./constants";
 import { fetchFredSeries } from "./fred";
+import { getOfficialFundamentals } from "./official-fundamentals";
 
 export interface Pt {
   date: string;
@@ -162,8 +163,14 @@ export interface SpreadPercentileReport {
 /** Gather from the FRED cache (24h). Never throws. */
 export async function getSpreadPercentiles(): Promise<SpreadPercentileReport> {
   const histByCcy: Record<string, Pt[]> = {};
+  const official = await getOfficialFundamentals().catch(() => null);
   await Promise.all(
     CURRENCIES.map(async (ccy) => {
+      const offY10 = official?.byCcy?.[ccy]?.yield10y?.points;
+      if (offY10 && offY10.length) {
+        histByCcy[ccy] = offY10.map((p) => ({ date: p.date, value: p.value }));
+        return;
+      }
       const id = FRED_SERIES[ccy]?.yield10y;
       if (!id) return;
       histByCcy[ccy] = ((await fetchFredSeries(id).catch(() => [])) as Pt[]).filter((p) =>
@@ -185,7 +192,7 @@ export async function getSpreadPercentiles(): Promise<SpreadPercentileReport> {
     pairs: buildDifferentialPercentiles(histByCcy),
     sources: [
       "US DGS2/DGS10 daily (FRED) — 1Y percentile",
-      "OECD 10Y monthly per currency (FRED IRLTLT01xxM156N) — 3Y percentile, monthly legs",
+      "OECD 10Y monthly per currency (FRED IRLTLT01xxM156N), except EUR: ECB AAA spot curve 10Y daily proxy (not benchmark) — 3Y percentile, monthly legs",
       "2Y differentials not computed: no free non-US 2Y series (documented gap)",
     ],
   };
