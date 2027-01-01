@@ -100,6 +100,7 @@ import { surpriseSignOf, fitBuckets, walkForwardReaction, bucketKey, surprisesFr
 import { wilsonInterval } from "../src/lib/quant-macro/reaction-scores";
 import { zonedTimeToUtc, nextScheduledReleases } from "../src/lib/quant-macro/release-times";
 import { buildImplicationsReport } from "../src/lib/quant-macro/implications-report";
+import { parseEcbLatest } from "../src/lib/quant-macro/ecb-curve";
 import { buildAlignment } from "../src/lib/quant-macro/alignment";
 import { buildRelativeValue } from "../src/lib/quant-macro/relative-value";
 import {
@@ -1271,6 +1272,23 @@ async function main() {
     { EURUSD: bars42, GBPUSD: bars42 },
   );
   check("long-history: one hot event -> two pair obs, unknown stance", lhObs42.length === 2 && lhObs42.every((o) => o.stance === "unknown" && o.fwd1dPct > 0));
+
+  // 43. ECB curve parser + genius persistence baseline (pure).
+  const ecbFix = {
+    dataSets: [{ series: { "0:0:0:0:0:0:0": { observations: { "0": [3.022], "1": [3.005] } } } }],
+    structure: { dimensions: { time: [{ values: [{ id: "2026-12-29" }, { id: "2026-12-30" }] }] } },
+  };
+  const ecbParsed43 = parseEcbLatest(ecbFix);
+  check("ecb-curve: latest obs parsed from jsondata shape", ecbParsed43?.date === "2026-12-30" && ecbParsed43?.value === 3.005, JSON.stringify(ecbParsed43));
+  check("ecb-curve: junk payload -> null", parseEcbLatest({}) === null && parseEcbLatest(null) === null);
+  const constRows43: MonthlyRow[] = Array.from({ length: 60 }, (_, i) => ({
+    month: `${2020 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,
+    x: [0.5, 0, 0, 0, 0, 0],
+    yNextChgBp: 5,
+  }));
+  const hold43 = trainTestSplit(constRows43, { lambda: 1e-6 });
+  check("genius persistence: constant series -> persistence mae 0, R² vs persistence 1", hold43.maePersistenceBp === 0 && hold43.r2VsPersistence === 1, JSON.stringify({ mae: hold43.maePersistenceBp, r2p: hold43.r2VsPersistence }));
+  check("genius stability: coefFlips is an array (empty when stable)", Array.isArray(hold43.coefFlips));
 
   // 41. Alignment check: tick scoring, verdicts, weakest link (pure).
   const alAll = buildAlignment({ pair: "EURUSD", base: "EUR", quote: "USD", lean: "base", surpriseSpread: 0.4, gapChg20dBp: 25, pairLean: "base" });

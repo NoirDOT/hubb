@@ -261,6 +261,11 @@ export interface HoldoutResult {
   lambda: number;
   shrink: number;
   cvR2Train: number | null;
+  /** Persistence baseline on the same test months: predict last month's change repeats. */
+  maePersistenceBp: number | null;
+  r2VsPersistence: number | null;
+  /** Features whose coefficient sign flips between train halves (instability flag). */
+  coefFlips: string[];
 }
 
 /**
@@ -294,6 +299,9 @@ export function trainTestSplit(
     lambda,
     shrink,
     cvR2Train: null,
+    maePersistenceBp: null,
+    r2VsPersistence: null,
+    coefFlips: [],
   };
   if (train.length < minTrain || test.length === 0) return base;
   const tuned = tuning
@@ -306,6 +314,12 @@ export function trainTestSplit(
   let aeZero = 0;
   let hits = 0;
   let signN = 0;
+  let sseP = 0;
+  let aeP = 0;
+  let persistN = 0;
+  const sortedRows = [...rows].sort((a, b) => a.month.localeCompare(b.month));
+  const prevActualByMonth = new Map<string, number>();
+  for (let i = 1; i < sortedRows.length; i++) prevActualByMonth.set(sortedRows[i].month, sortedRows[i - 1].yNextChgBp);
   for (const r of test) {
     const pred = ridgePredict(beta, r.x) * tuned.shrink;
     const err = r.yNextChgBp - pred;
@@ -313,9 +327,27 @@ export function trainTestSplit(
     sst += r.yNextChgBp * r.yNextChgBp;
     aeModel += Math.abs(err);
     aeZero += Math.abs(r.yNextChgBp);
+    const prevActual = prevActualByMonth.get(r.month);
+    if (prevActual != null) {
+      sseP += (r.yNextChgBp - prevActual) ** 2;
+      aeP += Math.abs(r.yNextChgBp - prevActual);
+      persistN++;
+    }
     if (r.yNextChgBp !== 0) {
       signN += 1;
       if (Math.sign(pred) === Math.sign(r.yNextChgBp)) hits += 1;
+    }
+  }
+  // Coefficient stability: same fit on each train half; sign flips are named.
+  const coefFlips: string[] = [];
+  if (train.length >= 24) {
+    const half = Math.floor(train.length / 2);
+    const b1 = fitRidgeScaled(train.slice(0, half), tuned.lambda).beta;
+    const b2 = fitRidgeScaled(train.slice(half), tuned.lambda).beta;
+    for (let i = 1; i < b1.length; i++) {
+      if (b1[i] !== 0 && b2[i] !== 0 && Math.sign(b1[i]) !== Math.sign(b2[i])) {
+        coefFlips.push(GENIUS_FEATURES[i - 1] ?? `feature${i}`);
+      }
     }
   }
   const r2 = sst > 0 ? 1 - sse / sst : null;
@@ -329,6 +361,9 @@ export function trainTestSplit(
     maeZeroBp: Math.round((aeZero / test.length) * 100) / 100,
     signHitPct: signN > 0 ? Math.round((hits / signN) * 1000) / 10 : null,
     signN,
+    maePersistenceBp: persistN > 0 ? Math.round((aeP / persistN) * 100) / 100 : null,
+    r2VsPersistence: persistN > 0 && sst > 0 ? Math.round((1 - sseP / sst) * 1000) / 1000 : null,
+    coefFlips,
   };
 }
 

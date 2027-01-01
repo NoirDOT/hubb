@@ -150,6 +150,9 @@ interface GeniusHoldout {
   lambda?: number;
   shrink?: number;
   cvR2Train?: number | null;
+  maePersistenceBp?: number | null;
+  r2VsPersistence?: number | null;
+  coefFlips?: string[];
 }
 
 interface UsdFactorRow {
@@ -431,6 +434,12 @@ export function AdvisorPage() {
       obsN: number;
     };
   } | null>(null);
+  const [ecbCurve, setEcbCurve] = useState<{
+    asof: string | null;
+    spotPct: { m3: number | null; m6: number | null; y1: number | null; y2: number | null; y5: number | null; y10: number | null };
+    impliedChgBp: { m6: number | null; y1: number | null; y2: number | null };
+    source: string;
+  } | null>(null);
   const [ukReal, setUkReal] = useState<{
     asof: string;
     realPct: { y2_5: number | null; y5: number | null; y10: number | null };
@@ -694,6 +703,22 @@ export function AdvisorPage() {
         }
       } catch {
         setUkReal(null);
+      }
+      try {
+        const eres = await fetch("/api/quant-macro/ecb-curve", { cache: "no-store" });
+        if (eres.ok) {
+          const ejson = (await eres.json()) as {
+            ecbCurve: {
+              asof: string | null;
+              spotPct: { m3: number | null; m6: number | null; y1: number | null; y2: number | null; y5: number | null; y10: number | null };
+              impliedChgBp: { m6: number | null; y1: number | null; y2: number | null };
+              source: string;
+            } | null;
+          };
+          setEcbCurve(ejson.ecbCurve);
+        }
+      } catch {
+        setEcbCurve(null);
       }
       try {
         const ires = await fetch("/api/quant-macro/inflation-split", { cache: "no-store" });
@@ -1344,6 +1369,11 @@ export function AdvisorPage() {
           {boeOis
             ? `BoE SONIA OIS-implied Bank Rate change (curve ${boeOis.asof}): ${boeOis.changeBp.m3 != null ? `${boeOis.changeBp.m3 > 0 ? "+" : ""}${boeOis.changeBp.m3}bp by +3m` : "+3m —"} · ${boeOis.changeBp.m6 != null ? `${boeOis.changeBp.m6 > 0 ? "+" : ""}${boeOis.changeBp.m6}bp by +6m` : "+6m —"} · ${boeOis.changeBp.m12 != null ? `${boeOis.changeBp.m12 > 0 ? "+" : ""}${boeOis.changeBp.m12}bp by +12m` : "+12m —"} (official BoE curve, vs 1-month spot).`
             : "BoE SONIA OIS-implied path: not available right now."}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {ecbCurve
+            ? `ECB AAA curve-implied path (govt-spot proxy, not €STR OIS; curve ${ecbCurve.asof ?? "latest"}): ${ecbCurve.impliedChgBp.m6 != null ? `${ecbCurve.impliedChgBp.m6 > 0 ? "+" : ""}${ecbCurve.impliedChgBp.m6}bp by 6m` : "6m —"} · ${ecbCurve.impliedChgBp.y1 != null ? `${ecbCurve.impliedChgBp.y1 > 0 ? "+" : ""}${ecbCurve.impliedChgBp.y1}bp by 1Y` : "1Y —"} · ${ecbCurve.impliedChgBp.y2 != null ? `${ecbCurve.impliedChgBp.y2 > 0 ? "+" : ""}${ecbCurve.impliedChgBp.y2}bp by 2Y` : "2Y —"} (vs 3M spot ${ecbCurve.spotPct.m3 ?? "—"}%).`
+            : "ECB AAA curve-implied path: not available right now."}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {ukReal
@@ -2022,6 +2052,16 @@ export function AdvisorPage() {
                 {genius.holdout.maeModelBp ?? "—"}bp against {genius.holdout.maeZeroBp ?? "—"}bp for
                 the no-change guess, and the move direction was right in{" "}
                 {genius.holdout.signHitPct ?? "—"}% of {genius.holdout.signN} months.
+              </p>
+            ) : null}
+            {genius.holdout && genius.holdout.testN > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Persistence baseline (“last month’s change repeats”): mean miss{" "}
+                {genius.holdout.maePersistenceBp ?? "—"}bp, R² vs zero {genius.holdout.r2VsPersistence ?? "—"}.
+                Coefficient stability:{" "}
+                {genius.holdout.coefFlips && genius.holdout.coefFlips.length > 0
+                  ? `sign flips between train halves on ${genius.holdout.coefFlips.join(", ")} — treat those weights as unreliable.`
+                  : "no feature sign flips between train halves."}
               </p>
             ) : null}
             {genius.holdout && genius.holdout.testN > 0 && genius.holdout.lambda != null ? (

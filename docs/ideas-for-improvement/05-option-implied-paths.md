@@ -55,3 +55,9 @@ official Bank of England SONIA OIS curve (free daily zip) and reports the
 implied Bank Rate change at +3m/+6m/+12m on the Advisor. That covers
 policy-path pricing for GBP, not FX option vol. ECB and BoJ still have no
 confirmed free machine-readable OIS endpoint, so EUR/JPY paths stay blocked.
+
+Update (29 Dec 2026): ECB curve implemented as a labelled proxy —
+`ecb-curve.ts` reads the official ECB SDMX YC dataset (AAA govt spot
+curve, keyless JSON) and reports curve-implied changes vs 3M spot. It is
+explicitly **not** €STR OIS. BoJ remains blocked (no official OIS curve;
+call-rate fixings only).
