@@ -27,10 +27,10 @@
     "event": "Netherlands provincial council elections"
   },
   {
-    "date": "2027-04-18",
+    "date": "2027-04-11",
     "region": "FR",
     "event": "France presidential election, first round",
-    "note": "Second round on 2 May 2027. Watch EUR."
+    "note": "Second round on 25 April 2027. Source: Elysée, 23 Dec 2026. Watch EUR."
   },
   {
     "date": "2027-04-18",
@@ -38,9 +38,9 @@
     "event": "Finland parliamentary election"
   },
   {
-    "date": "2027-05-02",
+    "date": "2027-04-25",
     "region": "FR",
     "event": "France presidential election, second round",
-    "note": "Watch EUR."
+    "note": "Source: Elysée, 23 Dec 2026. Watch EUR."
   }
 ]
