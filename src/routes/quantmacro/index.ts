@@ -9,3 +9,4 @@ export { NewsfeedPage } from "./NewsfeedPage";
 export { CalendarPage } from "./CalendarPage";
 export { EconomicDataPage } from "./EconomicDataPage";
 export { CentralBanksPage } from "./CentralBanksPage";
+export { ProjectionsPage } from "./ProjectionsPage";

@@ -28,6 +28,12 @@
   },
   {
     "date": "2027-04-11",
+    "region": "JP",
+    "event": "Japan unified local elections, first round",
+    "note": "Prefectural governors and assemblies, and designated-city mayors and assemblies. Source: MIC special measures law (Law No. 83 of 2026), 18 Nov 2026. Watch JPY."
+  },
+  {
+    "date": "2027-04-11",
     "region": "FR",
     "event": "France presidential election, first round",
     "note": "Second round on 25 April 2027. Source: Elysée, 23 Dec 2026. Watch EUR."
@@ -36,6 +42,12 @@
     "date": "2027-04-18",
     "region": "FI",
     "event": "Finland parliamentary election"
+  },
+  {
+    "date": "2027-04-25",
+    "region": "JP",
+    "event": "Japan unified local elections, second round",
+    "note": "Mayors and assemblies in cities, Tokyo wards, towns and villages; Diet by-elections. Source: MIC special measures law, 18 Nov 2026. Watch JPY."
   },
   {
     "date": "2027-04-25",

@@ -44,6 +44,7 @@ const PUBLIC_PREFIXES = [
   "/api/market/quotes",
   "/api/quant-macro/sector-rotation",
   "/api/quant-macro/sector-backtest",
+  "/api/quant-macro/projections",
 ];
 
 const LOCKED_HELP =

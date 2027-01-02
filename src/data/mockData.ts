@@ -61,6 +61,7 @@ export const projectNav: ProjectNav[] = [
       { id: "calendar", label: "Economic Calendar", icon: "Calendar" },
       { id: "economic-data", label: "Economic Data", icon: "Database" },
       { id: "central-banks", label: "Central Banks", icon: "Building2" },
+      { id: "projections", label: "Official Projections", icon: "FileText" },
       // ── MOVED FROM QUANTFORGE ── Crypto & sentiment intelligence
       { id: "onchain", label: "Crypto Market Data", icon: "Bitcoin", group: "MARKET" },
       { id: "sentiment", label: "News Sentiment", icon: "Newspaper", group: "MARKET" },

@@ -82,6 +82,7 @@ import { getPairDrivers } from "../src/lib/quant-macro/pair-drivers";
 import { measureReaction, type Bar as ReactionBar } from "../src/lib/quant-macro/reaction-study-v2";
 import { latestNowcast } from "../src/lib/quant-macro/nowcast-growth";
 import { parseWorldBankResponses, WB_INDICATORS } from "../src/lib/quant-macro/world-bank";
+import { getOfficialMacroReport } from "../src/lib/quant-macro/official-projections";
 import { classifyRegimeSuite } from "../src/lib/quant-macro/regime-suite";
 import { parseBoeSpotShortEnd, spotAtTenor, impliedChangesBp } from "../src/lib/quant-macro/boe-ois";
 import { shouldArchiveForecast } from "../src/lib/quant-macro/event-store";
@@ -1301,6 +1302,49 @@ async function main() {
   check("alignment: no proposed direction -> stand aside regardless of ticks", alMixed.verdict === "stand aside" && alMixed.direction === "none");
   const alQuote = buildAlignment({ pair: "USDJPY", base: "USD", quote: "JPY", lean: "quote", surpriseSpread: -0.3, gapChg20dBp: -15, pairLean: "quote" });
   check("alignment: quote-lean sign flips all ticks consistently", alQuote.score === 3 && alQuote.verdict === "clear" && alQuote.direction === "long quote");
+
+  // 44. Official projections and sourced 2027 dates (no bank views mixed in).
+  const off44 = getOfficialMacroReport(new Date("2027-01-02T00:00:00Z"));
+  const ids44 = off44.institutions.map((p) => p.id);
+  check(
+    "official projections: five official institutions and no data errors",
+    off44.errors.length === 0 && ["fed-sep", "ecb-staff", "boj-outlook", "oecd-eo", "imf-weo"].every((id) => ids44.includes(id)),
+    JSON.stringify({ ids: ids44, errors: off44.errors })
+  );
+  check(
+    "official projections: every row matches its columns and a 2027 column exists",
+    off44.institutions.every((p) => p.columns.some((c) => c.includes("2027")) && p.rows.every((r) => r.values.length === p.columns.length && r.values.every((v) => v == null || Number.isFinite(v)))),
+    JSON.stringify(off44.institutions.map((p) => p.columns))
+  );
+  check(
+    "official projections: not stale on 2 Jan 2027, Fed SEP stale after 17 Mar 2027",
+    off44.stale.length === 0 && getOfficialMacroReport(new Date("2027-04-01T00:00:00Z")).stale.some((s) => s.id === "fed-sep"),
+    JSON.stringify(off44.stale)
+  );
+  check(
+    "official projections: disclaimer keeps bank views out of models",
+    /Bank and market views are not stored here/.test(off44.disclaimer) && /do not feed/.test(off44.disclaimer)
+  );
+  const cal44 = off44.calendar;
+  const ecb44 = cal44.filter((e) => e.institution === "ECB" && e.date);
+  const boj44 = cal44.filter((e) => e.institution === "BoJ" && e.date);
+  check(
+    "2027 calendar: 8 ECB and 8 BoJ decision dates, sorted, https source on every row",
+    ecb44.length === 8 && boj44.length === 8 && cal44.every((e) => e.sourceUrl.startsWith("https://")) && cal44.every((e, i) => i === 0 || (cal44[i - 1]!.date ?? cal44[i - 1]!.start ?? "") <= (e.date ?? e.start ?? "")),
+    JSON.stringify({ ecb: ecb44.length, boj: boj44.length })
+  );
+  const jp44 = cal44.filter((e) => e.region === "JP" && e.kind === "election").map((e) => e.date);
+  check(
+    "2027 calendar: Japan local elections on 11 and 25 April 2027",
+    jp44.includes("2027-04-11") && jp44.includes("2027-04-25"),
+    JSON.stringify(jp44)
+  );
+  const windows44 = cal44.filter((e) => e.kind === "window");
+  check(
+    "2027 calendar: US debt ceiling is a dated window, not a single date",
+    windows44.length >= 1 && windows44.every((e) => !e.date && !!e.start && !!e.end && e.start < e.end),
+    JSON.stringify(windows44.map((e) => [e.id, e.start, e.end]))
+  );
 
   if (failures > 0) {
     console.error(`\n${failures} check(s) FAILED`);

@@ -1,0 +1,230 @@
+{
+  "asof": "2027-01-02",
+  "entries": [
+    {
+      "id": "boj-2027-01-22",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-01-22",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 21-22 January meeting. Outlook Report (The Bank's View) is released this day."
+    },
+    {
+      "id": "ecb-2027-02-04",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-02-04",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 3-4 February meeting. Press conference follows."
+    },
+    {
+      "id": "ecb-2027-03-18",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-03-18",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 17-18 March meeting. New ECB staff projections are due with this meeting."
+    },
+    {
+      "id": "boj-2027-03-18",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-03-18",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 17-18 March meeting. No Outlook Report."
+    },
+    {
+      "id": "jp-local-2027-04-11",
+      "region": "JP",
+      "kind": "election",
+      "event": "Japan unified local elections, first round",
+      "date": "2027-04-11",
+      "source": "MIC special measures law (Law No. 83 of 2026), promulgated 18 Nov 2026",
+      "sourceUrl": "https://www.soumu.go.jp/main_content/001102023.pdf",
+      "note": "Prefectural governors and assemblies, and designated-city mayors and assemblies."
+    },
+    {
+      "id": "ecb-2027-04-29",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-04-29",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 28-29 April meeting. Press conference follows."
+    },
+    {
+      "id": "boj-2027-04-28",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-04-28",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 27-28 April meeting. Outlook Report (The Bank's View) is released this day."
+    },
+    {
+      "id": "jp-local-2027-04-25",
+      "region": "JP",
+      "kind": "election",
+      "event": "Japan unified local elections, second round",
+      "date": "2027-04-25",
+      "source": "MIC special measures law (Law No. 83 of 2026), promulgated 18 Nov 2026",
+      "sourceUrl": "https://www.soumu.go.jp/main_content/001102023.pdf",
+      "note": "Mayors and assemblies in cities, Tokyo wards, towns and villages. Diet by-elections are also due this day."
+    },
+    {
+      "id": "ecb-2027-06-10",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-06-10",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 9-10 June meeting. New Eurosystem staff projections are due with this meeting."
+    },
+    {
+      "id": "boj-2027-06-11",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-06-11",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 10-11 June meeting. No Outlook Report."
+    },
+    {
+      "id": "boj-2027-07-22",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-07-22",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 21-22 July meeting. Outlook Report (The Bank's View) is released this day."
+    },
+    {
+      "id": "ecb-2027-07-22",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-07-22",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 21-22 July meeting. Press conference follows."
+    },
+    {
+      "id": "ecb-2027-09-09",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-09-09",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 8-9 September meeting. New ECB staff projections are due with this meeting."
+    },
+    {
+      "id": "boj-2027-09-22",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-09-22",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 21-22 September meeting. No Outlook Report."
+    },
+    {
+      "id": "boj-2027-10-29",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-10-29",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 28-29 October meeting. Outlook Report (The Bank's View) is released this day."
+    },
+    {
+      "id": "ecb-2027-10-28",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-10-28",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 27-28 October meeting. Press conference follows."
+    },
+    {
+      "id": "us-debt-limit-contact",
+      "region": "US",
+      "kind": "window",
+      "event": "US debt limit reached (estimated window)",
+      "start": "2027-02-01",
+      "end": "2027-03-31",
+      "source": "Bipartisan Policy Center (18 Nov 2026); National Taxpayers Union (12 Nov 2026)",
+      "sourceUrl": "https://bipartisanpolicy.org/issue-brief/the-debt-limit-returns-in-2027-what-to-expect",
+      "note": "Estimate, not an official date. No exact day. BPC expects February or March 2027; NTU expects February 2027."
+    },
+    {
+      "id": "ecb-2027-12-16",
+      "region": "EU",
+      "kind": "central_bank",
+      "institution": "ECB",
+      "event": "ECB monetary policy decision",
+      "date": "2027-12-16",
+      "source": "ECB Governing Council meeting calendar",
+      "sourceUrl": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "note": "Day 2 of the 15-16 December meeting. New Eurosystem staff projections are due with this meeting."
+    },
+    {
+      "id": "boj-2027-12-17",
+      "region": "JP",
+      "kind": "central_bank",
+      "institution": "BoJ",
+      "event": "BoJ monetary policy decision",
+      "date": "2027-12-17",
+      "source": "Bank of Japan, scheduled dates of Monetary Policy Meetings in 2027 (31 Jul 2026)",
+      "sourceUrl": "https://www.boj.or.jp/en/mopo/mpmsche_minu/m_ref/mref260731a.pdf",
+      "note": "Day 2 of the 16-17 December meeting. No Outlook Report."
+    },
+    {
+      "id": "us-debt-xdate",
+      "region": "US",
+      "kind": "window",
+      "event": "US debt ceiling X-date (estimated window)",
+      "start": "2027-11-01",
+      "end": "2027-12-31",
+      "source": "Bipartisan Policy Center (18 Nov 2026); National Taxpayers Union (12 Nov 2026)",
+      "sourceUrl": "https://bipartisanpolicy.org/issue-brief/the-debt-limit-returns-in-2027-what-to-expect",
+      "note": "Estimate, not an official date. Cash and extraordinary measures are expected to last 6-9 months after the limit is reached. NTU projects the X-date by early December 2027."
+    }
+  ],
+  "notes": [
+    {
+      "region": "JP",
+      "text": "No national election is scheduled in Japan in 2027. The 2027 votes are local (unified local elections on 11 and 25 April). The next House of Representatives election is due within four years of the 8 February 2026 election (early 2030); a snap election can happen at any time.",
+      "source": "MIC special measures law (18 Nov 2026); IPU record of the 8 Feb 2026 election."
+    }
+  ]
+}

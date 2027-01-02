@@ -26,6 +26,7 @@ const NewsfeedPage = d(() => import("@/routes/quantmacro").then(m => ({ default:
 const CalendarPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CalendarPage })));
 const EconomicDataPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.EconomicDataPage })));
 const CentralBanksPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.CentralBanksPage })));
+const ProjectionsPage = d(() => import("@/routes/quantmacro").then(m => ({ default: m.ProjectionsPage })));
 const OnchainPanel = d(() => import("@/components/dashboard/OnchainPanel").then(m => ({ default: m.OnchainPanel })));
 const SentimentPage = d(() => import("@/routes/quantmacro/SentimentPage").then(m => ({ default: m.SentimentPage })));
 const StudyGuidePage = d(() => import("@/routes/quantmacro/StudyGuidePage").then(m => ({ default: m.StudyGuidePage })));
@@ -46,6 +47,7 @@ const SECTION_LABELS: Record<string, string> = {
   calendar: "Economic Calendar",
   "economic-data": "Economic Data",
   "central-banks": "Central Banks",
+  projections: "Official Projections",
   "fractal-investment": "Sector Rotation",
   onchain: "Crypto Market Data",
   sentiment: "Sentiment",
@@ -137,6 +139,8 @@ export function QuantMacroPage({ section }: QuantMacroPageProps) {
         return <EconomicDataPage />;
       case "central-banks":
         return <CentralBanksPage />;
+      case "projections":
+        return <ProjectionsPage />;
       // Daily Brief and AI Briefing were removed from the nav. Today's Guide
       // is the only brief. Old links land on it.
       case "daily-brief":
